@@ -1,0 +1,59 @@
+APP DIRETTIVO 1.2 – Comitato Territoriale Lavagnola & limitrofi
+Per i componenti del Consiglio Direttivo che non sono Coordinatori (i Coordinatori continuano a usare il Gestionale).
+Grafica: Figma «Gestionale Comitato», pagina «Proposte – Tessere, Portafoglio e Consultazioni», sezione 11 «App Direttivo».
+
+COSA FA
+- Accesso con la chiave personale CT-… (la stessa del Gestionale). Al primo accesso, se ci sono istruzioni sui dati
+  personali in vigore, si leggono e si accettano nell'app.
+- Home: allerta, evento in corso, 6 riquadri, prossima riunione del Direttivo (dal campo «Prossima seduta» dell'ultimo
+  verbale), ultime pratiche assegnate, ricerca.
+- Assegnate: le comunicazioni dei cittadini che i Coordinatori assegnano al componente («Assegnato a» nel Gestionale)
+  e quelle inserite da lui. Sola lettura, con foto, mappa, allegati, storico.
+- Segnala: segnalazione del Direttivo (problema, proposta, rifiuti) con fino a 3 foto e punti sulla mappa; arriva nel
+  Gestionale come «Nuova», origine «Direttivo». Si può collegare a una pratica assegnata. Senza rete resta sul telefono
+  e parte da sola appena torna la connessione.
+- Criticità: durante un evento o un'esercitazione aperti dai Coordinatori, inserisce la criticità (domanda sul 112 prima).
+  Senza evento propone la segnalazione urgente.
+- Allerta: stessa pagina dell'App Cittadino, con il pulsante «Segnala una criticità» e le criticità dell'evento.
+- Documenti: verbali, resoconti, schede, patti e comunicazioni ufficiali in sola lettura, con il PDF.
+- Mappa: pratiche assegnate, segnalazioni del Direttivo, documenti con posizione e criticità dell'evento.
+- Profilo: tessera Direttivo e QR con i propri contatti (vCard), creati e salvati solo sul telefono; «Scollega questo
+  telefono» cancella chiave e dati.
+
+IMPORTANTE SUI PERMESSI
+L'archivio (Code.gs) NON è stato modificato. Le limitazioni valgono solo in questa app: chi ha una chiave CT- può
+comunque aprire il Gestionale e vedere tutto come oggi. Sul telefono si salvano solo le pratiche assegnate o inserite
+dal componente, i documenti interni e le comunicazioni ufficiali; dei cittadini non si salva l'e-mail nell'elenco.
+Il codice della tessera Direttivo (COO / SEG / CON) è calcolato dall'app dal nome e dal ruolo: non è registrato
+nell'archivio.
+
+PUBBLICAZIONE SU GITHUB PAGES (repository separato, per esempio «app-direttivo»)
+1. Su github.com, in alto a destra «+» › «New repository». Nome: app-direttivo. Visibilità: Public. «Create repository».
+2. Nella pagina del repository: «uploading an existing file». Trascina TUTTI i file di questa cartella
+   (non la cartella, i file al suo interno). In fondo «Commit changes».
+3. «Settings» › «Pages». In «Build and deployment»: Source «Deploy from a branch», Branch «main», cartella «/ (root)».
+   «Save».
+4. Dopo 1-2 minuti in cima alla pagina Pages compare l'indirizzo, per esempio https://NOMEUTENTE.github.io/app-direttivo/
+5. Aprilo dal telefono, entra con la chiave CT-… e installa l'app (Android: «Installa app»; iPhone: Condividi ›
+   «Aggiungi alla schermata Home»).
+6. Facoltativo: in config.js scrivi in «gestionale» l'indirizzo del Gestionale, così i Coordinatori che aprono questa
+   app vedono il pulsante «Apri il Gestionale».
+Per aggiornare l'app: carica di nuovo i file cambiati nello stesso repository («Add file» › «Upload files»).
+
+FILE
+index.html, app.js (l'app), config.js (indirizzo dell'archivio e dell'allerta), leaflet.js/.css (mappa),
+sw.js (funzionamento senza rete), manifest.webmanifest e icone, logo.png, LEGGIMI.txt.
+Link diretti: ./#segnala/nuova  ./#criticita  ./#allerta  ./#documenti  ./#assegnate
+
+NOVITÀ 1.1 (con archivio 2.9.0)
+- Grafica distinta dall'App Cittadino (Figma, sezione 11): fascia blu notte «CONSIGLIO DIRETTIVO · USO RISERVATO»
+  in alto su ogni schermata, barra del telefono blu notte, fondo azzurrato.
+- Profilo: la tessera del Consiglio Direttivo è quella VERA rilasciata da un Coordinatore nel Gestionale
+  (pagina «Aderenti, Albo e Direttivo»), con codice e QR verificabile («Verifica una tessera» nel Gestionale).
+  Se non è ancora rilasciata l'app lo dice. Il QR di contatto (vCard) resta, salvato solo sul telefono.
+- Richiede l'archivio aggiornato al Code.gs 2.9.0 (azione «tessera_mia»).
+
+NOVITÀ 1.2
+- Profilo, «Tessera Direttivo» e «Il mio QR contatto» ridisegnati sul progetto Figma (DA11, G1, G3): tessera blu notte
+  con logo bianco e ruolo in oro, riquadro con il QR della tessera, «Schermo intero», dati della tessera.
+- Striscia dell'allerta in Home come su Figma (livello e Letimbro a Santuario).

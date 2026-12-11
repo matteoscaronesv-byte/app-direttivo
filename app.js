@@ -1,0 +1,1217 @@
+/* App Direttivo – Comitato Territoriale Lavagnola & limitrofi
+   Per i componenti del Consiglio Direttivo che non sono Coordinatori. Stessa grafica dell'App Cittadino.
+   Collegata all'archivio del Comitato (app web Apps Script) con la chiave personale CT-… del Gestionale.
+   Le limitazioni (pratiche assegnate, documenti in sola lettura) valgono solo in questa app: l'archivio non cambia. */
+"use strict";
+{
+const CFG = window.APP_DIRETTIVO || {};
+const API = CFG.archivio || "";
+const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
+const HS = "https:" + "/" + "/";
+const LOGO = "logo.png";
+const VERSIONE = "1.2";
+const LS = "ctdir_";
+const EMAIL = "quartierelavagnolacomitato@gmail.com";
+const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
+  "Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)", "Cantagalletto e loc. Ciatti – Via Mageni", "Marmorassi",
+  "Via Repusseno", "Via San Nazario", "Via alla Strà", "Cadibona", "Fuori dal territorio del Comitato"];
+const MAX_FOTO = 3, MAX_TOT = 6 * 1024 * 1024;
+const CITTADINI = ["segnalazione", "proposte", "rifiuti", "adesione", "albo"];
+const INTERNI = ["verbale_assemblea", "verbale_direttivo", "verbale_tavolo", "scheda", "patto", "comunicazione"];
+const TIPO = { segnalazione: ["Segnalazione problema", "segnala", "c-blu"], proposte: ["Proposta", "proposta", "c-ver"], rifiuti: ["Rifiuti e igiene urbana", "rifiuti", "c-ara"],
+  adesione: ["Dichiarazione di adesione", "adesione", "c-vio"], albo: ["Albo dei Volontari", "volontari", "c-ros"],
+  verbale_assemblea: ["Verbale dell'Assemblea", "doc", "c-vio"], verbale_direttivo: ["Verbale del Direttivo", "doc", "c-vio"], verbale_tavolo: ["Resoconto del Tavolo", "doc", "c-blu"],
+  scheda: ["Scheda progetto", "doc", "c-ver"], patto: ["Patto di collaborazione", "patto", "c-ara"], comunicazione: ["Comunicazione ufficiale", "invio", "c-ros"] };
+const CHIUSI = ["Respinto", "Chiuso"], NUOVI = ["Nuovo"];
+const LABELS = {"segnalazione":[["nome","Nome e cognome","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona del quartiere","radio"],["luogo","Indirizzo o luogo preciso","area"],["posizione","Punto sulla mappa","geo"],["tema","Tema","check"],["descrizione","Descrizione del problema","area"],["da_quando","Da quando si presenta","text"],["gravita","Gravità","radio"],["gia_segnalato","Già segnalato ad altri?","radio"],["gia_dettagli","Se sì: a chi, data e n. pratica","text"],["data_firma","Data","date"]],"proposte":[["nome","Nome e cognome","text"],["ente","Associazione o ente","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona interessata","radio"],["luogo","Luogo preciso","area"],["posizione","Punto sulla mappa","geo"],["titolo","Titolo (sintetizza l'argomento)","text"],["ambito","Ambito","check"],["descrizione","Descrizione dettagliata","area"],["benefici","Benefici per il quartiere","area"],["realizzazione","Come si potrebbe realizzare","area"],["partecipa","Vuoi partecipare allo sviluppo della proposta?","radio"],["come","Se sì, come","check"],["competenze","Competenze che metto a disposizione","text"],["data_firma","Data","date"]],"albo":[["nome","Nome","text"],["cognome","Cognome","text"],["nascita","Data di nascita","date"],["cellulare","Cellulare","tel"],["email","E-mail","email"],["zona","Zona di riferimento","radio"],["legame","Rapporto con il quartiere","check"],["attivita","Per quali attività","check"],["giorni","Giorni","check"],["fasce","Fasce orarie","check"],["frequenza","Frequenza indicativa","radio"],["competenze","Competenze o abilitazioni utili","area"],["limitazioni","Limitazioni da segnalare per la sicurezza","text"],["gen_nome","Genitore o tutore: nome e cognome","text"],["gen_recapito","Recapito del genitore","text"],["data_firma","Data","date"]],"rifiuti":[["nome","Nome e cognome","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona","radio"],["luogo","Via, civico o punto di raccolta","area"],["posizione","Punto sulla mappa","geo"],["tipo","Tipo","check"],["argomento","Argomento","check"],["descrizione","Descrizione","area"],["soluzione","Proposta di soluzione","area"],["data_firma","Data","date"]],"scheda":[["prog_numero","Progetto n. (assegnato dal Segretario)","text"],["titolo","Titolo del progetto","text"],["tavolo","Tavolo tematico proponente","check"],["origine","Origine della proposta","check"],["origine_n","N. segnalazione / proposta","text"],["zona","Zona interessata","check"],["luogo","Luogo o bene interessato","area"],["posizione","Punto sulla mappa","geo"],["data_presentazione","Data di presentazione","date"],["importato","Importato dal file","text"],["problema","Problema o bisogno da affrontare","area"],["obiettivo","Obiettivo","area"],["interventi","Interventi e attività previsti","area"],["beneficiari","Destinatari / beneficiari","area"],["risultato_atteso","Risultato atteso e come si misura","area"],["resp_nome","Responsabile del progetto (componente del Direttivo)","text"],["resp_contatti","Responsabile: telefono / e-mail","text"],["vice_nome","Vice responsabile","text"],["vice_contatti","Vice: telefono / e-mail","text"],["volontari","Volontari coinvolti e ruoli","area"],["soggetti","Altri soggetti coinvolti","check"],["soggetti_det","Dettaglio (ufficio comunale, nome associazione…)","text"],["fasi","Cronoprogramma","grid"],["data_inizio","Data di inizio prevista","date"],["durata","Durata stimata","text"],["strumento","Come si realizza","radio"],["strumento_ente","Quale ente","text"],["beni","Beni e servizi richiesti al Comune","check"],["spese_descr","Spese da far autorizzare dal Comune","area"],["spese_importo","Importo stimato (€)","text"],["lettere","Lettere ufficiali necessarie","area"],["sic_lavori","Il progetto prevede lavori pratici sul territorio?","radio"],["sic_ass","Coperto da patto o iniziativa comunale con assicurazione dei volontari?","radio"],["sic_ass_estremi","Estremi del patto / iniziativa","text"],["sic_elenco","Elenco partecipanti comunicato al Comune il","date"],["sic_rischi","Rischi principali individuati","area"],["dpi","Dispositivi di protezione necessari","check"],["sic_info","Informazione sui rischi: data e a cura di","text"],["minori","Minorenni partecipanti","radio"],["min_adulto","Adulto di riferimento (consenso dei genitori raccolto)","text"],["com","Come si informano i cittadini","check"],["prossimo_aggiornamento","Prossimo aggiornamento al Direttivo (almeno ogni due mesi, art. 12)","date"],["mantenimento","Mantenimento dopo la conclusione","area"],["appr_data","Seduta del","date"],["appr_verbale","Verbale n.","text"],["esito","Esito","radio"],["appr_modifiche","Modifiche o prescrizioni","area"],["conflitti","Conflitti di interessi dichiarati","radio"],["conflitti_det","Chi si è astenuto","text"],["chiusura_data","Data di conclusione","date"],["risultati","Risultati raggiunti","area"],["n_volontari","N. volontari che hanno partecipato","text"],["ore","Ore complessive","text"],["risposte","Risposte ottenute dal Comune o dagli enti","area"],["criticita","Criticità e suggerimenti","area"],["presa_data","Presa d'atto del Direttivo, seduta del","date"],["presa_verbale","Verbale n.","text"],["data_firma","Data","date"],["testo_originale","Testo del documento originale","area"]],"adesione":[["cognome","Cognome","text"],["nome","Nome","text"],["luogo_nascita","Nato/a a","text"],["nascita","Il","date"],["comune_residenza","Residente in (Comune)","text"],["indirizzo","Via e numero civico","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["doc_tipo","Documento di identità","radio"],["doc_numero","Numero del documento","text"],["motivo","Motivo di iscrizione","check"],["motivo_indirizzo","Indirizzo di residenza, lavoro, studio o sede dell'associazione nel quartiere","text"],["data_firma","Savona, lì","date"]],"verbale_assemblea":[["importato","Importato dal file","text"],["numero","Verbale n.","text"],["tipo","Tipo di Assemblea","radio"],["data","Data","date"],["ora_inizio","Ora di inizio","text"],["ora_fine","Ora di chiusura","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["convocazione","Convocazione pubblicata il / con","text"],["presidente","Presiede (Coordinatore)","text"],["verbalizzante","Segretario verbalizzante","text"],["n_aderenti","Aderenti al Comitato (n.)","text"],["n_aderenti_presenti","Aderenti presenti (n.)","text"],["n_cittadini","Altri cittadini presenti (n.)","text"],["direttivo_presenti","Componenti del Direttivo presenti","area"],["direttivo_assenti","Componenti del Direttivo assenti (giustificati)","area"],["ospiti","Amministratori comunali, ospiti e invitati","area"],["numero_legale","Numero legale","radio"],["odg","Punto","items",[["titolo","Argomento"],["discussione","Sintesi della discussione"],["decisione","Decisione"],["esito","Esito"],["voti","Voti: favorevoli / contrari / astenuti"]]],["svolgimento","Svolgimento della seduta","area"],["decisioni","Deliberazioni assunte","area"],["interventi","Intervento","items",[["chi","Chi interviene"],["tema","Tema o zona"],["sintesi","Segnalazione o proposta"],["seguito","Seguito"]]],["impegni","Impegni del Direttivo","area"],["varie","Varie ed eventuali","area"],["data_firma","Data","date"],["pubblicato_il","Verbale pubblicato il","date"],["testo_originale","Testo del documento originale","area"]],"verbale_direttivo":[["importato","Importato dal file","text"],["numero","Verbale n.","text"],["data","Data della seduta","date"],["ora_inizio","Ora di inizio","text"],["ora_fine","Ora di chiusura","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["convocata_da","Convocata da","radio"],["convocazione","Convocazione inviata il / con","text"],["presidente","Presiede (Coordinatore)","text"],["verbalizzante","Segretario verbalizzante","text"],["n_componenti","Componenti in carica (n.)","text"],["n_presenti","Componenti presenti (n.)","text"],["presenti","Componenti presenti","area"],["assenti_giust","Assenti giustificati","area"],["assenti_ingiust","Assenti non giustificati","area"],["altri","Altri partecipanti senza diritto di voto","area"],["odg","Punto","items",[["titolo","Argomento"],["discussione","Sintesi della discussione"],["decisione","Decisione"],["esito","Esito"],["voti","Voti: favorevoli / contrari / astenuti"],["conflitti","Astenuti per conflitto di interessi"]]],["svolgimento","Svolgimento della seduta (dal verbale originale)","area"],["comunicazioni","Comunicazioni formali autorizzate","area"],["incarichi","Incarichi assegnati","area"],["varie","Varie ed eventuali","area"],["prossima","Prossima seduta","date"],["data_firma","Data","date"],["approvato_il","Verbale approvato nella seduta del","date"],["testo_originale","Testo del documento originale","area"]],"verbale_tavolo":[["importato","Importato dal file","text"],["tavolo","Tavolo","radio"],["tavolo_altro","Quale","text"],["numero","Riunione n.","text"],["data","Data","date"],["orario","Orario","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["referente","Referente che coordina","text"],["componenti","Componenti del Direttivo","area"],["aderenti","Aderenti e volontari dell'Albo","area"],["ospiti","Ospiti ed esperti (funzione consultiva)","area"],["argomenti","Argomento","items",[["titolo","Argomento"],["riferimento","Riferimento"],["sintesi","Sintesi"],["proposta","Proposta da sottoporre al Direttivo"]]],["svolgimento","Svolgimento della seduta (dal verbale originale)","area"],["azioni","Azione","items",[["cosa","Che cosa"],["chi","Chi"],["entro","Entro"]]],["prossima","Prossima riunione","date"],["trasmesso","Resoconto trasmesso al Segretario il","date"],["data_firma","Data","date"],["testo_originale","Testo del documento originale","area"]],"comunicazione":[["numero","Comunicazione n. (protocollo)","text"],["data","Data della lettera","date"],["luogo","Luogo","text"],["dest_lettera","Destinatari come compaiono nella lettera","area"],["dest_email","E-mail dei destinatari","area"],["epc_lettera","Per conoscenza (e p.c.) nella lettera","area"],["epc_email","E-mail per conoscenza","area"],["oggetto","Oggetto","area"],["testo","Testo della lettera","area"],["allegati_elenco","Elenco degli allegati citati nella lettera","area"],["pratica","N. della pratica collegata","text"],["modo","Modo di invio","radio"],["mittente","Casella da cui parte la PEC","text"]],"patto":[["prop_formula","Formula","radio"],["prop_nome","Coordinatore proponente (nome e cognome)","text"],["prop_nascita_luogo","Nato/a a","text"],["prop_nascita_data","Il","date"],["prop_residenza","Residente a","text"],["prop_email","Indirizzo di posta elettronica","email"],["prop_tel","Cell.","text"],["prop_qualita","In qualità di","area"],["cf","Codice fiscale / Partita IVA","area"],["sede_comune","Con sede a","text"],["sede_cap","CAP","text"],["sede_indirizzo","In via","text"],["sede_email","Indirizzo di posta elettronica","email"],["premessa","PROPONE","area"],["beni","Bene materiale o bene immateriale (specificare)","area"],["localizzazione","Localizzazione dell'area","area"],["obiettivi","Obiettivi della proposta","area"],["attivita","Attività che si intendono realizzare","area"],["cittadini","Cittadini attivi coinvolti","area"],["durata","Durata del patto","text"],["risorse","Risorse che il proponente intende mettere a disposizione","area"],["sostegno","Forme di sostegno richieste al Comune","check"],["sostegno_det","Specificare","area"],["finalita","La presente proposta di Patto è funzionale a…","area"],["luogo_firma","Luogo","text"],["data_proposta","Data (li)","date"],["titolo","Titolo breve del patto","text"],["numero","Patto n.","text"],["zona","Zona interessata","check"],["posizione","Punto sulla mappa","geo"],["scheda_n","Scheda progetto collegata","text"],["importato","Importato dal file","text"],["appr_data","Approvato dal Consiglio Direttivo nella seduta del","date"],["appr_verbale","Verbale n.","text"],["invio_data","Inviato al Comune il","date"],["invio_modo","Mezzo di invio","text"],["invio_oggetto","Oggetto del messaggio PEC","text"],["prot_comune","Protocollo del Comune","text"],["esito","Esito","radio"],["firma_data","Sottoscritto con il Comune il","date"],["scadenza","Scadenza del patto","date"],["esito_note","Note sull'esito","area"],["testo_originale","Testo del documento originale","area"]]};
+
+/* ---------------- utilità ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ls = {
+  get(k, d = null) { try { const v = localStorage.getItem(LS + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(LS + k); } catch (e) { } },
+};
+const oggi = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const token = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return "D" + Array.from(a, b => b.toString(16).padStart(2, "0")).join(""); };
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3600); }
+/* date dell'archivio: «11/12/2026 00:57» oppure ISO */
+const tms = (s) => { s = String(s || ""); const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2})[:.](\d{2}))?/); if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime(); const t = Date.parse(s); return isFinite(t) ? t : 0; };
+const dataIt = (s, o) => { const t = tms(s); return t ? new Date(t).toLocaleString("it-IT", o || { day: "numeric", month: "short", year: "numeric" }) : String(s || ""); };
+const piuRecenti = (a, b) => tms(b.ricevuto) - tms(a.ricevuto);
+const giorno = (s) => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]); const m2 = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m2 ? new Date(+m2[3], +m2[2] - 1, +m2[1]) : null; };
+const iniziali = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map(x => x[0] || "").join("").toUpperCase();
+
+const P = {
+  back: '<path d="m15 18-6-6 6-6"/>', next: '<path d="m9 18 6-6-6-6"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+  list: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+  avvisi: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  meteo: '<path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  segnala: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  proposta: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  rifiuti: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+  adesione: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  volontari: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  emergenza: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  foto: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  loc: '<path d="M2 12h3"/><path d="M19 12h3"/><path d="M12 2v3"/><path d="M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  tel: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/>',
+  install: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/><path d="M10 18h4"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13h4"/><path d="M10 17h4"/><path d="M8 9h2"/>',
+  patto: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+  invio: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  map: '<path d="M14.1 6 9.9 4.1a2 2 0 0 0-1.8 0L3.6 6.3A1 1 0 0 0 3 7.2v12.6a1 1 0 0 0 1.4.9l3.7-1.8a2 2 0 0 1 1.8 0l4.2 1.9a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.1a1 1 0 0 0-1.4-.9L15.9 6a2 2 0 0 1-1.8 0Z"/><path d="M15 6v15"/><path d="M9 3v15"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  tessera: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+  qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+  cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
+
+/* ---------------- archivio ---------------- */
+let KEY = ls.get("chiave", "");
+let OP = ls.get("operatore", null);
+let ISTR_APERTA = false;
+class ErrRete extends Error { }
+async function call(action, data, ms) {
+  if (!API) throw new Error("Indirizzo dell'archivio mancante in config.js.");
+  let r;
+  try {
+    r = await fT(API, ms || 45000, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ action, key: KEY }, data || {})) });
+  } catch (e) { throw new ErrRete("Connessione non disponibile."); }
+  let j; try { j = await r.json(); } catch (e) { throw new ErrRete("L'archivio non ha risposto correttamente."); }
+  if (!j.ok) {
+    if (j.istruzioni) mostraIstruzioni(j.istruzioni);
+    const e = new Error(j.error || "Operazione non riuscita."); e.forbidden = !!j.forbidden; e.istruzioni = !!j.istruzioni; throw e;
+  }
+  return j;
+}
+const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome);
+const assegnata = (it) => OP && String(it.assegnato || "").includes(OP.nome);
+/* dall'elenco dell'archivio si tengono sul telefono solo le pratiche assegnate o inserite da sé, i documenti interni
+   e le comunicazioni ufficiali: i dati degli altri cittadini non vengono salvati */
+function filtra(items) {
+  return (items || []).filter(it => INTERNI.includes(it.type) || (CITTADINI.includes(it.type) && mio(it))).map(it => {
+    const o = { id: it.id, type: it.type, ricevuto: it.ricevuto, stato: it.stato, origine: it.origine, zona: it.zona, oggetto: it.oggetto, estratto: it.estratto,
+      assegnato: it.assegnato, inserito: it.inserito, aggiornato: it.aggiornato, pdf: it.pdf, version: it.version, firme: it.firme, collegata: it.collegata };
+    if (CITTADINI.includes(it.type)) o.nome = it.nome;
+    if (it.pos) o.pos = it.pos; if (it.punti) o.punti = it.punti;
+    return o;
+  });
+}
+let ITEMS = ls.get("items", []);
+let SYNC = ls.get("sync", { rev: "", t: 0 });
+let sincronizzando = null;
+async function sincronizza(forza) {
+  if (sincronizzando) return sincronizzando;
+  sincronizzando = (async () => {
+    try {
+      await svuotaCoda();
+      const j = await call("list", { rev: forza ? "" : SYNC.rev }, 60000);
+      if (j.operatore) { OP = Object.assign({}, OP, j.operatore); ls.set("operatore", OP); }
+      if (!j.unchanged) { ITEMS = filtra(j.items); ls.set("items", ITEMS); const tieni = new Set(ITEMS.map(i => i.id));   // solo notifiche su pratiche e documenti visibili nell'app, o generali
+        ls.set("notifiche", (j.notifiche || []).filter(n => !n.id || tieni.has(n.id) || /^(CRT|ESE|EVT)-/.test(n.id)).slice(0, 40)); }
+      SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
+      await riunione();
+      return true;
+    } catch (e) { if (!(e instanceof ErrRete)) toast(e.message); return false; }
+    finally { sincronizzando = null; }
+  })();
+  return sincronizzando;
+}
+/* prossima riunione: campo «Prossima seduta» dell'ultimo verbale del Direttivo */
+async function riunione() {
+  const v = ITEMS.filter(i => i.type === "verbale_direttivo").sort(piuRecenti)[0];
+  if (!v) { ls.del("riunione"); return; }
+  const c = ls.get("riunione", null); if (c && c.id === v.id && c.version === v.version) return;
+  try { const r = (await call("get", { id: v.id })).record || {}, x = r.values || {};
+    ls.set("riunione", { id: v.id, version: v.version, prossima: x.prossima || "", numero: x.numero || "", data: x.data || "", luogo: x.luogo || "" }); } catch (e) { }
+}
+/* ---------------- coda senza rete (IndexedDB: le foto non stanno nella memoria semplice) ---------------- */
+const IDB = { db: null,
+  open() { return this.db || (this.db = new Promise((ok, ko) => { const r = indexedDB.open("ctdir", 1); r.onupgradeneeded = () => r.result.createObjectStore("coda", { keyPath: "token" }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); })); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, ko) => { const t = db.transaction("coda", mode), s = t.objectStore("coda"), r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); },
+  put(v) { return this.tx("readwrite", s => s.put(v)); }, del(k) { return this.tx("readwrite", s => s.delete(k)); }, all() { return this.tx("readonly", s => s.getAll()); },
+  clear() { return this.tx("readwrite", s => s.clear()); } };
+let CODA = [];
+async function leggiCoda() { try { CODA = (await IDB.all()) || []; } catch (e) { CODA = []; } return CODA; }
+async function svuotaCoda() {
+  await leggiCoda();
+  for (const q of CODA) {
+    try { const r = await call("create", { payload: q.payload, origine: "Direttivo" }, 90000);
+      if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
+      await IDB.del(q.token); toast("Segnalazione inviata dalla coda: " + r.id);
+    } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
+  }
+  return leggiCoda();
+}
+/* ---------------- evento aperto (criticità) ---------------- */
+let EVT = ls.get("evento", null);
+async function eventoStato() {
+  try { const j = await call("evt_stato", {}, 30000); EVT = { attivo: j.attivo || null, criticita: j.criticita || [], categorie: j.categorie || [], evoluzioni: j.evoluzioni || [], t: Date.now() }; ls.set("evento", EVT); }
+  catch (e) { if (!(e instanceof ErrRete)) EVT = EVT || null; }
+  return EVT;
+}
+
+/* ---------------- interfaccia comune ---------------- */
+const app = $("#app");
+function topbar(titolo, back, azione, sotto) {
+  return `<header class="top">${back ? `<a class="ib" href="${back}" aria-label="Indietro">${ic("back")}</a>` : `<span class="ib"></span>`}<div class="tt"><h1>${esc(titolo)}</h1>${sotto ? `<small>${esc(sotto)}</small>` : ""}</div>${azione || '<span class="ib"></span>'}</header>`;
+}
+function nav(on) {
+  const it = [["home", "Home", "#home"], ["list", "Assegnate", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["meteo", "Allerta", "#allerta"], ["doc", "Documenti", "#documenti"]];
+  const n = daVedere().length;
+  return `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#assegnate" && n && on !== h ? `<span class="dot" aria-label="${n} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
+}
+function modale(html) {
+  chiudiModale();
+  const o = document.createElement("div"); o.className = "ov"; o.id = "ov"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true");
+  o.innerHTML = `<div class="d">${html}</div>`; document.body.append(o);
+  const f = o.querySelector("input,button,a"); if (f) f.focus();
+  return o;
+}
+function chiudiModale() { const o = $("#ov"); if (o && !o.dataset.fisso) o.remove(); }
+function conferma(titolo, testo, si, no) {
+  return new Promise(ok => { const o = modale(`<h2>${esc(titolo)}</h2><p>${esc(testo)}</p><button type="button" class="btn p" id="cf-si">${esc(si)}</button><button type="button" class="btn t" id="cf-no">${esc(no || "Annulla")}</button>`);
+    o.querySelector("#cf-si").onclick = () => { chiudiModale(); ok(true); }; o.querySelector("#cf-no").onclick = () => { chiudiModale(); ok(false); }; });
+}
+const daVedere = () => ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i) && !(ls.get("viste", {}) || {})[i.id + "@" + i.version] && !CHIUSI.includes(i.stato));
+function segnaVista(it) { const v = ls.get("viste", {}) || {}; v[it.id + "@" + it.version] = 1; ls.set("viste", v); }
+function pill(stato) { const c = NUOVI.includes(stato) ? "pb" : CHIUSI.includes(stato) ? "pg" : /Approvat|Sottoscritt|Inviat|Consegnat|Riscontrat/.test(stato) ? "pv" : /Bozza/.test(stato) ? "pg" : "pa"; return `<span class="pl ${c}">${esc(stato || "")}</span>`; }
+function riga(it, extra) {
+  const [lab, ico, col] = TIPO[it.type] || ["Pratica", "doc", "c-blu"];
+  return `<a class="li pr" href="#pratica/${encodeURIComponent(it.id)}"><span class="ic ${col}">${ic(ico)}</span><span style="flex:1;min-width:0"><small>${esc(it.id)}</small><b>${esc(it.oggetto || lab)}</b>
+    <span class="meta"><em>${esc(lab)}</em>${pill(it.stato)}<span>${esc(dataIt(it.ricevuto, { day: "numeric", month: "short" }))}</span>${extra || ""}</span></span>${ic("next")}</a>`;
+}
+
+/* ---------------- installazione ---------------- */
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; const b = $("#inst-btn"); if (b) b.hidden = false; });
+const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function boxInstalla() {
+  if (standalone()) return "";
+  const ios = isIOS();
+  return `<section class="inst" aria-label="Installa l'app">
+    <div class="hd"><span class="ic">${ic("install")}</span><div><b>Aggiungi l'app alla schermata Home</b><div class="hint">Si apre come un'app normale e funziona anche senza rete.</div></div></div>
+    <div class="seg" role="group" aria-label="Il tuo telefono"><button type="button" data-os="ios" aria-pressed="${ios}">iPhone · Safari</button><button type="button" data-os="and" aria-pressed="${!ios}">Android · Chrome</button></div>
+    <ol class="steps" id="st-ios" ${ios ? "" : "hidden"}><li>Apri questa pagina con Safari.</li><li>Tocca Condividi ${ic("share")}.</li><li>Scegli «Aggiungi alla schermata Home» e poi «Aggiungi».</li></ol>
+    <ol class="steps" id="st-and" ${ios ? "hidden" : ""}><li>Apri questa pagina con Chrome.</li><li>Tocca «Installa l'app» qui sotto, oppure il menu con i tre puntini.</li><li>Scegli «Installa app» o «Aggiungi a schermata Home».</li></ol>
+    <button type="button" class="btn s" id="inst-btn" ${deferredPrompt && !ios ? "" : "hidden"}>${ic("install")} Installa l'app</button></section>`;
+}
+function legaInstalla(root) {
+  $$(".seg button", root).forEach(b => b.onclick = () => {
+    $$(".seg button", root).forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    $("#st-ios", root).hidden = b.dataset.os !== "ios"; $("#st-and", root).hidden = b.dataset.os !== "and";
+    const ib = $("#inst-btn", root); if (ib) ib.hidden = !(b.dataset.os === "and" && deferredPrompt); });
+  const ib = $("#inst-btn", root);
+  if (ib) ib.onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch (e) { } deferredPrompt = null; ib.hidden = true; };
+}
+
+/* ---------------- accesso con la chiave personale ---------------- */
+function scrAccesso() {
+  app.innerHTML = `<main class="scr"><div class="cnt acc">
+    <div class="acc-logo"><img src="${LOGO}" alt="Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari – App Direttivo"></div>
+    <div style="text-align:center"><h2 class="h2">App del Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
+    <div class="f" data-f="k"><label for="k">Chiave personale</label>
+      <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value=""></div>
+      <span class="hint">Te l'ha consegnata un Coordinatore. Vale solo per te: non condividerla.</span></div>
+    <button type="button" class="btn p" id="entra">Entra</button>
+    <div class="note">${ic("info")}<span>Leggi i documenti interni, vedi le comunicazioni dei cittadini che ti assegnano i Coordinatori, la mappa e l'allerta, e invia segnalazioni e criticità.</span></div>
+    ${boxInstalla()}
+    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · Comitato Lavagnola &amp; limitrofi</p>
+  </div></main>`;
+  legaInstalla(app);
+  const k = $("#k"), b = $("#entra");
+  k.onkeydown = (e) => { if (e.key === "Enter") b.click(); };
+  b.onclick = async () => {
+    const v = k.value.trim(); const f = k.closest(".f"); f.classList.remove("err"); $$(".em", f).forEach(x => x.remove());
+    if (!/^CT-[A-Za-z0-9-]{6,}$/.test(v)) { f.classList.add("err"); f.insertAdjacentHTML("beforeend", `<span class="em">Scrivi la chiave completa: inizia con CT-.</span>`); k.focus(); return; }
+    b.disabled = true; b.textContent = "Verifica in corso…";
+    KEY = v;
+    try {
+      const j = await call("whoami");
+      const p = (j.operatore || {}).permessi || {};
+      if (p.ente || p.comune) { KEY = ""; throw new Error("Questa è una chiave per gli uffici o per l'ente: l'App Direttivo è per i componenti del Consiglio Direttivo."); }
+      OP = j.operatore; ls.set("chiave", KEY); ls.set("operatore", OP);
+      if (j.istruzioni) { mostraIstruzioni(j.istruzioni, () => dopoAccesso()); return; }
+      dopoAccesso();
+    } catch (e) {
+      KEY = ""; b.disabled = false; b.textContent = "Entra";
+      f.classList.add("err"); f.insertAdjacentHTML("beforeend", `<span class="em">${esc(e instanceof ErrRete ? "Serve la connessione per il primo accesso." : e.message)}</span>`);
+    }
+  };
+}
+async function dopoAccesso() {
+  if (OP && OP.permessi && OP.permessi.coordinatore && !ls.get("coordOk")) {
+    const o = modale(`<h2>Sei un Coordinatore</h2><p>Il tuo strumento è il Gestionale, con tutte le funzioni. L'App Direttivo mostra solo le pratiche assegnate o inserite da te e i documenti in sola lettura.</p>
+      ${CFG.gestionale ? `<a class="btn p" href="${esc(CFG.gestionale)}">Apri il Gestionale</a>` : ""}<button type="button" class="btn ${CFG.gestionale ? "t" : "p"}" id="co-ok">Continua con l'App Direttivo</button>`);
+    o.querySelector("#co-ok").onclick = () => { ls.set("coordOk", 1); chiudiModale(); dopoAccesso(); };
+    return;
+  }
+  app.innerHTML = `<main class="scr"><div class="cnt" style="align-items:center;justify-content:center;text-align:center"><div class="spin"></div><b>Scarico i tuoi dati…</b><p class="hint">Pratiche assegnate, documenti interni e comunicazioni ufficiali.</p></div></main>`;
+  await sincronizza(true); eventoStato();
+  location.hash = "#home"; route();
+}
+/* istruzioni per chi tratta i dati personali: vanno accettate prima di usare l'app */
+function mostraIstruzioni(ist, poi) {
+  if (ISTR_APERTA) return; ISTR_APERTA = true;
+  const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(ist.versione)}${ist.vigore ? " · in vigore dal " + esc(dataIt(ist.vigore)) : ""}. Prima di continuare leggile e accettale.</p>
+    <div class="inf-t">${esc(ist.testo || "")}</div>
+    <div class="f"><label for="ist-n">Il tuo nome e cognome</label><input class="in" id="ist-n" value="${esc(OP ? OP.nome : "")}" autocomplete="name"></div>
+    <label class="ck"><input type="checkbox" id="ist-c"> <span>Ho letto e accetto le istruzioni</span></label>
+    <span class="em" id="ist-e" hidden></span>
+    <button type="button" class="btn p" id="ist-ok">Accetto</button><button type="button" class="btn t" id="ist-no">Esci dall'app</button>`);
+  o.dataset.fisso = "1"; o.classList.add("full");
+  o.querySelector("#ist-no").onclick = () => { ISTR_APERTA = false; o.remove(); esci(true); };
+  o.querySelector("#ist-ok").onclick = async () => {
+    const e = o.querySelector("#ist-e"); e.hidden = true;
+    if (!o.querySelector("#ist-c").checked) { e.textContent = "Spunta «Ho letto e accetto le istruzioni»."; e.hidden = false; return; }
+    try { await call("privacy_accetta", { versione: ist.versione, accetto: true, nome: o.querySelector("#ist-n").value.trim() });
+      ISTR_APERTA = false; o.remove(); toast("Istruzioni accettate."); if (poi) poi(); else route(); }
+    catch (x) { e.textContent = x.message; e.hidden = false; }
+  };
+}
+async function esci(conferma0) {
+  if (!conferma0 && !await conferma("Scollegare questo telefono?", "Vengono cancellati dal telefono la chiave e tutti i dati scaricati. Le segnalazioni non ancora inviate vanno perse.", "Scollega e cancella i dati")) return;
+  Object.keys(localStorage).filter(k => k.indexOf(LS) === 0).forEach(k => localStorage.removeItem(k));
+  try { await IDB.clear(); } catch (e) { }
+  try { const c = await caches.keys(); await Promise.all(c.filter(k => k.indexOf("ctdir-dati") === 0).map(k => caches.delete(k))); } catch (e) { }
+  KEY = ""; OP = null; ITEMS = []; SYNC = { rev: "", t: 0 }; EVT = null; CODA = []; TES = null;
+  location.hash = ""; route();
+}
+
+/* ---------------- Home ---------------- */
+function scrHome() {
+  const nome = OP ? String(OP.nome).split(" ")[0] : "";
+  const ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i)), aperte = ass.filter(i => !CHIUSI.includes(i.stato)), nuove = daVedere();
+  const nDoc = ITEMS.filter(i => INTERNI.includes(i.type)).length, mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome)).length;
+  const r = ls.get("riunione", null), gr = r && r.prossima ? giorno(r.prossima) : null, oggi0 = new Date(); oggi0.setHours(0, 0, 0, 0);
+  const notif = (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div class="hello"><div style="flex:1;min-width:0"><h2>Ciao${nome ? " " + esc(nome) : ""}! 👋</h2><div class="sub" style="margin:2px 0 0">${esc(OP ? OP.ruolo || "Componente" : "")} · Consiglio Direttivo</div></div>
+      <a class="ib bel" href="#avvisi" aria-label="Notifiche e avvisi${notif ? ": " + notif + " nuove" : ""}">${ic("bell")}${notif ? `<span class="dot"></span>` : ""}</a>
+      <a class="av" href="#profilo" aria-label="Profilo">${esc(iniziali(OP && OP.nome))}</a></div>
+    <form class="cerca" id="cerca" role="search"><span>${ic("search")}</span><input class="in" id="q" type="search" placeholder="Cerca una pratica o un documento" aria-label="Cerca"></form>
+    <div id="cerca-r" class="sec" hidden></div>
+    <a class="strip lv-nd" id="strip" href="#allerta">${ic("meteo")}<span style="flex:1"><b>ALLERTA METEO · ZONA B</b><span>Lettura in corso…</span></span>${ic("next")}</a>
+    <div id="evt-box"></div>
+    <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
+      <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Assegnate a me</b><small>${nuove.length ? nuove.length + " da vedere · " : ""}${aperte.length} in corso</small></span></a>
+      <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Segnala come Direttivo</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
+      <a class="mc c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span><b>Criticità sul territorio</b><small>Allagamenti, frane, alberi</small></span></a>
+      <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e criticità</small></span></a>
+      <a class="mc c-ros" href="#documenti"><span class="ic">${ic("doc")}</span><span><b>Documenti interni</b><small>${nDoc ? nDoc + " documenti · " : ""}verbali, resoconti, patti</small></span></a>
+      <a class="mc c-red" href="#allerta"><span class="ic">${ic("meteo")}</span><span><b>Allerta meteo</b><small>Livelli ARPAL, Letimbro e pioggia</small></span></a>
+    </div></section>
+    ${gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
+      <div><b style="font-size:18px;line-height:24px;display:block">${esc(gr.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">Fissata nel verbale${r.numero ? " n. " + esc(r.numero) : ""}${r.data ? " del " + esc(dataIt(r.data, { day: "numeric", month: "long" })) : ""}</span></div></div>
+      <div class="ft"><span>Apri il verbale</span><span>${ic("next")}</span></div></a>` : ""}
+    ${ass.length ? `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">Ultime assegnate <a href="#assegnate" style="font-size:13px">Tutte</a></div>${ass.sort((a, b) => tms(b.aggiornato || b.ricevuto) - tms(a.aggiornato || a.ricevuto)).slice(0, 3).map(i => riga(i)).join("")}</section>` : ""}
+    <p class="hint" style="text-align:center" id="sync-l">${SYNC.t ? "Aggiornato " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai aggiornato"} · <a href="#" id="sync-a">Aggiorna</a><br>App Direttivo ${VERSIONE}</p>
+  </div>${nav("#home")}</main>`;
+  striscia(); boxEvento();
+  $("#sync-a").onclick = async (e) => { e.preventDefault(); e.target.textContent = "Aggiornamento…"; await sincronizza(true); await eventoStato(); if (location.hash.replace("#", "") === "home" || !location.hash) scrHome(); };
+  const q = $("#q"), out = $("#cerca-r");
+  q.oninput = () => { const s = q.value.trim().toLowerCase(); if (s.length < 2) { out.hidden = true; return; }
+    const hit = ITEMS.filter(i => [i.id, i.oggetto, i.zona, i.nome, i.estratto, (TIPO[i.type] || [""])[0]].join(" ").toLowerCase().includes(s)).slice(0, 12);
+    out.hidden = false; out.innerHTML = hit.length ? hit.map(i => riga(i)).join("") : `<p class="hint">Nessun risultato tra le tue pratiche e i documenti interni.</p>`; };
+  $("#cerca").onsubmit = (e) => { e.preventDefault(); q.blur(); };
+}
+function boxEvento() {
+  const b = $("#evt-box"); if (!b) return;
+  const a = EVT && EVT.attivo;
+  b.innerHTML = a ? `<a class="evh" href="#criticita"><span class="evh-k">${ic("emergenza")} ${a.tipo === "Esercitazione" ? "ESERCITAZIONE IN CORSO" : "EVENTO IN CORSO"}${a.livello ? " · " + esc(String(a.livello).toUpperCase()) : ""}</span>
+    <b style="font-size:17px">${esc(a.titolo || a.id)}</b><span style="font-size:13px">${(EVT.criticita || []).length} criticità registrate · tocca per segnalarne una</span></a>` : "";
+}
+
+/* ---------------- pratiche assegnate ---------------- */
+let assVista = "mie", assFiltro = "tutte";
+function scrAssegnate() {
+  const base = ITEMS.filter(i => CITTADINI.includes(i.type) && (assVista === "mie" ? assegnata(i) : i.inserito === (OP && OP.nome)));
+  const F = { tutte: () => true, nuove: i => NUOVI.includes(i.stato), corso: i => !NUOVI.includes(i.stato) && !CHIUSI.includes(i.stato), chiuse: i => CHIUSI.includes(i.stato) };
+  const l = base.filter(F[assFiltro]).sort(piuRecenti);
+  const viste = ls.get("viste", {}) || {};
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div><h2 class="h2">${assVista === "mie" ? "Assegnate a me" : "Inserite da me"}</h2><p class="sub">${assVista === "mie" ? "Comunicazioni dei cittadini che i Coordinatori hanno affidato a te." : "Le segnalazioni che hai inviato come componente del Direttivo."}</p></div>
+    <div class="seg" role="group" aria-label="Elenco"><button type="button" data-v="mie" aria-pressed="${assVista === "mie"}">Assegnate a me</button><button type="button" data-v="inserite" aria-pressed="${assVista !== "mie"}">Inserite da me</button></div>
+    <a class="pos" href="#mappa/${assVista === "mie" ? "assegnate" : "direttivo"}">${ic("map")}<span style="flex:1">Vedi le pratiche sulla mappa</span>${ic("next")}</a>
+    <div class="tabs" role="group" aria-label="Filtro">${[["tutte", "Tutte"], ["nuove", "Nuove"], ["corso", "In corso"], ["chiuse", "Chiuse"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === assFiltro}">${t} · ${base.filter(F[k]).length}</button>`).join("")}</div>
+    <div class="sec">${l.length ? l.map(i => riga(i, assVista === "mie" && !viste[i.id + "@" + i.version] && !CHIUSI.includes(i.stato) ? `<span class="pl pr2">Da vedere</span>` : "")).join("") : `<p class="hint">${assVista === "mie" ? "Nessuna pratica assegnata a te in questo elenco." : "Non hai ancora inviato segnalazioni come Direttivo."}</p>`}</div>
+    <div class="note">${ic("shield")}<span>Le vedi in sola lettura. Stato, risposte e chiusura le gestiscono i Coordinatori nel Gestionale.</span></div>
+  </div>${nav("#assegnate")}</main>`;
+  $$(".seg button").forEach(b => b.onclick = () => { assVista = b.dataset.v; scrAssegnate(); });
+  $$("[data-f]").forEach(b => b.onclick = () => { assFiltro = b.dataset.f; scrAssegnate(); });
+}
+
+/* ---------------- scheda di una pratica o di un documento (sola lettura) ---------------- */
+const NASCOSTI = ["consenso_dati", "firma", "pericolo", "privacy", "informativa"];
+function valore(v, t, sub) {
+  if (v == null || v === "") return "";
+  if (t === "items" && Array.isArray(v)) return v.filter(x => x && Object.values(x).some(Boolean)).map((x, i) => `<div class="itm"><b>${i + 1}.</b> ${(sub || []).map(([k, l]) => x[k] ? `<div><span class="hint">${esc(l)}:</span> ${esc(x[k])}</div>` : "").join("") || esc(Object.values(x).filter(Boolean).join(" · "))}</div>`).join("");
+  if (Array.isArray(v)) return esc(v.join(", "));
+  if (typeof v === "object") { if ("sel" in v || "other" in v) return esc([...(v.sel || []), v.other].filter(Boolean).join(", ")); if ("lat" in v) return ""; return esc(JSON.stringify(v)); }
+  if (t === "date" || /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return esc(dataIt(v, { day: "numeric", month: "long", year: "numeric" }));
+  return esc(String(v));
+}
+function campiHtml(type, values) {
+  const def = LABELS[type] || [], visti = new Set(), out = [];
+  def.forEach(([id, lab, t, sub]) => { visti.add(id); if (NASCOSTI.includes(id) || t === "geo") return; const h = valore(values[id], t, sub); if (h) out.push(`<div class="kv${t === "area" || t === "items" ? " lungo" : ""}"><dt>${esc(lab)}</dt><dd>${h}</dd></div>`); });
+  Object.keys(values || {}).forEach(k => { if (visti.has(k) || NASCOSTI.includes(k) || k === "posizione" || /^_/.test(k)) return; const h = valore(values[k]); if (h) out.push(`<div class="kv"><dt>${esc(k.replace(/_/g, " "))}</dt><dd>${h}</dd></div>`); });
+  return out.join("");
+}
+const idDrive = (u) => (String(u || "").match(/[-\w]{25,}/) || [""])[0];
+const memRec = new Map();
+async function scrPratica(id) {
+  const it = ITEMS.find(i => i.id === id);
+  if (!it) { app.innerHTML = `<main class="scr">${topbar("Pratica", "#home")}<div class="cnt"><div class="note w">${ic("info")}<span>Questa pratica non è tra quelle assegnate a te o inserite da te, né tra i documenti interni: nell'App Direttivo non si apre. Se ti serve, chiedi a un Coordinatore di assegnartela.</span></div></div>${nav("")}</main>`; return; }
+  const [lab, ico, col] = TIPO[it.type] || ["Pratica", "doc", "c-blu"];
+  const cit = CITTADINI.includes(it.type), back = cit ? "#assegnate" : "#documenti";
+  app.innerHTML = `<main class="scr">${topbar(it.oggetto || lab, back, "", it.id + " · " + lab)}<div class="cnt" id="pr">
+    <div class="chips sm">${pill(it.stato)}<span class="pl pg">Sola lettura</span>${it.origine === "Direttivo" ? `<span class="pl pv">Inserita dal Direttivo</span>` : ""}</div>
+    ${cit && assegnata(it) ? `<div class="note">${ic("info")}<span><b>Assegnata a te</b>${it.aggiornato ? " · aggiornata il " + esc(dataIt(it.aggiornato, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : ""}</span></div>` : ""}
+    <div id="pr-b"><div class="spin"></div><p class="hint" style="text-align:center">Carico la scheda dall'archivio…</p></div>
+  </div>${nav(cit ? "#assegnate" : "#documenti")}</main>`;
+  if (cit) segnaVista(it);
+  let r = memRec.get(id + "@" + it.version) || (ls.get("rec_" + id) || {})[it.version];
+  try { if (!r) { r = (await call("get", { id })).record; memRec.set(id + "@" + it.version, r); const c = {}; c[it.version] = Object.assign({}, r, { firmeImg: undefined, sigData: undefined }); ls.set("rec_" + id, c); } }
+  catch (e) { const b = $("#pr-b"); if (b) b.innerHTML = `<div class="note w">${ic("info")}<span>${esc(e instanceof ErrRete ? "Senza rete la scheda non è disponibile: si apre dopo averla vista almeno una volta con la connessione." : e.message)}</span></div>`; return; }
+  const b = $("#pr-b"); if (!b) return;
+  const v = r.values || {}, pp = puntiGeo(v.posizione), note = (r.note || []).slice().reverse(), foto = (r.atts || []).filter(a => a.fileId && /^image\//.test(a.mime || "")), file = (r.atts || []).filter(a => a.fileId && !/^image\//.test(a.mime || ""));
+  const prima = note.find(n => /assegnat/i.test(n.testo || ""));
+  b.innerHTML = `${prima && cit ? `<div class="card" style="background:var(--primary-soft);border:0"><span class="kick" style="color:var(--primary)">${esc(prima.chi || "")} · ${esc(dataIt(prima.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span><span style="font-size:14px">${esc(prima.testo)}</span></div>` : ""}
+    <section class="card"><span class="kick">${cit ? "Cosa ha scritto il cittadino" : "Contenuto del documento"}</span><dl class="kvl">${campiHtml(it.type, v) || `<p class="hint">Nessun dato.</p>`}</dl></section>
+    ${foto.length ? `<section class="sec"><div class="lbl">Foto</div><div class="ph">${foto.map(a => `<button type="button" class="t fo" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "image/jpeg")}" aria-label="Apri la foto ${esc(a.title || a.name || "")}"></button>`).join("")}</div></section>` : ""}
+    ${pp.length ? `<section class="sec"><div class="lbl">Dove</div><div class="map" id="pr-map"></div><a class="pos" href="#mappa/punto/${encodeURIComponent(it.id)}">${ic("map")}<span style="flex:1">Apri sulla mappa</span>${ic("next")}</a></section>` : ""}
+    ${file.length || it.pdf ? `<section class="card"><span class="kick">Allegati e PDF</span>${it.pdf ? `<button type="button" class="btn p" id="pdf">${ic("doc")} Apri il PDF</button>` : ""}${file.map(a => `<button type="button" class="rowl fl" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "")}" data-nome="${esc(a.name || "allegato")}"><span><b>${esc(a.title || a.name || "Allegato")}</b><small>${esc(a.mime || "")}</small></span>${ic("next")}</button>`).join("")}</section>` : ""}
+    ${note.length ? `<section class="card"><span class="kick">Storico</span>${note.slice(0, 12).map(n => `<div class="sto"><small>${esc(dataIt(n.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(n.chi || "")}</small><span>${esc(n.testo || "")}</span></div>`).join("")}</section>` : ""}
+    ${cit ? `<div class="note w">${ic("shield")}<span>Vedi i dati del cittadino solo perché la pratica è assegnata a te o l'hai inserita tu: usali solo per questa pratica.</span></div>
+      <a class="btn p" href="#segnala/nuova/${encodeURIComponent(it.id)}">${ic("plus")} Fai una segnalazione collegata</a>`
+      : `<div class="note">${ic("shield")}<span>Documento interno del Direttivo: non inoltrarlo fuori dal Direttivo e non pubblicarlo. Crearli e modificarli spetta ai Coordinatori, nel Gestionale.</span></div>`}`;
+  if (pp.length && window.L) { const m = L.map("pr-map", { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false }); tessere(m);
+    pp.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinIcon(pp.length > 1 ? i + 1 : ""), keyboard: false }).addTo(m));
+    if (pp.length > 1) m.fitBounds(L.latLngBounds(pp.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 }); else m.setView([pp[0].lat, pp[0].lng], 17); }
+  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => { const o = modale(`<img class="avvf-big" src="data:${f.mime};base64,${f.b64}" alt="Foto"><button type="button" class="btn p" id="fo-ok">Chiudi</button>`); o.querySelector("#fo-ok").onclick = chiudiModale; }; } else x.classList.add("ko"); }));
+  $$(".fl", b).forEach(x => x.onclick = () => apriFile(x.dataset.fid, x.dataset.nome, x));
+  const pb = $("#pdf"); if (pb) pb.onclick = () => apriFile(idDrive(it.pdf), it.id + ".pdf", pb, it.pdf);
+}
+const memFile = new Map();
+function fileArchivio(fid) {
+  if (!fid) return Promise.resolve(null);
+  if (!memFile.has(fid)) memFile.set(fid, call("file", { fileId: fid }, 60000).then(j => j.file).catch(e => { memFile.delete(fid); return null; }));
+  return memFile.get(fid);
+}
+async function apriFile(fid, nome, btn, link) {
+  const t = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<span class="spin sm"></span> Apertura…`;
+  const f = await fileArchivio(fid);
+  btn.disabled = false; btn.innerHTML = t;
+  if (!f) { if (link) { window.open(link, "_blank", "noopener"); return; } toast("File non disponibile: serve la connessione."); return; }
+  const bin = atob(f.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([u8], { type: f.mime || "application/octet-stream" }));
+  const w = window.open(url, "_blank");
+  if (!w) { const a = document.createElement("a"); a.href = url; a.download = f.name || nome || "file"; document.body.append(a); a.click(); a.remove(); }
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+
+/* ---------------- documenti interni ---------------- */
+let docFiltro = "tutti", docQ = "";
+function scrDocumenti() {
+  const F = { tutti: INTERNI, verbali: ["verbale_assemblea", "verbale_direttivo"], resoconti: ["verbale_tavolo"], schede: ["scheda"], patti: ["patto"], comunicazioni: ["comunicazione"] };
+  const base = ITEMS.filter(i => INTERNI.includes(i.type));
+  const l = base.filter(i => F[docFiltro].includes(i.type) && (!docQ || [i.id, i.oggetto, i.estratto].join(" ").toLowerCase().includes(docQ))).sort(piuRecenti);
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div><h2 class="h2">Documenti interni</h2><p class="sub">Tutti i documenti del Direttivo, in sola lettura.</p></div>
+    <form class="cerca" id="dq" role="search"><span>${ic("search")}</span><input class="in" type="search" id="dq-i" placeholder="Cerca per titolo o codice" value="${esc(docQ)}" aria-label="Cerca nei documenti"></form>
+    <div class="tabs" role="group" aria-label="Tipo">${[["tutti", "Tutti"], ["verbali", "Verbali"], ["resoconti", "Resoconti"], ["schede", "Schede"], ["patti", "Patti"], ["comunicazioni", "Comunicazioni"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === docFiltro}">${t}</button>`).join("")}</div>
+    <div class="sec" id="dl">${l.length ? l.map(i => riga(i)).join("") : `<p class="hint">Nessun documento${docQ ? " trovato" : " in questo elenco"}.</p>`}</div>
+    <div class="note">${ic("shield")}<span>Puoi leggere e aprire i PDF. Creare e modificare i documenti spetta ai Coordinatori, nel Gestionale.</span></div>
+  </div>${nav("#documenti")}</main>`;
+  $$("[data-f]").forEach(b => b.onclick = () => { docFiltro = b.dataset.f; scrDocumenti(); });
+  const q = $("#dq-i"); let t0 = 0; q.oninput = () => { clearTimeout(t0); t0 = setTimeout(() => { docQ = q.value.trim().toLowerCase(); scrDocumenti(); const n = $("#dq-i"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  $("#dq").onsubmit = (e) => e.preventDefault();
+}
+
+/* ---------------- mappa ---------------- */
+const tessere = (m) => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Mappa © Esri" }).addTo(m);
+const pinCol = (col, txt) => L.divIcon({ className: "gpin-w", html: `<span class="gpin" style="background:${col}"><b>${esc(txt || "")}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48], popupAnchor: [0, -44] });
+let mapFiltro = "tutto";
+function scrMappa(f, id) {
+  if (f && f !== "punto") mapFiltro = f;
+  app.innerHTML = `<main class="scr">${topbar("Mappa", "#home", "", "Pratiche assegnate, segnalazioni del Direttivo e criticità")}<div class="cnt" style="gap:12px">
+    <div class="tabs" role="group" aria-label="Cosa vedere">${[["tutto", "Tutto"], ["assegnate", "Assegnate"], ["direttivo", "Direttivo"], ["criticita", "Criticità"], ["documenti", "Documenti"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === mapFiltro}">${t}</button>`).join("")}</div>
+    <div class="map big" id="mm"></div>
+    <div class="leg"><span><i style="background:#254EDB"></i>Assegnate</span><span><i style="background:#16A34A"></i>Del Direttivo</span><span><i style="background:#DC2626"></i>Criticità</span><span><i style="background:#6D4ED8"></i>Documenti</span></div>
+    <div id="mm-n" class="hint"></div>
+  </div>${nav("")}</main>`;
+  $$("[data-f]").forEach(b => b.onclick = () => { mapFiltro = b.dataset.f; scrMappa(); });
+  if (!window.L) return;
+  const m = L.map("mm", { zoomControl: true }).setView([44.333, 8.44], 13); tessere(m);
+  const pts = [], add = (lat, lng, col, txt, html) => { const mk = L.marker([lat, lng], { icon: pinCol(col, txt), keyboard: false }).addTo(m).bindPopup(html); pts.push([lat, lng]); return mk; };
+  const vuoi = (k) => mapFiltro === "tutto" || mapFiltro === k;
+  let focus = null;
+  ITEMS.forEach(it => {
+    const pp = it.punti || (it.pos ? [it.pos] : []); if (!pp.length) return;
+    const k = INTERNI.includes(it.type) ? "documenti" : assegnata(it) ? "assegnate" : "direttivo";
+    if (!vuoi(k) && it.id !== id) return;
+    const col = { assegnate: "#254EDB", direttivo: "#16A34A", documenti: "#6D4ED8" }[k];
+    const html = `<b>${esc(it.id)}</b><br>${esc(it.oggetto || "")}<br><a href="#pratica/${encodeURIComponent(it.id)}">Apri la scheda</a>`;
+    pp.forEach((p, i) => { const mk = add(p.lat, p.lng, col, pp.length > 1 ? i + 1 : "", html); if (it.id === id && !focus) focus = mk; });
+  });
+  const crit = () => { if (!vuoi("criticita") || !EVT || !EVT.attivo) return; (EVT.criticita || []).forEach(c => { const mm = String(c.pos || "").match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!mm) return;
+    add(+mm[1], +mm[2], "#DC2626", "!", `<b>${esc(c.id)}</b><br>${esc(c.titolo || c.categoria || "")}${c.luogo ? "<br>" + esc(c.luogo) : ""}<br><span style="color:#6B7280">${esc(c.situazione || "")}</span>`); }); };
+  crit();
+  const fine = () => { $("#mm-n").textContent = pts.length ? pts.length + " punti sulla mappa. Tocca un segnaposto per aprire la scheda." : "Nessun punto da mostrare con questo filtro.";
+    if (focus) { m.setView(focus.getLatLng(), 17); focus.openPopup(); } else if (pts.length > 1) m.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 }); else if (pts.length) m.setView(pts[0], 16); };
+  fine();
+  setTimeout(() => m.invalidateSize(), 200);
+  if (vuoi("criticita") && navigator.onLine !== false) eventoStato().then(() => { if ($("#mm")) { crit(); fine(); } });
+}
+
+/* ---------------- segnalazioni del Direttivo ---------------- */
+async function scrSegnala() {
+  await leggiCoda();
+  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome)).sort(piuRecenti);
+  const crit = (EVT && EVT.criticita || []).filter(c => c.inserita_da === (OP && OP.nome) || c.fonte === "Direttivo");
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div><h2 class="h2">Segnala</h2><p class="sub">Come componente del Direttivo</p></div>
+    <a class="opt c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span style="flex:1"><b>Segnalazione del Direttivo</b><small>Problema, proposta o rifiuti visti durante un sopralluogo. Con foto e posizione, arriva ai Coordinatori come «Nuova».</small></span>${ic("next")}</a>
+    <a class="opt c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span style="flex:1"><b>Criticità sul territorio</b><small>Durante un'allerta o dopo un evento: allagamenti, frane, alberi caduti, strade interrotte.</small></span>${ic("next")}</a>
+    <div class="note d">${ic("tel")}<span><b>Se ci sono persone in pericolo chiama subito il 112</b>: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
+    ${CODA.length ? `<section class="sec"><div class="lbl">In attesa di rete</div>${CODA.map(q => `<div class="li"><span class="ic c-ara">${ic("clock")}</span><span style="flex:1"><small>${esc(dataIt(q.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(q.titolo)}</b><em>${esc(q.errore ? "Non accettata: " + q.errore : "Parte appena torna la connessione")}</em></span>${q.errore ? `<button type="button" class="gx" data-del="${esc(q.token)}">Elimina</button>` : ""}</div>`).join("")}</section>` : ""}
+    <section class="sec"><div class="lbl">Le mie ultime segnalazioni</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora inviato segnalazioni.</p>`}</section>
+  </div>${nav("#segnala")}</main>`;
+  $$("[data-del]").forEach(b => b.onclick = async () => { if (await conferma("Eliminare la segnalazione?", "Non è stata accettata dall'archivio e verrà tolta dal telefono.", "Elimina")) { await IDB.del(b.dataset.del); scrSegnala(); } });
+}
+const TEMI = {
+  segnalazione: ["tema", "Tema", ["Illuminazione pubblica", "Strade, marciapiedi e segnaletica", "Verde pubblico", "Decoro e pulizia", "Rifiuti e contenitori", "Arredo urbano", "Veicoli abbandonati", "Acque, fognature, frane", "Sicurezza"]],
+  proposte: ["ambito", "Ambito", ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità", "Cultura ed eventi"]],
+  rifiuti: ["argomento", "Argomento", ["Calendario e orari di raccolta", "Posizione o numero dei contenitori", "Contenitori pieni o danneggiati", "Abbandono di rifiuti", "Ingombranti e sfalci", "Raccolta porta a porta", "Centro di raccolta", "Pulizia e spazzamento strade", "Informazione ai cittadini"]] };
+let st = null;
+function salvaBozza() { if (!st || !st.tipo) return; const c = Object.assign({}, st, { atts: [] }); ls.set("bozza", c); }
+function scrNuova(collega, urgente) {
+  const b = ls.get("bozza", null);
+  if (!st || !st.tipo || (collega && st.collega !== collega)) { st = b && b.token && b.tipo ? Object.assign(b, { atts: [] }) : { tipo: "segnalazione", values: {}, atts: [], token: token(), collega: "" }; if (collega) st.collega = collega; }
+  if (urgente) { st.tipo = "segnalazione"; st.values.gravita = "Alta: rischio per persone o cose"; }
+  const v = st.values, T = TEMI[st.tipo], sel = (v[T[0]] || {}).sel || [];
+  const ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i) && !CHIUSI.includes(i.stato));
+  app.innerHTML = `<main class="scr">${topbar("Segnalazione del Direttivo", "#segnala", "", "Arriva ai Coordinatori come «Nuova»")}<div class="cnt" id="frm">
+    <div class="f"><div class="lb">Tipo</div><div class="chips" role="group" aria-label="Tipo">${[["segnalazione", "Problema"], ["proposte", "Proposta"], ["rifiuti", "Rifiuti"]].map(([k, t]) => `<button type="button" class="chip" data-tipo="${k}" aria-pressed="${k === st.tipo}">${t}</button>`).join("")}</div></div>
+    ${st.tipo === "proposte" ? `<div class="f" data-f="titolo"><label for="titolo">Titolo <span class="req">*</span></label><input class="in" id="titolo" data-v="titolo" value="${esc(v.titolo || "")}" maxlength="200"></div>` : ""}
+    <div class="f" data-f="descrizione"><label for="descrizione">Descrizione <span class="req">*</span></label><textarea class="in" id="descrizione" data-v="descrizione" rows="5" maxlength="4000" placeholder="Cosa hai visto, da quando, cosa serve">${esc(v.descrizione || "")}</textarea></div>
+    <div class="f" data-f="${T[0]}" role="group" aria-label="${esc(T[1])}"><div class="lb">${esc(T[1])}${st.tipo !== "proposte" ? ` <span class="req">*</span>` : ""}</div><div class="chips">${T[2].map(o => `<button type="button" class="chip" data-c="${esc(o)}" aria-pressed="${sel.includes(o)}">${esc(o)}</button>`).join("")}</div></div>
+    <div class="f" data-f="zona"><label for="zona">Zona <span class="req">*</span></label><select class="in" id="zona" data-v="zona"><option value="">Scegli la zona</option>${(st.tipo === "proposte" ? [...ZONE, "Tutto il territorio del Comitato"] : ZONE).map(z => `<option ${v.zona === z ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>
+    <div class="f" data-f="luogo"><label for="luogo">Dove ${st.tipo === "segnalazione" ? `<span class="req">*</span>` : ""}</label><div class="inw">${ic("pin")}<input class="in" id="luogo" data-v="luogo" value="${esc(v.luogo || "")}" placeholder="Via e civico, piazza, punto preciso"></div></div>
+    <div class="f" data-f="posizione"><div class="lb">Punti sulla mappa</div><div class="map" id="geo-map"></div><button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">Usa la mia posizione</span></button><div id="geo-list"></div><span class="hint">Tocca la mappa per aggiungere un punto (fino a 10); trascina un segnaposto per spostarlo.</span></div>
+    ${st.tipo === "segnalazione" ? `<div class="f"><div class="lb">Gravità</div><div class="chips" role="group" aria-label="Gravità">${["Bassa", "Media", "Alta: rischio per persone o cose"].map(o => `<button type="button" class="chip" data-g="${esc(o)}" aria-pressed="${v.gravita === o}">${esc(o)}</button>`).join("")}</div></div>` : ""}
+    <div class="f"><div class="lb">Foto (fino a ${MAX_FOTO})</div><div class="ph" id="ph"></div></div>
+    ${ass.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="col" ${st.collega ? "checked" : ""}> <span><b>Collega alla pratica assegnata</b></span></label>
+      <select class="in" id="col-id" ${st.collega ? "" : "hidden"}>${ass.map(i => `<option value="${esc(i.id)}" ${i.id === st.collega ? "selected" : ""}>${esc(i.id + " · " + (i.oggetto || "")).slice(0, 90)}</option>`).join("")}</select>` : ""}
+    <div class="note d">${ic("tel")}<span>Se ci sono persone in pericolo chiama subito il 112: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
+    <div id="frm-e" class="note d" hidden></div>
+  </div><div class="foot"><button type="button" class="btn p" id="invia">Invia ai Coordinatori</button></div></main>`;
+  const foto = () => { const box = $("#ph"); box.innerHTML = st.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (st.atts.length < MAX_FOTO ? `<label class="add">${ic("foto")}Aggiungi<input type="file" accept="image/*" multiple></label>` : "");
+    $$("[data-x]", box).forEach(b => b.onclick = () => { st.atts.splice(+b.dataset.x, 1); foto(); });
+    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOTO - st.atts.length)) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); }; };
+  foto(); geo();
+  $$("[data-tipo]").forEach(b => b.onclick = () => { st.tipo = b.dataset.tipo; salvaBozza(); const y = scrollY; scrNuova(); scrollTo(0, y); });
+  $$("[data-v]").forEach(i => i.oninput = i.onchange = () => { st.values[i.dataset.v] = i.value; salvaBozza(); i.closest(".f").classList.remove("err"); });
+  $$("[data-c]").forEach(b => b.onclick = () => { const k = TEMI[st.tipo][0], c = st.values[k] || { sel: [], other: "" }, s = new Set(c.sel); s.has(b.dataset.c) ? s.delete(b.dataset.c) : s.add(b.dataset.c); st.values[k] = { sel: [...s], other: "" }; b.setAttribute("aria-pressed", s.has(b.dataset.c)); salvaBozza(); b.closest(".f").classList.remove("err"); });
+  $$("[data-g]").forEach(b => b.onclick = () => { st.values.gravita = st.values.gravita === b.dataset.g ? "" : b.dataset.g; $$("[data-g]").forEach(x => x.setAttribute("aria-pressed", x.dataset.g === st.values.gravita)); salvaBozza(); });
+  const col = $("#col"), cid = $("#col-id");
+  if (col) { col.onchange = () => { cid.hidden = !col.checked; st.collega = col.checked ? cid.value : ""; salvaBozza(); }; cid.onchange = () => { st.collega = cid.value; salvaBozza(); }; }
+  $("#invia").onclick = inviaDirettivo;
+}
+let inviando = false;
+async function inviaDirettivo() {
+  if (inviando) return;
+  const v = st.values, k = TEMI[st.tipo][0], e = $("#frm-e");
+  const manca = [];
+  if (st.tipo === "proposte" && !String(v.titolo || "").trim()) manca.push(["titolo", "Titolo"]);
+  if (!String(v.descrizione || "").trim()) manca.push(["descrizione", "Descrizione"]);
+  if (st.tipo !== "proposte" && !((v[k] || {}).sel || []).length) manca.push([k, TEMI[st.tipo][1]]);
+  if (!v.zona) manca.push(["zona", "Zona"]);
+  if (st.tipo === "segnalazione" && !String(v.luogo || "").trim()) manca.push(["luogo", "Dove"]);
+  $$(".f.err").forEach(x => x.classList.remove("err"));
+  if (manca.length) { manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); }); e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => esc(x[1])).join(" · ")}</span>`; const f = $(`.f[data-f="${manca[0][0]}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  e.hidden = true;
+  const values = { nome: OP.nome, zona: v.zona, luogo: v.luogo || "", descrizione: String(v.descrizione).trim(), data_firma: oggi() };
+  if (v.posizione) values.posizione = v.posizione;
+  if (st.tipo === "segnalazione") { values.tema = v.tema; if (v.gravita) values.gravita = v.gravita; }
+  if (st.tipo === "proposte") { values.titolo = String(v.titolo).trim(); if (v.ambito && v.ambito.sel.length) values.ambito = v.ambito; }
+  if (st.tipo === "rifiuti") { values.tipo = { sel: ["Segnalazione"], other: "" }; values.argomento = v.argomento; }
+  const payload = { type: st.tipo, token: st.token, values, riservato: {}, stato: "Nuovo", sigs: {},
+    atts: st.atts.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: "", b64: a.data.split(",")[1] })) };
+  const titolo = (st.tipo === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = st.collega || "";
+  const btn = $("#invia"); inviando = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+  try {
+    const r = await call("create", { payload, origine: "Direttivo" }, 90000);
+    let nota = "";
+    if (collega) { try { await call("collega", { id: r.id, a: collega }); nota = " e collegata a " + collega; } catch (x) { nota = " (collegamento a " + collega + " non riuscito: chiedilo a un Coordinatore)"; } }
+    st = null; ls.del("bozza");
+    sincronizza(true);
+    esito(true, r.id, nota);
+  } catch (x) {
+    if (x instanceof ErrRete) {
+      try { await IDB.put({ token: payload.token, payload, collega, titolo, t: new Date().toISOString() }); st = null; ls.del("bozza"); esito(false); }
+      catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
+    } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
+  } finally { inviando = false; const b2 = $("#invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
+}
+function esito(ok, id, nota) {
+  app.innerHTML = `<main class="scr"><div class="cnt ok" style="justify-content:center">
+    <div class="ring"><div>${ic(ok ? "check" : "clock")}</div></div>
+    <h2 class="h2">${ok ? "Segnalazione inviata" : "Salvata sul telefono"}</h2>
+    ${ok ? `<div class="code"><span class="hint">Numero della pratica</span><b>${esc(id)}</b></div><p class="sub">Arriva ai Coordinatori come «Nuova»${esc(nota || "")}. La trovi in «Assegnate» › «Inserite da me».</p>`
+      : `<p class="sub">Manca la connessione: la segnalazione parte da sola appena torna la rete (all'apertura dell'app o con «Aggiorna»).</p>`}
+    <a class="btn p" href="#segnala">Fatto</a><a class="btn t" href="#home">Torna alla Home</a></div></main>`;
+}
+
+/* ---------------- criticità sul territorio (solo con un evento aperto) ---------------- */
+let crSt = null;
+async function scrCriticita() {
+  app.innerHTML = `<main class="scr">${topbar("Criticità sul territorio", "#segnala", "", "Durante l'allerta · va subito ai Coordinatori")}<div class="cnt" id="cr"><div class="spin"></div><p class="hint" style="text-align:center">Controllo se c'è un evento aperto…</p></div>${nav("#segnala")}</main>`;
+  if (navigator.onLine !== false) await eventoStato();
+  const b = $("#cr"); if (!b) return;
+  const E = EVT && EVT.attivo;
+  if (!E) {
+    b.innerHTML = `<div class="note d">${ic("tel")}<span><b>Ci sono persone in pericolo? Chiama subito il 112.</b></span></div>
+      <div class="card"><b style="font-size:16px">${navigator.onLine === false ? "Senza connessione" : "Nessun evento aperto"}</b><p class="sub" style="margin:0">${navigator.onLine === false ? "Le criticità si inviano solo con la rete, perché vanno subito ai Coordinatori e, se serve, alla Protezione civile." : "Le criticità si inseriscono durante un evento o un'esercitazione aperti dai Coordinatori. Puoi inviare comunque una segnalazione urgente: arriva ai Coordinatori con gravità Alta."}</p></div>
+      <a class="btn p" href="#segnala/urgente">Invia come segnalazione urgente</a><a class="btn t" href="#allerta">Vai all'allerta meteo</a>`;
+    return;
+  }
+  crSt = crSt || { categoria: "", evoluzione: "", titolo: "", luogo: "", descrizione: "", urgente: false, posizione: null };
+  const es = E.tipo === "Esercitazione";
+  b.innerHTML = `<div class="evh" style="box-shadow:none"><span class="evh-k">${ic("emergenza")} ${es ? "ESERCITAZIONE" : "EVENTO IN CORSO"}</span><b>${esc(E.titolo || E.id)}</b><span style="font-size:13px">${esc(E.id)}${E.livello ? " · " + esc(E.livello) : ""}</span></div>
+    <div class="card" style="border-color:var(--danger);background:var(--danger-soft)"><b style="color:var(--danger)">Ci sono persone in pericolo adesso?</b><div style="display:flex;gap:10px"><a class="btn d" href="tel:112" style="min-height:48px">Sì, chiamo il 112</a><button type="button" class="btn s" id="no112" style="min-height:48px">No, continua</button></div></div>
+    <div id="cr-f" ${crSt.ok112 ? "" : "hidden"} style="display:flex;flex-direction:column;gap:18px">
+    <div class="f" data-f="categoria"><div class="lb">Tipo di criticità <span class="req">*</span></div><div class="chips red">${(EVT.categorie || []).map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${crSt.categoria === c}">${esc(c)}</button>`).join("")}</div></div>
+    <div class="f"><div class="lb">Come sta cambiando?</div><div class="chips">${(EVT.evoluzioni || []).map(c => `<button type="button" class="chip" data-evo="${esc(c)}" aria-pressed="${crSt.evoluzione === c}">${esc(c)}</button>`).join("")}</div></div>
+    <div class="f"><label for="cr-t">In breve</label><input class="in" id="cr-t" data-k="titolo" maxlength="140" value="${esc(crSt.titolo)}" placeholder="es. Rio esondato in via alla Strà"></div>
+    <div class="f" data-f="luogo"><label for="cr-l">Dove <span class="req">*</span></label><div class="inw">${ic("pin")}<input class="in" id="cr-l" data-k="luogo" maxlength="200" value="${esc(crSt.luogo)}" placeholder="Via, ponte, punto preciso"></div></div>
+    <div class="f"><div class="lb">Punto sulla mappa</div><div class="map" id="geo-map"></div><button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">Usa la mia posizione</span></button><div id="geo-list"></div></div>
+    <div class="f"><label for="cr-d">Cosa vedi</label><textarea class="in" id="cr-d" data-k="descrizione" rows="4" maxlength="2000" placeholder="Cosa succede, quanto è esteso, se la strada è percorribile">${esc(crSt.descrizione)}</textarea></div>
+    <label class="ck" style="font-size:14px"><input type="checkbox" id="cr-u" ${crSt.urgente ? "checked" : ""}> <span><b>Da segnalare subito</b><br><span class="hint">Avvisa i Coordinatori anche su Telegram, se attivato.</span></span></label>
+    <div id="cr-e" class="note d" hidden></div>
+    <button type="button" class="btn d" id="cr-inv">Invia la criticità</button>
+    <p class="hint" style="margin:0">Va ai Coordinatori; la Protezione civile la riceve solo se il Comitato la inoltra. Dopo l'invio le foto si mandano ai Coordinatori con una segnalazione collegata, se servono.</p></div>
+    ${(EVT.criticita || []).length ? `<section class="sec"><div class="lbl">Criticità dell'evento (${EVT.criticita.length})</div>${EVT.criticita.slice().reverse().slice(0, 10).map(c => `<div class="li"><span class="ic c-red">${ic("emergenza")}</span><span style="flex:1;min-width:0"><small>${esc(c.id)} · ${esc(dataIt(c.inserita, { hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(c.titolo || c.categoria)}</b><em>${esc([c.luogo, c.situazione, c.trasmissione].filter(Boolean).join(" · "))}</em></span></div>`).join("")}</section>` : ""}`;
+  st = { values: { posizione: crSt.posizione }, atts: [] };
+  const salvaCr = () => { crSt.posizione = st.values.posizione || null; };
+  $("#no112").onclick = () => { crSt.ok112 = true; $("#cr-f").hidden = false; $("#cr-f").style.display = "flex"; geo(); $("#cr-f").scrollIntoView({ behavior: "smooth" }); };
+  if (crSt.ok112) { $("#cr-f").style.display = "flex"; geo(); } else $("#cr-f").style.display = "none";
+  $$("[data-cat]").forEach(x => x.onclick = () => { crSt.categoria = x.dataset.cat; $("#cr-e").hidden = true; $$("[data-cat]").forEach(y => y.setAttribute("aria-pressed", y === x)); x.closest(".f").classList.remove("err"); });
+  $$("[data-evo]").forEach(x => x.onclick = () => { crSt.evoluzione = crSt.evoluzione === x.dataset.evo ? "" : x.dataset.evo; $$("[data-evo]").forEach(y => y.setAttribute("aria-pressed", y.dataset.evo === crSt.evoluzione)); });
+  $$("[data-k]").forEach(x => x.oninput = () => { crSt[x.dataset.k] = x.value; const f = x.closest(".f"); if (f) f.classList.remove("err"); $("#cr-e").hidden = true; });
+  $("#cr-u").onchange = (e) => { crSt.urgente = e.target.checked; };
+  $("#cr-inv").onclick = async () => {
+    salvaCr(); const er = $("#cr-e"); er.hidden = true;
+    const manca = []; if (!crSt.categoria) manca.push(["categoria", "Tipo di criticità"]); if (!crSt.luogo.trim() && !crSt.posizione) manca.push(["luogo", "Dove"]);
+    if (manca.length) { manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); }); er.hidden = false; er.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => x[1]).join(" · ")}</span>`; return; }
+    const bt = $("#cr-inv"); bt.disabled = true; bt.textContent = "Invio in corso…";
+    try {
+      const pp = puntiGeo(crSt.posizione);
+      const r = await call("cr_nuova", { urgente: !!crSt.urgente, criticita: { evento: E.id, categoria: crSt.categoria, titolo: crSt.titolo.trim() || crSt.categoria, luogo: crSt.luogo.trim(), pos: pp[0] || "", descrizione: crSt.descrizione.trim(), evoluzione: crSt.evoluzione || "Non so", n: 1 } });
+      crSt = null; await eventoStato();
+      app.innerHTML = `<main class="scr"><div class="cnt ok" style="justify-content:center"><div class="ring"><div>${ic("check")}</div></div><h2 class="h2">Criticità inviata</h2>
+        <div class="code"><span class="hint">Codice</span><b>${esc(r.criticita && r.criticita.id || "")}</b></div><p class="sub">È già nel Gestionale dei Coordinatori, nell'evento ${esc(E.titolo || E.id)}.</p>
+        <a class="btn p" href="#criticita">Segnala un'altra criticità</a><a class="btn t" href="#allerta">Torna all'allerta</a></div></main>`;
+    } catch (x) { bt.disabled = false; bt.textContent = "Invia la criticità"; er.hidden = false; er.innerHTML = `${ic("info")}<span>${esc(x instanceof ErrRete ? "Connessione assente: la criticità non è partita. Riprova appena c'è rete; se c'è pericolo chiama il 112." : x.message)}</span>`; }
+  };
+}
+
+/* ---------------- allerta ---------------- */
+function scrAllerta() {
+  app.innerHTML = `<main class="scr"><div class="cnt" style="gap:16px">
+    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Allerta meteo</h2><div class="sub" style="margin:2px 0 0">Zona B · Savona e riviera centro · si aggiorna ogni ${AGG_MIN} minuti</div></div><button type="button" class="ib" id="agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
+    <div class="note d">${ic("tel")}<span><b>Pericolo immediato? Chiama il 112.</b> Fanno fede AllertaLiguria e la Protezione Civile.</span></div>
+    <section class="card" id="c-al"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="kick">Protezione Civile · ARPAL Liguria</span><span class="hint" id="al-ts">caricamento…</span></div><div id="al-b"></div></section>
+    <section class="card" id="c-fi"><span class="kick">Torrente Letimbro</span><b style="font-size:18px">Letimbro a Santuario di Savona</b><div id="fi-b"><span class="hint">Caricamento dati…</span></div></section>
+    <a class="btn d" href="#criticita">${ic("emergenza")} Segnala una criticità</a>
+    <section class="sec" id="al-cr"></section>
+    <section class="card" id="c-pi"><span class="kick">Pluviometri OMIRL</span><b style="font-size:18px">Pioggia nel quartiere</b><div id="pi-b"><span class="hint">Caricamento dati…</span></div></section>
+    <section class="card"><span class="kick">Canali ufficiali</span>
+      <a class="rowl" href="${AL.fonte}" target="_blank" rel="noopener"><span><b>AllertaLiguria</b><small>allertaliguria.regione.liguria.it · zona B</small></span>${ic("next")}</a>
+      <div class="rowl"><span><b>Protezione civile Comune di Savona</b><small>Canale Telegram ufficiale «Protezione Civile Savona»</small></span></div>
+      <a class="rowl" href="${HS}www.comune.savona.it" target="_blank" rel="noopener"><span><b>Comune di Savona</b><small>Albo pretorio, ordinanze</small></span>${ic("next")}</a></section>
+  </div>${nav("#allerta")}</main>`;
+  $("#agg").onclick = () => { fiume = null; pioggia = null; caricaAllerta(true); critAllerta(); };
+  caricaAllerta(); critAllerta();
+}
+async function critAllerta() {
+  const dis = () => { const b = $("#al-cr"); if (!b) return; const E = EVT && EVT.attivo, l = (EVT && EVT.criticita || []).slice().reverse();
+    b.innerHTML = E ? `<div class="lbl">Criticità dell'evento · ${esc(E.titolo || E.id)}</div>${l.length ? l.slice(0, 6).map(c => `<div class="li"><span class="ic c-red">${ic("emergenza")}</span><span style="flex:1;min-width:0"><small>${esc(c.id)} · ${esc(dataIt(c.inserita, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(c.titolo || c.categoria)}</b><em>${esc([c.luogo, c.trasmissione].filter(Boolean).join(" · "))}</em></span></div>`).join("") : `<p class="hint">Nessuna criticità registrata finora.</p>`}` : ""; };
+  dis(); if (navigator.onLine !== false) { await eventoStato(); dis(); }
+}
+
+/* ---------------- notifiche e avvisi ---------------- */
+function scrAvvisi() {
+  const n = ls.get("notifiche", []) || [], visto = ls.get("notifVisteT", 0) || 0;
+  app.innerHTML = `<main class="scr">${topbar("Notifiche e avvisi", "#home", `<button type="button" class="ib" id="avv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
+    <section class="sec"><div class="lbl">Per te dal Gestionale</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
+      return `<${it ? `a href="#pratica/${encodeURIComponent(x.id)}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${it ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica.</p>`}</section>
+    <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
+  </div>${nav("")}</main>`;
+  ls.set("notifVisteT", Date.now());
+  const dis = (c) => { const b = $("#avv-l"); if (!b) return; const L0 = (c.avvisi || []).slice().sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
+    b.innerHTML = L0.length ? L0.map(avvisoCard).join("") : `<p class="hint">In questo momento il Comitato non ha avvisi pubblicati.</p>`; caricaFotoAvvisi(b); };
+  dis(avvisiCache());
+  avvisiScarica(true).then(dis);
+  $("#avv-agg").onclick = async () => { await sincronizza(); scrAvvisi(); };
+}
+
+/* ---------------- profilo, tessera e QR di contatto ---------------- */
+/* la tessera Direttivo è quella rilasciata da un Coordinatore nel Gestionale (pagina «Aderenti, Albo e Direttivo»):
+   l'app la scarica dall'archivio e la tiene sul telefono per vederla anche senza connessione */
+let TES = ls.get("tessera", null);
+async function tesseraAggiorna() {
+  try { const j = await call("tessera_mia", {}, 20000); TES = j.tessera || null; ls.set("tessera", TES); } catch (e) { }
+  return TES;
+}
+function ruoloBreve() { return /coordinat/i.test(OP.ruolo) ? "Coordinatore" : /segretar/i.test(OP.ruolo) ? "Segretario" : "Consigliere"; }
+/* tessera «mini» 343×215 come su Figma (Tessera/Direttivo – mini): blu notte, logo bianco, ruolo in oro */
+function cartaTessera(t) {
+  return `<div class="tc dir${t ? "" : " vuota"}"><i class="tc-l"></i><i class="tc-g"></i><img class="tc-logo" src="logo-bianco.png" alt="">
+    <span class="tc-k1">COMITATO TERRITORIALE</span><span class="tc-k2">Lavagnola &amp; limitrofi · Savona</span>
+    <span class="tc-ruolo">${esc(ruoloBreve().toUpperCase())}</span><b class="tc-cod">${t ? esc(t.codice) : "NON ANCORA RILASCIATA"}</b>
+    <span class="tc-n">${esc(OP.nome)}</span><span class="tc-s">${esc(OP.ruolo || "Componente del Consiglio Direttivo")}${t && t.dal ? " · in carica dal " + esc(t.dal) : ""}</span></div>`;
+}
+const rigaP = (h, i, t, s, chev) => `<${h ? `a href="${h}"` : "div"} class="prr">${ic(i)}<span><b>${esc(t)}</b><small>${esc(s)}</small></span>${chev === false || !h ? "" : ic("next")}</${h ? "a" : "div"}>`;
+async function scrProfilo(giaAgg) {
+  const t = TES, pr = ls.get("privacyOk", null);
+  app.innerHTML = `<main class="scr gr">${topbar("Profilo", "#home", "", OP.nome + " · " + (OP.ruolo || ""))}<div class="cnt">
+    <a href="#tessera" class="tc-a" aria-label="La mia tessera Direttivo">${cartaTessera(t)}</a>
+    ${t ? "" : `<div class="note">${ic("info")}<span>La tessera del Consiglio Direttivo la rilascia un Coordinatore dal Gestionale. Appare qui al primo aggiornamento.</span></div>`}
+    <div class="prc">
+      ${rigaP("", "user", "Ruolo", (OP.ruolo || "Componente") + (OP.permessi && OP.permessi.coordinatore ? " · nel Gestionale hai tutte le funzioni" : ""))}
+      ${rigaP("#tessera", "tessera", "La mia tessera Direttivo", "QR tessera e QR contatto")}
+      ${rigaP("#avvisi", "bell", "Notifiche", "Nuove assegnazioni, allerta, documenti")}
+      <button type="button" class="prr" id="istr">${ic("shield")}<span><b>Istruzioni privacy</b><small>Accettate al primo accesso: rileggile</small></span>${ic("next")}</button>
+      ${rigaP("", "shield", "Chiave collegata", KEY.slice(0, 7) + "…–" + KEY.slice(-4) + " · su questo telefono")}
+      <button type="button" class="prr" id="agg-p">${ic("refresh")}<span><b>Aggiorna ora</b><small>${SYNC.t ? "Ultimo aggiornamento " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai"}</small></span></button>
+    </div>
+    <button type="button" class="btn s" id="esci">Scollega questo telefono</button>
+    <div class="note">${ic("info")}<span>Se perdi il telefono avvisa un Coordinatore: revoca la chiave e l'app smette subito di funzionare.</span></div>
+    ${boxInstalla()}
+    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · ${esc(EMAIL)}</p>
+  </div>${nav("")}</main>`;
+  legaInstalla(app);
+  if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#profilo") scrProfilo(true); });
+  $("#esci").onclick = () => esci();
+  $("#agg-p").onclick = async () => { toast("Aggiornamento in corso…"); await sincronizza(true); await eventoStato(); await tesseraAggiorna(); scrProfilo(true); };
+  $("#istr").onclick = async () => { try { const j = await call("privacy_istruzioni"); const i = j.istruzioni; if (!i) { toast("Nessuna istruzione in vigore."); return; }
+    const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(i.versione)}</p><div class="inf-t">${esc(i.testo || "")}</div><button type="button" class="btn p" id="i-ok">Chiudi</button>`); o.classList.add("full"); o.querySelector("#i-ok").onclick = chiudiModale; }
+    catch (e) { toast(e instanceof ErrRete ? "Serve la connessione." : e.message); } };
+}
+/* G1 · Tessera Direttivo */
+async function scrTessera(giaAgg) {
+  const t = TES;
+  app.innerHTML = `<main class="scr gr">${topbar("Tessera Direttivo", "#profilo", "", "Consiglio Direttivo · Comitato Lavagnola & limitrofi")}<div class="cnt">
+    ${cartaTessera(t)}
+    ${t && t.qr ? `<div class="pzq"><p>QR tessera: fallo inquadrare per farti riconoscere come componente del Direttivo</p><div class="pzq-c">${QR.svg(t.qr, 4)}</div><b>${esc(t.codice)}</b><a class="btn s2" href="#tessera-qr">Schermo intero</a></div>`
+      : `<div class="note">${ic("info")}<span>La tessera non è ancora stata rilasciata: la rilascia un Coordinatore dal Gestionale, pagina «Aderenti, Albo e Direttivo».</span></div>`}
+    <div class="lbl">Dati della tessera</div>
+    <div class="pdt">${[["Intestatario", OP.nome], ["Ruolo", t ? t.ruolo || OP.ruolo : OP.ruolo], ["In carica dal", t ? t.dal : "—"]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v || "—")}</b></div>`).join("")}
+      <div><span>Stato</span>${t ? `<em class="ppl v">${esc(t.stato)}</em>` : `<em class="ppl">Non rilasciata</em>`}</div><div><span>Validità</span><b>Fino a fine mandato</b></div></div>
+    <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
+    <div class="lbl">Azioni</div>
+    <div class="prc">${rigaP("#qr", "qr", "Il mio QR contatto", "Biglietto da visita da far inquadrare")}${rigaP("#qr", "info", "I miei dati di contatto", "Restano solo su questo telefono")}</div>
+  </div>${nav("")}</main>`;
+  if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#tessera") scrTessera(true); });
+}
+function scrTesseraQr() {
+  const t = TES; if (!t || !t.qr) { location.hash = "#tessera"; return; }
+  app.innerHTML = `<main class="scr pqf"><div class="cnt"><a class="pqf-x" href="#tessera">Chiudi</a>${cartaTessera(t)}<div class="pqf-q">${QR.svg(t.qr, 6)}<b>${esc(t.codice)}</b></div><p class="pqf-l">${ic("info")} Luminosità al massimo finché resti qui</p></div></main>`;
+  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
+}
+function vcard(c, cod) {
+  const e = (s) => String(s || "").replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, " ");
+  const p = String(OP.nome).trim().split(/\s+/), nome = p.slice(0, -1).join(" ") || p[0], cogn = p.length > 1 ? p[p.length - 1] : "";
+  return ["BEGIN:VCARD", "VERSION:3.0", `N:${e(cogn)};${e(nome)};;;`, `FN:${e(OP.nome)}`, "ORG:Comitato Territoriale Lavagnola & limitrofi", `TITLE:${e(OP.ruolo || "Componente del Consiglio Direttivo")}`,
+    c.tel ? `TEL;TYPE=CELL:${e(c.tel)}` : "", c.email ? `EMAIL:${e(c.email)}` : "", cod ? `NOTE:Tessera Direttivo ${cod}` : "", "END:VCARD"].filter(Boolean).join("\n");
+}
+async function scrQr() {
+  const cod = TES ? TES.codice : "", c = ls.get("contatto", {}) || {};
+  app.innerHTML = `<main class="scr gr">${topbar("Il mio QR contatto", "#tessera", "", "Da far salvare in rubrica")}<div class="cnt">
+    ${cartaTessera(TES)}
+    <div class="pzq"><p>QR contatto: chi lo inquadra salva il tuo contatto in rubrica</p><div class="qrw" id="qrw">${c.tel || c.email ? QR.svg(vcard(c, cod), 5) : `<p>Scrivi qui sotto telefono o e-mail per creare il QR.</p>`}</div></div>
+    <p class="sub" style="margin:0">Chi inquadra il QR con la fotocamera salva il tuo contatto in rubrica. I dati restano solo su questo telefono: non vengono inviati all'archivio.</p>
+    <div class="f"><label for="ct">Telefono</label><input class="in" id="ct" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c.tel || "")}"></div>
+    <div class="f"><label for="ce">E-mail</label><input class="in" id="ce" type="email" autocomplete="email" value="${esc(c.email || "")}"></div>
+    <button type="button" class="btn p" id="cs">Crea il QR</button>
+  </div>${nav("")}</main>`;
+  $("#cs").onclick = () => { const n = { tel: $("#ct").value.trim(), email: $("#ce").value.trim() }; ls.set("contatto", n); $("#qrw").innerHTML = n.tel || n.email ? QR.svg(vcard(n, cod), 5) : `<p>Scrivi telefono o e-mail per creare il QR.</p>`; toast(n.tel || n.email ? "QR aggiornato." : "QR tolto."); };
+}
+
+/* foto ridotte (dall'App Cittadino) */
+function riduci(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
+      const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+      URL.revokeObjectURL(url); let q = 0.8, d = c.toDataURL("image/jpeg", q); while (d.length * 0.75 > 1048576 && q > 0.45) { q -= 0.1; d = c.toDataURL("image/jpeg", q); } res(d); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("img")); };
+    im.src = url;
+  });
+}
+
+/* punti sulla mappa (dall'App Cittadino) */
+const GEO_MAX = 10;
+const pinIcon = (n) => L.divIcon({ className: "gpin-w", html: `<span class="gpin"><b>${n || ""}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48] });
+function puntiGeo(v) {
+  if (!v || typeof v !== "object") return [];
+  const l = Array.isArray(v.punti) && v.punti.length ? v.punti : [v];
+  return l.filter(p => p && isFinite(p.lat) && isFinite(p.lng) && p.lat !== "" && p.lng !== "").slice(0, GEO_MAX).map(p => ({ lat: +p.lat, lng: +p.lng }));
+}
+function geoLista(pp) {
+  if (!pp.length) return "";
+  return `<ol class="gl" aria-label="Punti indicati">${pp.map((p, i) => `<li><span class="gk">${i + 1}</span><span>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span><button type="button" class="gx" data-gdel="${i}" aria-label="Togli il punto ${i + 1}">Togli</button></li>`).join("")}</ol>`;
+}
+function geo() {
+  const box = $("#geo-map"), btn = $("#geo-me"); if (!btn) return;
+  let map = null, layer = null;
+  const lista = () => puntiGeo(st.values.posizione);
+  const salva = (l) => { if (l.length) st.values.posizione = l.length > 1 ? { lat: l[0].lat, lng: l[0].lng, punti: l } : l[0]; else delete st.values.posizione; salvaBozza(); };
+  const disegna = (adatta) => {
+    const gl = $("#geo-list"), gt = $("#geo-txt"); if (!gl || !gt || !btn.isConnected) return;   // la pagina è già cambiata
+    const l = lista();
+    gl.innerHTML = geoLista(l);
+    gt.textContent = l.length ? (l.length >= GEO_MAX ? "Hai indicato " + GEO_MAX + " punti (massimo)" : "Aggiungi la mia posizione") : "Usa la mia posizione";
+    $$("#geo-list [data-gdel]").forEach(b => b.onclick = () => { const x = lista(); x.splice(+b.dataset.gdel, 1); salva(x); disegna(); });
+    if (!map) return;
+    layer.clearLayers();
+    l.forEach((p, i) => { const m = L.marker([p.lat, p.lng], { icon: pinIcon(l.length > 1 ? i + 1 : ""), draggable: true, keyboard: false }).addTo(layer);
+      m.on("dragend", () => { const ll = m.getLatLng(), x = lista(); x[i] = { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }; salva(x); disegna(); }); });
+    if (adatta && l.length > 1) map.fitBounds(L.latLngBounds(l.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 });
+  };
+  const aggiungi = (p, z) => {
+    const l = lista(); if (l.length >= GEO_MAX) { toast("Puoi indicare al massimo " + GEO_MAX + " punti."); return; }
+    l.push({ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6) }); salva(l); disegna();
+    const f = btn.closest(".f"); if (f) f.classList.remove("err");
+    if (map && z) map.setView([p.lat, p.lng], z);
+  };
+  if (box && window.L) {
+    const l = lista();
+    map = L.map(box, { zoomControl: true, attributionControl: true }).setView(l.length ? [l[0].lat, l[0].lng] : [44.333, 8.44], l.length ? 17 : 13);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Mappa © Esri" }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+    map.on("click", e => aggiungi(e.latlng));
+    disegna(true);
+    setTimeout(() => { map.invalidateSize(); disegna(true); }, 200);
+  } else disegna();
+  btn.onclick = () => {
+    if (!("geolocation" in navigator)) { toast("Posizione non disponibile su questo telefono."); return; }
+    if (lista().length >= GEO_MAX) { toast("Puoi indicare al massimo " + GEO_MAX + " punti."); return; }
+    $("#geo-txt").textContent = "Ricerca della posizione…";
+    navigator.geolocation.getCurrentPosition(pos => aggiungi({ lat: pos.coords.latitude, lng: pos.coords.longitude }, 18),
+      () => { $("#geo-txt").textContent = "Posizione non disponibile: tocca la mappa"; }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+}
+
+/* avvisi ai cittadini (dall'App Cittadino) */
+const AVV_COL = { Comitato: ["#2563eb", "#e6eefc", "avvisi"], Assemblea: ["#2563eb", "#e6eefc", "adesione"], Sportello: ["#4b5563", "#f1f2f4", "info"], Lavori: ["#6d4ed8", "#eeeafd", "segnala"], "Viabilità": ["#b45309", "#fdf1e3", "loc"], Altro: ["#4b5563", "#f1f2f4", "avvisi"] };
+function avvisiCache() { return ls.get("avvisi", null) || { avvisi: [], t: 0 }; }
+function avvisiNuovi() { const v = new Set(ls.get("avvisiVisti", []) || []); return (avvisiCache().avvisi || []).filter(a => !v.has(a.id)).length; }
+async function avvisiScarica(forza) {
+  const c = avvisiCache();
+  if (!forza && Date.now() - (c.t || 0) < 10 * 60000) return c;
+  if (GSR()) {                                     // Portale: stessa lettura pubblica, tramite google.script.run
+    try { const r = await new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko).avvisiPortale());
+      if (r && r.ok) { const n = { avvisi: r.avvisi || [], t: Date.now(), agg: r.aggiornato || "" }; ls.set("avvisi", n); return n; } } catch (e) { }
+    return c;
+  }
+  if (!API) return c;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(API + (API.includes("?") ? "&" : "?") + "avvisi=1&t=" + Date.now(), { cache: "no-store", signal: ctl.signal }).then(x => x.json());
+    if (r && r.ok) { const n = { avvisi: r.avvisi || [], t: Date.now(), agg: r.aggiornato || "" }; ls.set("avvisi", n); return n; }
+  } catch (e) { } finally { clearTimeout(to); }
+  return c;
+}
+function avvisoCard(a) {
+  const [col, bg, ico] = AVV_COL[a.tipo] || AVV_COL.Altro;
+  const quando = a.dal ? " · dal " + new Date(a.dal + "T12:00").toLocaleDateString("it-IT", { day: "numeric", month: "long" }) : "";
+  // nella lista: al massimo 3 righe e niente foto; «Leggi tutto» apre la comunicazione completa con le foto
+  const nf = (a.foto || []).length;
+  return `<article class="avv${a.evidenza ? " ev" : ""}"><span class="ic" style="background:${bg};color:${col}">${ic(ico)}</span><div>
+    <small style="color:${col}">${esc(String(a.tipo || "Comitato").toUpperCase())}${esc(quando)}${a.evidenza ? " · IN EVIDENZA" : ""}</small>
+    <b>${esc(a.titolo)}</b>${a.testo ? `<p class="lungo">${esc(a.testo)}</p>` : ""}<button type="button" class="leggi" data-avv="${esc(a.id)}" data-nf="${nf}" hidden>Leggi tutto</button>${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Approfondisci →</a>` : ""}</div></article>`;
+}
+/* foto degli avvisi (2.4.3): l'archivio le dà solo per gli avvisi pubblicati (…/exec?foto=ID); restano in memoria
+   e, dove il browser lo permette, nella cache del telefono per vederle anche senza rete */
+const fotoMem = new Map();
+async function fotoAvviso(id) {
+  if (fotoMem.has(id)) return fotoMem.get(id);
+  const chiave = "/__avviso_foto/" + encodeURIComponent(id);
+  const p = (async () => {
+    try { const c = await caches.open("avvisi-foto"), r = await c.match(chiave); if (r) return await r.text(); } catch (e) { }
+    let r = null;
+    try {
+      if (GSR()) r = await new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko).avvisoFotoPortale(id));
+      else if (API) r = await fetch(API + (API.includes("?") ? "&" : "?") + "foto=" + encodeURIComponent(id), { cache: "no-store" }).then(x => x.json());
+    } catch (e) { }
+    const d = r && r.ok && /^data:image\/(jpeg|png);base64,/.test(r.data || "") ? r.data : "";
+    if (d) { try { const c = await caches.open("avvisi-foto"); await c.put(chiave, new Response(d)); } catch (e) { } } else fotoMem.delete(id);
+    return d;
+  })();
+  fotoMem.set(id, p); return p;
+}
+/* avviso completo (2.4.5): testo fino a 10.000 caratteri; nella lista si vedono le prime 5 righe */
+function apriAvviso(id) {
+  const a = ((avvisiCache().avvisi) || []).find(x => String(x.id) === String(id)); if (!a) return;
+  const [col] = AVV_COL[a.tipo] || AVV_COL.Altro;
+  const quando = a.dal ? " · dal " + new Date(a.dal + "T12:00").toLocaleDateString("it-IT", { day: "numeric", month: "long" }) : "";
+  const o = modale(`<div class="avv-full"><small style="color:${col}">${esc(String(a.tipo || "Comitato").toUpperCase())}${esc(quando)}</small><h2>${esc(a.titolo)}</h2>
+    ${(a.foto || []).length ? `<div class="avvf-l">${a.foto.map((f, i) => `<button type="button" class="avvf" data-foto="${esc(f)}" aria-label="Apri la foto ${i + 1} dell'avviso"><img alt="" hidden></button>`).join("")}</div>` : ""}
+    <div class="avv-full-t">${esc(a.testo)}</div>${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Approfondisci →</a>` : ""}</div>
+    <button type="button" class="btn p" id="avv-full-ok">Chiudi</button>`);
+  o.classList.add("full"); o.querySelector("#avv-full-ok").onclick = chiudiModale; o.onclick = (e) => { if (e.target === o) chiudiModale(); };
+  o.querySelectorAll(".avvf[data-foto]").forEach(b => { const im = b.querySelector("img"); fotoAvviso(b.dataset.foto).then(d => { if (d) { im.src = d; im.hidden = false; b.classList.add("ok"); } else b.classList.add("ko"); });
+    b.onclick = () => { if (im.src) b.classList.toggle("grande"); }; });
+}
+function caricaFotoAvvisi(box) {
+  // «Leggi tutto» solo se il testo supera le 3 righe o se l'avviso ha foto (le foto si vedono solo aprendo la comunicazione)
+  box.querySelectorAll(".avv .leggi").forEach(b => { const p = b.previousElementSibling, nf = +b.dataset.nf || 0;
+    const oltre = !!(p && p.classList.contains("lungo") && p.scrollHeight > p.clientHeight + 2);
+    b.hidden = !oltre && !nf; b.textContent = (oltre ? "Leggi tutto" : "Apri la comunicazione") + (nf ? ` · ${nf} foto` : "");
+    b.onclick = () => apriAvviso(b.dataset.avv); });
+  box.querySelectorAll(".avvf[data-foto]").forEach(b => {
+    const id = b.dataset.foto, im = b.querySelector("img");
+    fotoAvviso(id).then(d => { if (d) { im.src = d; im.hidden = false; b.classList.add("ok"); } else b.classList.add("ko"); });
+    b.onclick = () => { if (!im.src) return; const o = modale(`<img class="avvf-big" src="${im.src}" alt="Foto dell'avviso"><button type="button" class="btn p" id="avvf-ok">Chiudi</button>`); o.querySelector("#avvf-ok").onclick = chiudiModale; o.onclick = (e) => { if (e.target === o) chiudiModale(); }; };
+  });
+  // la cache delle foto tiene solo quelle degli avvisi ancora pubblicati
+  try { const vive = new Set(((avvisiCache().avvisi) || []).flatMap(a => a.foto || []).map(f => "/__avviso_foto/" + encodeURIComponent(f)));
+    caches.open("avvisi-foto").then(c => c.keys().then(ks => ks.forEach(k => { const u = new URL(k.url).pathname; if (!vive.has(u)) c.delete(k); }))).catch(() => { }); } catch (e) { }
+}
+
+/* ---------------- allerta: ARPAL (zona B), Letimbro a Santuario, pioggia OMIRL ----------------
+   2.8.1: l'allerta si legge prima dall'archivio del Comitato (?meteo=1: lettura unica ogni 5 minuti, ultimo dato buono se la
+   pagina regionale non risponde); se l'archivio non risponde si legge la pagina regionale con il vecchio collegamento.
+   Oggi e domani vengono dalle tabelle ora per ora del messaggio regionale. Ogni richiesta ha un tempo massimo; i dati
+   del torrente e dei pluviometri più vecchi di 60 minuti sono segnalati come fermi. Tutto si aggiorna da solo ogni 10 minuti. */
+const AL = { proxy: CFG.allertaProxy || "", fiumi: CFG.fiumiApi || "https://fiumi-liguria.matteo156.workers.dev/api", fonte: "https://allertaliguria.regione.liguria.it/" };
+const ZN = { A: ["Ponente", "Imperiese e ponente savonese"], B: ["Savona-Genova", "Savonese e riviera centro (Savona, Varazze, Genova)"], C: ["Levante", "Levante e Spezzino"], D: ["Val Bormida", "Entroterra di ponente e Val Bormida"], E: ["Entroterra levante", "Entroterra di levante"] };
+const LIV = { V: "verde", G: "giallo", A: "arancione", R: "rosso" }, PESO = { none: 0, verde: 1, giallo: 2, arancione: 3, rosso: 4 }, AGG = { verde: "verde", giallo: "gialla", arancione: "arancione", rosso: "rossa" };
+const FERMO_MIN = 60, AGG_MIN = 10;
+let cacheAl = null, cacheAlT = 0, cacheAlErr = null;
+const hm = (d) => { try { return new Date(d).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+const durata = (ms) => { const m = Math.round(ms / 60000); return m < 90 ? m + " min" : Math.round(m / 60) + " h"; };
+function fT(url, ms, opt) { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms || 15000); return fetch(url, Object.assign({ cache: "no-store", signal: ctl.signal }, opt || {})).finally(() => clearTimeout(to)); }
+function oreDa(s) { return String(s || "").split("").slice(0, 24).map(c => LIV[c] || null); }
+/* riassunto dall'archivio → stessa forma usata dalla pagina */
+function normMeteo(j) {
+  const d = { zone: {}, msg: null, docs: j.docs || {}, emissione: j.emissione || "", letto: j.letto || null, vecchio: !!j.vecchio, via: "archivio" };
+  Object.keys(j.zone || {}).forEach(z => { const o = j.zone[z] || {}; const giorni = (o.giorni || []).map(g => ({ data: g.data, ore: oreDa(g.ore), max: LIV[g.max] || null }));
+    d.zone[z] = { livello: LIV[o.livello] || null, testo: o.testo || "", fenomeni: o.fenomeni || [], giorni, ore: giorni[0] ? giorni[0].ore : null }; });
+  const m = j.messaggio || {}; d.msg = [m.titolo, (m.righe || []).filter(r => !/^Messaggio del/i.test(r))[0]].filter(Boolean).join(" · ") || null;
+  return d;
+}
+async function meteoArchivio() {
+  if (GSR()) return new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko).meteoPortale());
+  if (!API) throw new Error("archivio");
+  return fT(API + (API.includes("?") ? "&" : "?") + "meteo=1&t=" + Date.now(), 20000).then(r => r.json());
+}
+/* lettura diretta della pagina regionale (riserva) */
+async function meteoDiretto() {
+  if (!AL.proxy) throw new Error("proxy");
+  const html = await fT(AL.proxy + (AL.proxy.includes("?") ? "&" : "?") + "t=" + Date.now(), 20000).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); });
+  if (html.indexOf("al-accordion-zone-elem-") === -1) throw new Error("contenuto");
+  const doc = new DOMParser().parseFromString(html, "text/html"), d = { zone: {}, msg: null, docs: {}, emissione: "", letto: new Date().toISOString(), vecchio: false, via: "diretta" };
+  const m = html.match(/img\/mappe\/([VGAR])_([VGAR])_([VGAR])_([VGAR])_([VGAR])\.png/);
+  if (m) ["A", "B", "C", "D", "E"].forEach((z, i) => d.zone[z] = { livello: LIV[m[i + 1]] });
+  let re = /img\/mappe\/AREA_([A-E])_([VGAR])\.png/g, x; while ((x = re.exec(html))) { d.zone[x[1]] = d.zone[x[1]] || {}; if (!d.zone[x[1]].livello) d.zone[x[1]].livello = LIV[x[2]]; }
+  const tab = (id) => { const pan = doc.getElementById(id); if (!pan) return null; const ore = new Array(24).fill(null); let n = 0;
+    pan.querySelectorAll("table.tableCrit tbody tr").forEach(tr => { const c = tr.querySelectorAll("td"); for (let i = 1; i < c.length && i <= 24; i++) { const k = (c[i].className.match(/allerta(VERDE|GIALLA|ARANCIONE|ROSSA)/) || [])[1]; if (!k) continue; n++; const l = { VERDE: "verde", GIALLA: "giallo", ARANCIONE: "arancione", ROSSA: "rosso" }[k]; if (!ore[i - 1] || PESO[l] > PESO[ore[i - 1]]) ore[i - 1] = l; } });
+    return n ? ore : null; };
+  ["A", "B", "C", "D", "E"].forEach(z => {
+    d.zone[z] = d.zone[z] || {}; d.zone[z].giorni = [];
+    [["IdroDayOne", "NivoDayOne"], ["IdroDayTwo", "NivoDayTwo"]].forEach(([a, b]) => {
+      const oi = tab("panel" + a + "-" + z), on = tab("panel" + b + "-" + z); if (!oi && !on) return;
+      const ore = (oi || new Array(24).fill(null)).map((l, h) => on && on[h] && PESO[on[h]] > PESO[l || "none"] ? on[h] : l);
+      const t = doc.querySelector('a[href="#panel' + a + "-" + z + '"]'), max = ore.reduce((mx, l) => l && PESO[l] > PESO[mx || "none"] ? l : mx, null);
+      d.zone[z].giorni.push({ data: t ? t.textContent.trim() : "", ore, max });
+    });
+    d.zone[z].ore = d.zone[z].giorni[0] ? d.zone[z].giorni[0].ore : null;
+    const mk = "<!-- Rischi meteo zona " + z + " -->", fen = []; let da = 0, i;
+    while ((i = html.indexOf(mk, da)) !== -1) { const s = html.indexOf("<!-- Rischi meteo zona", i + mk.length), b = html.substring(i, s === -1 ? i + 3000 : s); const r2 = /spunta\.png"[^>]*alt="([^"]+)"/g; let y; while ((y = r2.exec(b))) if (!fen.includes(y[1])) fen.push(y[1]); da = i + mk.length; }
+    d.zone[z].fenomeni = fen;
+  });
+  const bar = doc.querySelector('[class*="al-msgbar-"]'); if (bar) { const h1 = bar.querySelector("h1"), h2 = [...bar.querySelectorAll("h2")].map(h => h.textContent.replace(/\s+/g, " ").trim());
+    d.msg = [h1 && h1.textContent.replace(/\s+/g, " ").trim(), h2.filter(r => !/^Messaggio del/i.test(r))[0]].filter(Boolean).join(" · ");
+    const mm = h2.join(" ").match(/(\d{2}\/\d{2}\/\d{4})\s+ore\s+(\d{1,2}:\d{2})/); if (mm) d.emissione = mm[1] + " " + mm[2]; }
+  const pa = html.match(/docs\/protciv_\d+\.pdf/), pv = html.match(/docs\/vigilanza_\d+\.pdf/); if (pa) d.docs.allerta = AL.fonte + pa[0]; if (pv) d.docs.vigilanza = AL.fonte + pv[0];
+  return d;
+}
+async function allertaDati(forza) {
+  if (!forza && cacheAl && Date.now() - cacheAlT < AGG_MIN * 60000) return cacheAl;
+  let d = null, err = null;
+  try { const j = await meteoArchivio(); if (j && j.zone && Object.values(j.zone).some(z => z && z.livello)) d = normMeteo(j); else err = new Error((j && j.errore) || "archivio"); } catch (e) { err = e; }
+  if (!d || d.vecchio) { try { d = await meteoDiretto(); } catch (e) { if (!d) { cacheAlErr = e; throw err || e; } } }
+  cacheAl = d; cacheAlT = Date.now(); cacheAlErr = null; return d;
+}
+/* data «10/12/2026» → oggi / domani / il 12/12 */
+function quandoDa(data) {
+  const m = String(data || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (!m) return "";
+  const g = new Date(+m[3], +m[2] - 1, +m[1]), t = new Date(); t.setHours(0, 0, 0, 0);
+  const n = Math.round((g - t) / 864e5); return n === 0 ? "oggi" : n === 1 ? "domani" : n < 0 ? "" : "il " + m[1].padStart(2, "0") + "/" + m[2].padStart(2, "0");
+}
+/* allerta di una zona: livello, quando e fascia oraria */
+function riassunto(info) {
+  info = info || {}; const lv = info.livello || null;
+  if (!lv) return { lv: "none", titolo: "Livello non disponibile", periodo: "" };
+  if (lv === "verde") return { lv, titolo: "Nessuna allerta", periodo: "" };
+  for (const g of info.giorni || []) {
+    if (!g.max || PESO[g.max] <= PESO.verde) continue;
+    const q = quandoDa(g.data); if (q === "") continue;
+    const ix = g.ore.map((l, h) => l && PESO[l] > PESO.verde ? h : -1).filter(h => h >= 0), da = ix[0], a = ix[ix.length - 1];
+    const fascia = da === 0 && a === 23 ? "tutto il giorno" : "dalle " + String(da).padStart(2, "0") + ":00 alle " + String(a).padStart(2, "0") + ":59";
+    return { lv: g.max, quando: q, titolo: "Allerta " + AGG[g.max] + " " + q, periodo: fascia };
+  }
+  return { lv, titolo: "Allerta " + AGG[lv], periodo: "" };
+}
+const emIt = (s) => { const m = String(s || "").match(/(\d{2})\/(\d{2})\/\d{4}\s+(\d{1,2}:\d{2})/); return m ? m[1] + "/" + m[2] + " ore " + m[3] : ""; };
+async function fiumeDati() {
+  const [a, h] = await Promise.all([fT(AL.fiumi + "/latest?b=centa", 15000).then(r => r.json()), fT(AL.fiumi + "/history?b=centa&c=1&hours=168", 15000).then(r => r.json())]);
+  const st2 = (a.stations || []).find(s => s.id === "SANTU") || null;
+  const hist = (((h.s || {}).SANTU) || []).filter(p => p[1] != null).map(p => [new Date(p[0]), p[1]]);
+  return { st: st2, hist, t: Date.now() };
+}
+async function pioggiaDati() { const j = await fT(AL.fiumi + "/rain?b=centa&hours=1", 15000).then(r => r.json()); const g = j.gauges || j || []; return ["SANTU", "LAVAG", "INASV", "CCADB"].map(id => g.find(x => x.id === id)).filter(Boolean); }
+const nf = (v, d = 2) => v == null ? "–" : v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const eta = (ts) => ts ? Date.now() - Date.parse(ts) : Infinity;
+/* riga del Letimbro: livello, posizione rispetto alle soglie idrometriche, ora del dato o «dato fermo» */
+function rigaFiume(s) {
+  if (!s || s.level == null) return { t: "Letimbro: dato non disponibile", fermo: true };
+  const e = eta(s.ts);
+  if (e > FERMO_MIN * 60000) return { t: "Letimbro: dato fermo da " + durata(e) + " (ultimo alle " + hm(s.ts) + ")", fermo: true };
+  const pos = s.level >= s.liv2 ? "sopra la 2ª soglia" : s.level >= s.liv1 ? "sopra la 1ª soglia" : "sotto la 1ª soglia";
+  return { t: "Letimbro a Santuario " + nf(s.level) + " m · " + pos + " · ore " + hm(s.ts), fermo: false };
+}
+
+/* striscia della Home: sempre presente */
+async function striscia() {
+  const s = $("#strip"); if (!s) return;
+  let d = null; try { d = await allertaDati(); } catch (e) { }
+  let f = null; try { f = (await fT(AL.fiumi + "/latest?b=centa", 15000).then(r => r.json())).stations.find(x => x.id === "SANTU"); } catch (e) { }
+  if (!$("#strip")) return;
+  const rf = rigaFiume(f), info = d && d.zone.B;
+  let cls, h, sub;
+  if (!d || !info || !info.livello) {
+    cls = "lv-nd"; h = "ALLERTA: DATO NON DISPONIBILE";
+    sub = (cacheAlT ? "Ultima lettura riuscita alle " + hm(cacheAlT) + " · " : "") + "tocca per aprire la pagina Allerta";
+  } else {
+    const r = riassunto(info);
+    cls = "lv-" + r.lv + (r.quando && r.quando !== "oggi" ? " poi" : "");
+    h = (r.lv === "verde" ? "NESSUNA ALLERTA" : r.titolo.toUpperCase()) + " · ZONA B";
+    const fen = (info.fenomeni || [])[0];
+    sub = r.lv === "verde" ? (d.emissione ? "Messaggio del " + emIt(d.emissione) + " · fa fede AllertaLiguria" : "Fa fede AllertaLiguria")
+      : [fen, r.periodo, d.emissione ? "messaggio delle " + (d.emissione.split(" ")[1] || "") : ""].filter(Boolean).join(" · ");
+    if (d.vecchio) { cls += " vecchio"; sub = "Dato regionale non aggiornato (letto alle " + hm(d.letto) + ") · " + sub; }
+  }
+  s.className = "strip " + cls;
+  s.innerHTML = `${ic("meteo")}<span style="flex:1"><b>${esc(h)}</b><span>${esc(sub)}</span><span class="fi${rf.fermo ? " fermo" : ""}">${esc(rf.t)}</span></span>${ic("next")}`;
+  s.hidden = false;
+}
+
+let zonaSel = "B", giornoSel = -1, oreFiume = 48, chiavePioggia = "h1";
+async function caricaAllerta(forza) {
+  const b = $("#al-b");
+  try {
+    const d = await allertaDati(forza); if (!$("#al-b")) return;
+    const z = zonaSel, info = d.zone[z] || {}, r = riassunto(info), lv = r.lv;
+    const ts = $("#al-ts"); ts.textContent = (d.vecchio ? "dato non aggiornato · letto alle " + hm(d.letto) : "letto alle " + hm(d.letto || cacheAlT)); ts.classList.toggle("vecchio", !!d.vecchio);
+    const gg = info.giorni || [];
+    if (giornoSel < 0 || giornoSel >= gg.length) { const i = gg.findIndex(g => g.max && PESO[g.max] > PESO.verde && quandoDa(g.data) !== ""); giornoSel = i >= 0 ? i : 0; }
+    const g = gg[giornoSel], now = new Date().getHours(), oggiSel = g && quandoDa(g.data) === "oggi";
+    const lab = (x) => { const q = quandoDa(x.data), dm = String(x.data || "").slice(0, 5); return (q === "oggi" ? "Oggi" : q === "domani" ? "Domani" : "Giorno") + (dm ? " · " + dm : ""); };
+    b.innerHTML = `<div style="display:grid;gap:12px">
+      <a class="alb lv-${lv}" href="${(d.docs.allerta && lv !== "verde") ? d.docs.allerta : AL.fonte}" target="_blank" rel="noopener"><div style="flex:1"><div class="z">ZONA ${z} · ${esc(ZN[z][0].toUpperCase())}</div><div class="l">${esc(lv === "verde" ? "Nessuna allerta" : lv === "none" ? "Livello non disponibile" : "Allerta " + AGG[lv])}</div><div class="m">${esc([r.quando ? ((info.fenomeni || [])[0] ? info.fenomeni[0] + " · " : "") + r.quando + " " + r.periodo : d.msg, ZN[z][1]].filter(Boolean).join(" · "))}</div></div>${lv !== "none" ? `<span class="bd">${AGG[lv] || ""}</span>` : ""}</a>
+      ${d.emissione ? `<b class="al-em">Messaggio del ${esc(d.emissione.replace(" ", " ore "))} · Regione Liguria</b>` : ""}
+      ${d.vecchio ? `<div class="note w">${ic("info")}<span>Il sito regionale non ha risposto all'ultima lettura: il riepilogo è quello letto alle ${esc(hm(d.letto))}. <a href="${AL.fonte}" target="_blank" rel="noopener">Controlla AllertaLiguria</a>.</span></div>` : ""}
+      ${(info.fenomeni || []).length ? `<div><div class="kick" style="margin-bottom:8px">Fenomeni previsti</div><div class="chips">${info.fenomeni.map(f => `<span class="chip" style="cursor:default">${esc(f)}</span>`).join("")}</div></div>` : ""}
+      ${g ? `<div style="background:var(--bg);border-radius:12px;padding:12px;display:grid;gap:8px">
+        ${gg.length > 1 ? `<div class="tabs" role="group" aria-label="Giorno">${gg.map((x, i) => `<button type="button" class="chip" data-g="${i}" aria-pressed="${i === giornoSel}">${esc(lab(x))}</button>`).join("")}</div>` : ""}
+        <b style="font-size:12px">Criticità idrologica ${esc(lab(g).toLowerCase())} — zona ${z}</b><div class="ore">${g.ore.map((l, i) => `<i class="${l ? "lv-" + l : ""}${oggiSel && i === now ? " adesso" : ""}"></i>`).join("")}</div><div class="scala"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div>` : ""}
+      <div><div class="kick" style="margin-bottom:8px">Tutta la Liguria</div><div class="zone">${["A", "B", "C", "D", "E"].map(k => `<button type="button" data-z="${k}" aria-current="${k === z}"><span class="pt lv-${(d.zone[k] || {}).livello || "none"}"></span><b>${k}</b><small>${esc(ZN[k][0])}</small></button>`).join("")}</div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:600"><a href="${AL.fonte}" target="_blank" rel="noopener">Sito ufficiale AllertaLiguria</a>${d.docs.allerta ? `<a href="${d.docs.allerta}" target="_blank" rel="noopener">Messaggio di allerta (PDF)</a>` : ""}${d.docs.vigilanza ? `<a href="${d.docs.vigilanza}" target="_blank" rel="noopener">Bollettino di vigilanza (PDF)</a>` : ""}</div>
+      <p class="hint" style="margin:0">Riepilogo non ufficiale: fa fede il sito regionale.</p></div>`;
+    $$("[data-z]", b).forEach(x => x.onclick = () => { zonaSel = x.dataset.z; giornoSel = -1; caricaAllerta(); });
+    $$("[data-g]", b).forEach(x => x.onclick = () => { giornoSel = +x.dataset.g; caricaAllerta(); });
+  } catch (e) {
+    if (!b) return; $("#al-ts").textContent = "dati non disponibili";
+    b.innerHTML = `<div class="note w">${ic("info")}<span>Non riesco a leggere l'allerta in questo momento${cacheAlT ? " (ultima lettura riuscita alle " + esc(hm(cacheAlT)) + ")" : ""}. <a href="${AL.fonte}" target="_blank" rel="noopener">Apri il sito ufficiale AllertaLiguria</a>.</span></div>`;
+  }
+  caricaFiume(); caricaPioggia();
+}
+let fiume = null;
+async function caricaFiume() {
+  const b = $("#fi-b"); if (!b) return;
+  try { fiume = fiume || await fiumeDati(); } catch (e) { b.innerHTML = `<span class="hint">Dati non disponibili al momento.</span>`; return; }
+  if (!$("#fi-b")) return;
+  const s = fiume.st; if (!s) { b.innerHTML = `<span class="hint">Stazione non trovata.</span>`; return; }
+  const o = s.liv1, r = s.liv2, lv = s.level, dd = s.dh1, e = eta(s.ts), fermo = e > FERMO_MIN * 60000;
+  const stato = fermo ? [`Dato fermo da ${durata(e)}: il sensore non trasmette`, "var(--muted)"] : lv >= r ? [`Sopra la 2ª soglia idrometrica (${nf(r)} m)`, "#4C338C"] : lv >= o ? [`Sopra la 1ª soglia idrometrica: mancano ${nf(r - lv)} m alla 2ª`, "#4C338C"] : [`Sotto la 1ª soglia idrometrica: mancano ${nf(o - lv)} m`, "var(--success)"];
+  b.innerHTML = `<div style="display:grid;gap:8px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="lvl${fermo ? " fermo" : ""}">${nf(lv)} m</span><span class="hint">${dd == null || fermo ? "" : (dd > 0 ? "↑ " : dd < 0 ? "↓ " : "") + nf(Math.abs(dd)) + " m nell'ultima ora"}</span></div>
+    <b style="color:${stato[1]};font-size:14px">${esc(stato[0])} · dato delle ${esc(hm(s.ts))}</b><span class="hint" id="fi-pk"></span>
+    <div class="tabs w" role="group" aria-label="Periodo">${[[6, "6 ore"], [24, "24 ore"], [48, "48 ore"], [168, "7 giorni"]].map(([h, l]) => `<button type="button" class="chip" data-h="${h}" aria-pressed="${h === oreFiume}">${l}</button>`).join("")}</div>
+    <div class="chart" id="fi-ch"></div><span class="hint">Livello in metri sullo zero idrometrico; le soglie idrometriche sono quelle della stazione OMIRL e non sono i colori dell'allerta. Dati OMIRL – Regione Liguria, non validati. Ultimo dato: ${esc(new Date(s.ts).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}.</span></div>`;
+  $$("[data-h]", b).forEach(x => x.onclick = () => { oreFiume = +x.dataset.h; caricaFiume(); });
+  grafico();
+}
+function grafico() {
+  const el = $("#fi-ch"); if (!el || !fiume) return;
+  const s = fiume.st, hist = fiume.hist, end = hist.length ? hist[hist.length - 1][0].getTime() : Date.now(), start = end - oreFiume * 36e5;
+  const pts = hist.filter(p => p[0].getTime() >= start); if (pts.length < 2) { el.innerHTML = ""; return; }
+  const pk = pts.reduce((a, b2) => b2[1] > a[1] ? b2 : a); $("#fi-pk").textContent = "Colmo nel periodo: " + nf(pk[1]) + " m, " + pk[0].toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ".";
+  const W = 360, H = 190, L0 = 34, R0 = 6, T0 = 10, B0 = 22, o = s.liv1, r = s.liv2, vals = pts.map(p => p[1]);
+  let mn = Math.min(...vals), mx = Math.max(...vals); mx = Math.max(mx, o + 0.2); mn = Math.min(mn, 0) - 0.1; if (r <= mx + 0.8) mx = Math.max(mx, r + 0.2);
+  const x = t => L0 + (t - start) / (end - start) * (W - L0 - R0), y = v => T0 + (mx - v) / (mx - mn) * (H - T0 - B0);
+  const p10 = Math.pow(10, Math.floor(Math.log10((mx - mn) / 4))), f = (mx - mn) / 4 / p10, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p10;
+  let g = "";
+  for (let v = Math.ceil(mn / step) * step; v <= mx; v += step) g += `<line x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}" stroke="#E5E7EB"/><text x="${L0 - 5}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#6B7280">${nf(Math.abs(v) < 1e-9 ? 0 : v, step < 0.1 ? 2 : 1)}</text>`;
+  const nt = oreFiume <= 48 ? 4 : 7;
+  for (let i = 0; i <= nt; i++) { const t = start + (end - start) * i / nt, d = new Date(t); g += `<text x="${x(t)}" y="${H - 6}" font-size="10" text-anchor="${i === 0 ? "start" : i === nt ? "end" : "middle"}" fill="#6B7280">${oreFiume > 48 ? d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric" }) : d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</text>`; }
+  const th = (v, c, l) => v > mx ? "" : `<line x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W - R0 - 2}" y="${y(v) - 4}" font-size="10" text-anchor="end" fill="${c}">${l} ${nf(v)} m</text>`;
+  g += th(o, "#5A6B7A", "1ª soglia") + th(r, "#4C338C", "2ª soglia");
+  const line = pts.map((p, i) => (i ? "L" : "M") + x(p[0].getTime()).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" ");
+  const last = pts[pts.length - 1];
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Livello del Letimbro a Santuario, ultime ${oreFiume} ore">${g}<path d="${line} L${x(last[0].getTime()).toFixed(1)} ${H - B0} L${x(pts[0][0].getTime()).toFixed(1)} ${H - B0} Z" fill="#CFE3EA" opacity=".7"/><path d="${line}" fill="none" stroke="#1B6E8C" stroke-width="2"/><circle cx="${x(last[0].getTime())}" cy="${y(last[1])}" r="4" fill="#1B6E8C"/></svg>`;
+}
+let pioggia = null;
+async function caricaPioggia() {
+  const b = $("#pi-b"); if (!b) return;
+  try { pioggia = pioggia || await pioggiaDati(); } catch (e) { b.innerHTML = `<span class="hint">Dati non disponibili al momento.</span>`; return; }
+  if (!$("#pi-b")) return;
+  if (!pioggia.length) { b.innerHTML = `<span class="hint">Dati non disponibili al momento.</span>`; return; }
+  const K = [["d15", "15 min", "negli ultimi 15 minuti"], ["h1", "1 ora", "nell'ultima ora"], ["h3", "3 ore", "nelle ultime 3 ore"], ["h6", "6 ore", "nelle ultime 6 ore"], ["h12", "12 ore", "nelle ultime 12 ore"], ["h24", "24 ore", "nelle ultime 24 ore"], ["h36", "36 ore", "nelle ultime 36 ore"]];
+  const k = chiavePioggia, lab = K.find(x => x[0] === k)[2], vals = pioggia.map(s => s[k] || 0), max = Math.max(...vals), top = pioggia[vals.indexOf(max)], scale = Math.max(max, k === "d15" ? 2 : k === "h1" ? 5 : 10);
+  const ts = pioggia.reduce((a, s) => s.ts > a ? s.ts : a, "");
+  b.innerHTML = `<div style="display:grid;gap:10px"><b style="font-size:14px">${max > 0 ? `Massimo ${lab}: ${nf(max, 1)} mm a ${esc(top.name)}.` : `Nessuna pioggia registrata ${lab}.`}</b>
+    <div class="tabs r" role="group" aria-label="Periodo">${K.map(([kk, l]) => `<button type="button" class="chip" data-k="${kk}" aria-pressed="${kk === k}">${l}</button>`).join("")}</div>
+    ${pioggia.map(s => `<div class="prow"><div class="t"><span><b style="font-size:14px">${esc(s.name)}</b><span class="hint" style="display:block">${esc(s.quota)} m s.l.m.</span></span><b>${nf(s[k], 1)} mm</b></div><div class="bar"><i style="width:${((s[k] || 0) / scale * 100).toFixed(1)}%"></i></div></div>`).join("")}
+    ${eta(ts) > FERMO_MIN * 60000 ? `<div class="note w">${ic("info")}<span>Dati della pioggia fermi da ${esc(durata(eta(ts)))}: i pluviometri non trasmettono.</span></div>` : ""}
+    <span class="hint">Pioggia cumulata in millimetri${ts ? ", ultimo dato " + esc(new Date(ts).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : ""}. Dati OMIRL – Regione Liguria, non validati.</span></div>`;
+  $$("[data-k]", b).forEach(x => x.onclick = () => { chiavePioggia = x.dataset.k; caricaPioggia(); });
+}
+
+/* ---------------- QR (codifica byte, correzione M), sul telefono: nessun dato esce dall'app ----------------
+   Riduzione dell'algoritmo pubblico di Project Nayuki (licenza MIT). */
+const QR = (() => {
+  const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
+  const BLK = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+  const raw = (v) => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCw = (v) => Math.floor(raw(v) / 8) - ECC[v] * BLK[v];
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 0xFF; };
+  const divisor = (d) => { const r = new Array(d).fill(0); r[d - 1] = 1; let root = 1; for (let i = 0; i < d; i++) { for (let j = 0; j < r.length; j++) { r[j] = mul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; } root = mul(root, 0x02); } return r; };
+  const remainder = (data, div) => { const r = div.map(() => 0); for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; };
+  const align = (v) => { if (v === 1) return []; const n = Math.floor(v / 7) + 2, step = v === 32 ? 26 : Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2, out = [6]; for (let p = v * 4 + 10; out.length < n; p -= step) out.splice(1, 0, p); return out; };
+  function make(text) {
+    const bytes = Array.from(new TextEncoder().encode(String(text)));
+    let v = 1; for (; v <= 40; v++) { const cc = v < 10 ? 8 : 16; if (4 + cc + bytes.length * 8 <= dataCw(v) * 8) break; }
+    if (v > 40) throw new Error("Testo troppo lungo per il QR");
+    const bits = []; const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    const cap = dataCw(v) * 8; put(0, Math.min(4, cap - bits.length)); put(0, (8 - bits.length % 8) % 8);
+    for (let p = 0xEC; bits.length < cap; p ^= 0xEC ^ 0x11) put(p, 8);
+    const dat = []; for (let i = 0; i < bits.length; i += 8) dat.push(bits.slice(i, i + 8).reduce((a, b) => a << 1 | b, 0));
+    const nb = BLK[v], ec = ECC[v], rw = Math.floor(raw(v) / 8), ns = nb - rw % nb, sl = Math.floor(rw / nb), dv = divisor(ec), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) { const d = dat.slice(k, k + sl - ec + (i < ns ? 0 : 1)); k += d.length; const e = remainder(d, dv); if (i < ns) d.push(0); blocks.push(d.concat(e)); }
+    const all = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== sl - ec || j >= ns) all.push(b[i]); });
+    const S = v * 4 + 17, m = [...Array(S)].map(() => new Array(S).fill(false)), fn = [...Array(S)].map(() => new Array(S).fill(false));
+    const set = (x, y, d) => { m[y][x] = d; fn[y][x] = true; };
+    for (let i = 0; i < S; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const finder = (x, y) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)), xx = x + dx, yy = y + dy; if (xx >= 0 && xx < S && yy >= 0 && yy < S) set(xx, yy, d !== 2 && d !== 4); } };
+    finder(3, 3); finder(S - 4, 3); finder(3, S - 4);
+    const ap = align(v), na = ap.length;
+    for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) { if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ap[i] + dx, ap[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }
+    const fmt = (mask) => { const d = (0 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const b = ((d << 10) | r) ^ 0x5412;   // livello M = 00
+      for (let i = 0; i <= 5; i++) set(8, i, ((b >>> i) & 1) === 1); set(8, 7, ((b >>> 6) & 1) === 1); set(8, 8, ((b >>> 7) & 1) === 1); set(7, 8, ((b >>> 8) & 1) === 1);
+      for (let i = 9; i < 15; i++) set(14 - i, 8, ((b >>> i) & 1) === 1);
+      for (let i = 0; i < 8; i++) set(S - 1 - i, 8, ((b >>> i) & 1) === 1); for (let i = 8; i < 15; i++) set(8, S - 15 + i, ((b >>> i) & 1) === 1); set(8, S - 8, true); };
+    fmt(0);
+    if (v >= 7) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = (v << 12) | r;
+      for (let i = 0; i < 18; i++) { const bt = ((b >>> i) & 1) === 1, a = S - 11 + i % 3, c = Math.floor(i / 3); set(a, c, bt); set(c, a, bt); } }
+    let i = 0;
+    for (let right = S - 1; right >= 1; right -= 2) { if (right === 6) right = 5;
+      for (let vert = 0; vert < S; vert++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? S - 1 - vert : vert;
+        if (!fn[y][x] && i < all.length * 8) { m[y][x] = ((all[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; } } }
+    const MASK = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x, y) => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+    const applica = (k) => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (!fn[y][x] && MASK[k](x, y) === 0) m[y][x] = !m[y][x]; };
+    const penalita = () => { let p = 0;
+      const linee = (get) => { for (let a = 0; a < S; a++) { let run = 1; for (let b = 1; b <= S; b++) { if (b < S && get(a, b) === get(a, b - 1)) run++; else { if (run >= 5) p += run - 2; run = 1; } }
+        for (let b = 0; b + 10 < S + 4; b++) { const seq = [1, 0, 1, 1, 1, 0, 1].map(Boolean); const w = (k) => k < 0 || k >= S ? false : get(a, k);
+          let ok = true; for (let k = 0; k < 7; k++) if (w(b + k) !== seq[k]) { ok = false; break; }
+          if (ok && ((!w(b - 1) && !w(b - 2) && !w(b - 3) && !w(b - 4)) || (!w(b + 7) && !w(b + 8) && !w(b + 9) && !w(b + 10)))) p += 40; } } };
+      linee((a, b) => m[a][b]); linee((a, b) => m[b][a]);
+      for (let y = 0; y < S - 1; y++) for (let x = 0; x < S - 1; x++) { const c = m[y][x]; if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) p += 3; }
+      let dk = 0; m.forEach(r => r.forEach(c => { if (c) dk++; })); p += (Math.ceil(Math.abs(dk * 20 - S * S * 10) / (S * S)) - 1) * 10; return p; };
+    let best = 0, min = Infinity;
+    for (let k = 0; k < 8; k++) { applica(k); fmt(k); const p = penalita(); if (p < min) { min = p; best = k; } applica(k); }
+    applica(best); fmt(best);
+    return m;
+  }
+  function svg(text, px = 6) {
+    const m = make(text), S = m.length, q = 4, n = S + q * 2; let d = "";
+    m.forEach((r, y) => r.forEach((c, x) => { if (c) d += `M${x + q} ${y + q}h1v1h-1z`; }));
+    return `<svg viewBox="0 0 ${n} ${n}" width="${n * px}" height="${n * px}" shape-rendering="crispEdges" role="img" aria-label="Codice QR"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#101623"/></svg>`;
+  }
+  return { make, svg };
+})();
+
+
+/* aggiornamento automatico dell'allerta ogni 10 minuti e dei dati al ritorno nell'app */
+setInterval(() => {
+  if (document.visibilityState !== "visible" || !KEY) return;
+  const h = location.hash.replace("#", "").split("/")[0] || "home";
+  if (h === "home" && $("#strip")) { cacheAl = null; striscia(); }
+  else if (h === "allerta" && $("#al-b")) { fiume = null; pioggia = null; caricaAllerta(true); critAllerta(); }
+}, AGG_MIN * 60000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !KEY) return;
+  if (Date.now() - (SYNC.t || 0) > 5 * 60000) sincronizza().then(ok => { const h = location.hash.replace("#", "") || "home"; if (ok && (h === "home" || h === "assegnate" || h === "documenti")) route(); });
+});
+window.addEventListener("online", () => { if (KEY) sincronizza(); });
+
+/* ---------------- percorsi ---------------- */
+function route() {
+  chiudiModale();
+  if (!KEY || !OP) { scrAccesso(); return; }
+  const h = location.hash.replace(/^#/, "");
+  const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
+  window.scrollTo(0, 0);
+  if (!a || a === "home") scrHome();
+  else if (a === "assegnate") scrAssegnate();
+  else if (a === "pratica") scrPratica(b);
+  else if (a === "documenti") scrDocumenti();
+  else if (a === "mappa") scrMappa(b === "punto" ? "punto" : b, b === "punto" ? c : null);
+  else if (a === "segnala" && b === "nuova") scrNuova(c || "");
+  else if (a === "segnala" && b === "urgente") scrNuova("", true);
+  else if (a === "segnala") scrSegnala();
+  else if (a === "criticita") scrCriticita();
+  else if (a === "allerta") scrAllerta();
+  else if (a === "avvisi") scrAvvisi();
+  else if (a === "profilo") scrProfilo();
+  else if (a === "qr") scrQr();
+  else if (a === "tessera") scrTessera();
+  else if (a === "tessera-qr") scrTesseraQr();
+  else scrHome();
+}
+window.addEventListener("hashchange", route);
+route();
+if (KEY && OP) sincronizza().then(ok => { eventoStato().then(() => { if (location.hash.replace("#", "") === "home" || !location.hash) { boxEvento(); } }); if (ok && (!location.hash || /^#(home|assegnate|documenti)$/.test(location.hash))) route(); });
+if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
+}
