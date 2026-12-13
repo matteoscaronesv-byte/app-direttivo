@@ -9,7 +9,7 @@ const API = CFG.archivio || "";
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 const LOGO = "logo.png";
-const VERSIONE = "1.2";
+const VERSIONE = "1.5";
 const LS = "ctdir_";
 const EMAIL = "quartierelavagnolacomitato@gmail.com";
 const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
@@ -78,6 +78,10 @@ const P = {
   cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  copia: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  persone: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -99,7 +103,8 @@ async function call(action, data, ms) {
   }
   return j;
 }
-const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome);
+const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome
+  || mieiTavoli().some(t => String(it.assegnato || "").toLowerCase().includes(String(t.assegna || "").toLowerCase())));
 const assegnata = (it) => OP && String(it.assegnato || "").includes(OP.nome);
 /* dall'elenco dell'archivio si tengono sul telefono solo le pratiche assegnate o inserite da sé, i documenti interni
    e le comunicazioni ufficiali: i dati degli altri cittadini non vengono salvati */
@@ -120,10 +125,11 @@ async function sincronizza(forza) {
   sincronizzando = (async () => {
     try {
       await svuotaCoda();
-      const j = await call("list", { rev: forza ? "" : SYNC.rev }, 60000);
+      const tPrima = JSON.stringify(mieiTavoli().map(t => t.assegna)); await tavoliScarica();
+      const j = await call("list", { rev: forza || JSON.stringify(mieiTavoli().map(t => t.assegna)) !== tPrima ? "" : SYNC.rev }, 60000);
       if (j.operatore) { OP = Object.assign({}, OP, j.operatore); ls.set("operatore", OP); }
       if (!j.unchanged) { ITEMS = filtra(j.items); ls.set("items", ITEMS); const tieni = new Set(ITEMS.map(i => i.id));   // solo notifiche su pratiche e documenti visibili nell'app, o generali
-        ls.set("notifiche", (j.notifiche || []).filter(n => !n.id || tieni.has(n.id) || /^(CRT|ESE|EVT)-/.test(n.id)).slice(0, 40)); }
+        ls.set("notifiche", (j.notifiche || []).filter(importante).slice(0, 40)); }
       SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
       await riunione();
       return true;
@@ -151,7 +157,7 @@ async function leggiCoda() { try { CODA = (await IDB.all()) || []; } catch (e) {
 async function svuotaCoda() {
   await leggiCoda();
   for (const q of CODA) {
-    try { const r = await call("create", { payload: q.payload, origine: "Direttivo" }, 90000);
+    try { const r = await call("create", { payload: q.payload, origine: q.origine || "Direttivo" }, 90000);
       if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
       await IDB.del(q.token); toast("Segnalazione inviata dalla coda: " + r.id);
     } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
@@ -174,7 +180,7 @@ function topbar(titolo, back, azione, sotto) {
 function nav(on) {
   const it = [["home", "Home", "#home"], ["list", "Assegnate", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["meteo", "Allerta", "#allerta"], ["doc", "Documenti", "#documenti"]];
   const n = daVedere().length;
-  return `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#assegnate" && n && on !== h ? `<span class="dot" aria-label="${n} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
+  return laterale(on) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#assegnate" && n && on !== h ? `<span class="dot" aria-label="${n} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
 }
 function modale(html) {
   chiudiModale();
@@ -224,8 +230,8 @@ function legaInstalla(root) {
 /* ---------------- accesso con la chiave personale ---------------- */
 function scrAccesso() {
   app.innerHTML = `<main class="scr"><div class="cnt acc">
-    <div class="acc-logo"><img src="${LOGO}" alt="Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari – App Direttivo"></div>
-    <div style="text-align:center"><h2 class="h2">App del Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
+    <div class="acc-logo"><img src="${LOGO_APP}" alt="Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari – App Direttivo"></div>
+    <div style="text-align:center"><h2 class="h2">Accedi all'App Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
     <div class="f" data-f="k"><label for="k">Chiave personale</label>
       <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value=""></div>
       <span class="hint">Te l'ha consegnata un Coordinatore. Vale solo per te: non condividerla.</span></div>
@@ -309,6 +315,7 @@ function scrHome() {
     <div id="cerca-r" class="sec" hidden></div>
     <a class="strip lv-nd" id="strip" href="#allerta">${ic("meteo")}<span style="flex:1"><b>ALLERTA METEO · ZONA B</b><span>Lettura in corso…</span></span>${ic("next")}</a>
     <div id="evt-box"></div>
+    ${prossimaSeduta() ? bannerSeduta(prossimaSeduta()) : ""}
     <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
       <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Assegnate a me</b><small>${nuove.length ? nuove.length + " da vedere · " : ""}${aperte.length} in corso</small></span></a>
       <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Segnala come Direttivo</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
@@ -316,10 +323,14 @@ function scrHome() {
       <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e criticità</small></span></a>
       <a class="mc c-ros" href="#documenti"><span class="ic">${ic("doc")}</span><span><b>Documenti interni</b><small>${nDoc ? nDoc + " documenti · " : ""}verbali, resoconti, patti</small></span></a>
       <a class="mc c-red" href="#allerta"><span class="ic">${ic("meteo")}</span><span><b>Allerta meteo</b><small>Livelli ARPAL, Letimbro e pioggia</small></span></a>
+      <a class="mc c-ara" href="#cartaceo" id="home-cart"><span class="ic">${ic("pen")}</span><span><b>Modulo cartaceo</b><small>Trascrivi un modulo compilato a mano</small></span></a>
+      <a class="mc c-blu" href="#condividi" id="home-cond"><span class="ic">${ic("share")}</span><span><b>Condividi l'App Cittadino</b><small>QR code e link per i cittadini</small></span></a>
     </div></section>
-    ${gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
+    ${!prossimaSeduta() && gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
       <div><b style="font-size:18px;line-height:24px;display:block">${esc(gr.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">Fissata nel verbale${r.numero ? " n. " + esc(r.numero) : ""}${r.data ? " del " + esc(dataIt(r.data, { day: "numeric", month: "long" })) : ""}</span></div></div>
       <div class="ft"><span>Apri il verbale</span><span>${ic("next")}</span></div></a>` : ""}
+    ${bloccoTavoli()}
+    <a class="pos" href="#riunioni" id="home-riunioni">${ic("cal")}<span style="flex:1">Riunioni del Direttivo e richieste di convocazione</span>${ic("next")}</a>
     ${ass.length ? `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">Ultime assegnate <a href="#assegnate" style="font-size:13px">Tutte</a></div>${ass.sort((a, b) => tms(b.aggiornato || b.ricevuto) - tms(a.aggiornato || a.ricevuto)).slice(0, 3).map(i => riga(i)).join("")}</section>` : ""}
     <p class="hint" style="text-align:center" id="sync-l">${SYNC.t ? "Aggiornato " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai aggiornato"} · <a href="#" id="sync-a">Aggiorna</a><br>App Direttivo ${VERSIONE}</p>
   </div>${nav("#home")}</main>`;
@@ -488,6 +499,7 @@ async function scrSegnala() {
   app.innerHTML = `<main class="scr"><div class="cnt">
     <div><h2 class="h2">Segnala</h2><p class="sub">Come componente del Direttivo</p></div>
     <a class="opt c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span style="flex:1"><b>Segnalazione del Direttivo</b><small>Problema, proposta o rifiuti visti durante un sopralluogo. Con foto e posizione, arriva ai Coordinatori come «Nuova».</small></span>${ic("next")}</a>
+    <a class="opt c-blu" href="#cartaceo"><span class="ic">${ic("pen")}</span><span style="flex:1"><b>Modulo cartaceo</b><small>Un cittadino ti ha consegnato un modulo di carta: trascrivilo e fotografa il foglio firmato.</small></span>${ic("next")}</a>
     <a class="opt c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span style="flex:1"><b>Criticità sul territorio</b><small>Durante un'allerta o dopo un evento: allagamenti, frane, alberi caduti, strade interrotte.</small></span>${ic("next")}</a>
     <div class="note d">${ic("tel")}<span><b>Se ci sono persone in pericolo chiama subito il 112</b>: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
     ${CODA.length ? `<section class="sec"><div class="lbl">In attesa di rete</div>${CODA.map(q => `<div class="li"><span class="ic c-ara">${ic("clock")}</span><span style="flex:1"><small>${esc(dataIt(q.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(q.titolo)}</b><em>${esc(q.errore ? "Non accettata: " + q.errore : "Parte appena torna la connessione")}</em></span>${q.errore ? `<button type="button" class="gx" data-del="${esc(q.token)}">Elimina</button>` : ""}</div>`).join("")}</section>` : ""}
@@ -660,11 +672,18 @@ async function critAllerta() {
 function scrAvvisi() {
   const n = ls.get("notifiche", []) || [], visto = ls.get("notifVisteT", 0) || 0;
   app.innerHTML = `<main class="scr">${topbar("Notifiche e avvisi", "#home", `<button type="button" class="ib" id="avv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
-    <section class="sec"><div class="lbl">Per te dal Gestionale</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      return `<${it ? `a href="#pratica/${encodeURIComponent(x.id)}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${it ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica.</p>`}</section>
+    ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
+    <div id="avv-al"></div>
+    <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
+      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO" };
+      return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
   </div>${nav("")}</main>`;
   ls.set("notifVisteT", Date.now());
+  allertaDati().then(d => { const b = $("#avv-al"), l = d && d.zone && d.zone.B && String(d.zone.B.livello || ""); if (b && /arancion|ross/i.test(l))
+    b.innerHTML = `<a class="avv ev" href="#allerta"><span class="ic" style="background:var(--warning-soft);color:var(--warning)">${ic("meteo")}</span><div><small style="color:var(--warning)">ALLERTA</small><p style="color:var(--text);font-weight:700;margin:0">Allerta ${esc(l.toLowerCase())} – Zona B</p><p style="margin:0">Apri l'allerta meteo per i dettagli</p></div></a>`; }).catch(() => { });
   const dis = (c) => { const b = $("#avv-l"); if (!b) return; const L0 = (c.avvisi || []).slice().sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
     b.innerHTML = L0.length ? L0.map(avvisoCard).join("") : `<p class="hint">In questo momento il Comitato non ha avvisi pubblicati.</p>`; caricaFotoAvvisi(b); };
   dis(avvisiCache());
@@ -697,7 +716,8 @@ async function scrProfilo(giaAgg) {
     <div class="prc">
       ${rigaP("", "user", "Ruolo", (OP.ruolo || "Componente") + (OP.permessi && OP.permessi.coordinatore ? " · nel Gestionale hai tutte le funzioni" : ""))}
       ${rigaP("#tessera", "tessera", "La mia tessera Direttivo", "QR tessera e QR contatto")}
-      ${rigaP("#avvisi", "bell", "Notifiche", "Nuove assegnazioni, allerta, documenti")}
+      ${rigaP("#avvisi", "bell", "Notifiche", "Solo quelle importanti: assegnazioni, convocazioni, decisioni")}
+      ${rigaP("#condividi", "share", "Condividi l'App Cittadino", "QR code ingrandito e link")}
       <button type="button" class="prr" id="istr">${ic("shield")}<span><b>Istruzioni privacy</b><small>Accettate al primo accesso: rileggile</small></span>${ic("next")}</button>
       ${rigaP("", "shield", "Chiave collegata", KEY.slice(0, 7) + "…–" + KEY.slice(-4) + " · su questo telefono")}
       <button type="button" class="prr" id="agg-p">${ic("refresh")}<span><b>Aggiorna ora</b><small>${SYNC.t ? "Ultimo aggiornamento " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai"}</small></span></button>
@@ -725,10 +745,17 @@ async function scrTessera(giaAgg) {
     <div class="lbl">Dati della tessera</div>
     <div class="pdt">${[["Intestatario", OP.nome], ["Ruolo", t ? t.ruolo || OP.ruolo : OP.ruolo], ["In carica dal", t ? t.dal : "—"]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v || "—")}</b></div>`).join("")}
       <div><span>Stato</span>${t ? `<em class="ppl v">${esc(t.stato)}</em>` : `<em class="ppl">Non rilasciata</em>`}</div><div><span>Validità</span><b>Fino a fine mandato</b></div></div>
+    <div class="lbl">Chiave di accesso</div>
+    <div class="pkey"><div class="pkey-r"><b id="pk-v" class="mono">•••• •••• ••••</b><button type="button" class="btn s2" id="pk-m">Mostra la chiave di accesso</button></div>
+      <p>È la tua chiave personale per entrare nell'App Direttivo${/coordinat/i.test(OP.ruolo || "") ? " e nel Gestionale" : ""} su un altro telefono. Si vede solo qui: non mostrarla a nessuno. Se l'hai persa su tutti i dispositivi, chiedila a un Coordinatore: te la inoltra per e-mail con il codice della tessera.</p>
+      <button type="button" class="btn t" id="pk-c" hidden>Copia la chiave</button></div>
     <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
     <div class="lbl">Azioni</div>
     <div class="prc">${rigaP("#qr", "qr", "Il mio QR contatto", "Biglietto da visita da far inquadrare")}${rigaP("#qr", "info", "I miei dati di contatto", "Restano solo su questo telefono")}</div>
   </div>${nav("")}</main>`;
+  let pkVis = false;
+  $("#pk-m").onclick = () => { pkVis = !pkVis; $("#pk-v").textContent = pkVis ? KEY : "•••• •••• ••••"; $("#pk-m").textContent = pkVis ? "Nascondi" : "Mostra la chiave di accesso"; $("#pk-c").hidden = !pkVis; };
+  $("#pk-c").onclick = async () => { try { await navigator.clipboard.writeText(KEY); toast("Chiave copiata."); } catch (e) { toast("Copia non riuscita: selezionala a mano."); } };
   if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#tessera") scrTessera(true); });
 }
 function scrTesseraQr() {
@@ -1186,6 +1213,320 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => { if (KEY) sincronizza(); });
 
+/* ---------------- 1.3 riunioni del Direttivo e Tavoli tematici (Regolamento interno rev. 1: art. 7, artt. 23–27) ----------------
+   Dall'archivio arrivano le sedute del Direttivo, le richieste di convocazione e i Tavoli. Qui ogni componente risponde alla
+   convocazione (Ci sono · In video · Non posso, con il motivo che arriva al Segretario), firma le richieste di convocazione
+   (un terzo dei componenti) e vede i propri Tavoli. Referente e vice possono convocare il Tavolo; il resoconto (modulo VTA)
+   si scrive dal Gestionale. Convocare il Direttivo, registrare presenze e decisioni resta ai Coordinatori. */
+let TV = ls.get("tavoli", null);
+async function tavoliScarica() {
+  try { const j = await call("tavoli_list", {}, 30000);
+    TV = { tavoli: j.tavoli || [], sedute: j.sedute || [], richieste: j.richieste || [], direttivo: j.direttivo || [], soglia: j.soglia || 1, regole: j.regole || {}, coordinatore: !!j.coordinatore, t: Date.now() };
+    ls.set("tavoli", TV); } catch (e) { if (!(e instanceof ErrRete)) TV = TV || null; }
+  return TV;
+}
+const mieiTavoli = () => (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso" && (t.ruolo || (OP && String(t.nucleo || "").includes(OP.nome))));
+const dtSed = (s) => { const g = giorno(s.data); if (!g) return null; const [h, m] = String(s.ora || "0:0").split(":"); g.setHours(+h || 0, +m || 0); return g; };
+const quandoSed = (s) => { const d = dtSed(s); return d ? d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + (s.ora ? ", ore " + s.ora : "") : "—"; };
+function prossimaSeduta() {
+  const ora = Date.now() - 3 * 36e5;
+  return (TV && TV.sedute || []).filter(s => s.stato === "Convocata" || s.stato === "In corso").filter(s => (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b))[0] || null;
+}
+const PL_RISP = { "Ci sono": "pv", "In video": "pb", "Non posso": "pa" };
+const PL_SED = { Bozza: "pg", Convocata: "pb", "In corso": "pa", Chiusa: "pv", "Richiesta in firma": "pa", "Richiesta completa": "pr2", "Richiesta evasa": "pv" };
+const plx = (t, c) => `<span class="pl ${c || "pg"}">${esc(t)}</span>`;
+function bannerSeduta(s) {
+  const d = dtSed(s), mia = s.mia;
+  return `<a class="spo" href="#riunione/${encodeURIComponent(s.id)}" id="spo-sed"><span class="k">RIUNIONE DEL DIRETTIVO · CONVOCATA${s.tipo === "Urgente" ? " · URGENTE" : ""}</span><div class="row"><div class="tile"><small>${esc(d.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
+    <div><b style="font-size:18px;line-height:24px;display:block">${esc(d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">${s.ora ? "Ore " + esc(s.ora) + " · " : ""}seduta n. ${esc(s.numero)} · ${s.odg.length} ${s.odg.length === 1 ? "punto" : "punti"} all'ordine del giorno</span></div></div>
+    <div class="ft"><span>${mia ? "Hai risposto: " + esc(mia.r) : "Rispondi: ci sei?"}</span><span>${ic("next")}</span></div></a>`;
+}
+function bloccoTavoli() {
+  const M = mieiTavoli();
+  if (!M.length) return "";
+  return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli <a href="#riunioni" style="font-size:13px">Riunioni</a></div>${M.map(t => {
+    const r = t.relazione || {}, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
+    return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}"><span class="ic c-ver">${ic("persone")}</span><span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
+      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"}</em>${t.stato !== "Attivo" ? plx(t.stato) : r.scaduta ? plx("Relazione scaduta", "pr2") : r.giorni == null ? plx("Nessun resoconto", "pa") : plx("Relazione entro " + r.mancano + " gg", r.mancano <= 7 ? "pa" : "pv")}</span></span>${ic("next")}</a>`; }).join("")}</section>`;
+}
+/* elenco riunioni del Direttivo e richieste di convocazione */
+function scrRiunioni() {
+  const S0 = (TV && TV.sedute || []).filter(s => s.stato !== "Bozza"), ora = Date.now() - 3 * 36e5;
+  const prossime = S0.filter(s => /Convocata|In corso/.test(s.stato) && (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b));
+  const passate = S0.filter(s => !prossime.includes(s)).sort((a, b) => dtSed(b) - dtSed(a)).slice(0, 12);
+  const R = (TV && TV.richieste || []).filter(r => r.stato !== "Richiesta evasa");
+  const rigaS = (s) => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Seduta n. ${esc(s.numero)}${s.tipo === "Urgente" ? " · urgente" : ""}</small><b>${esc(quandoSed(s))}</b>
+    <span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : /Convocata/.test(s.stato) ? `<span class="pl pr2">Da rispondere</span>` : ""}</span></span>${ic("next")}</a>`;
+  app.innerHTML = `<main class="scr">${topbar("Riunioni del Direttivo", "#home", `<button type="button" class="ib" id="rn-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
+    ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare le convocazioni.</p>` : ""}
+    <section class="sec"><div class="lbl">Prossime sedute</div>${prossime.length ? prossime.map(rigaS).join("") : `<p class="hint">Nessuna seduta convocata. Il Direttivo si riunisce di norma una volta al mese e comunque almeno ogni due mesi.</p>`}</section>
+    ${mieiTavoli().length ? bloccoTavoli() : ""}
+    <section class="sec"><div class="lbl">Richieste di convocazione</div>${R.map(r => { const f = (r.rich_firme || []).some(x => OP && x.nome === OP.nome);
+      return `<div class="li" style="display:block"><small>${plx(r.stato, PL_SED[r.stato])} ${(r.rich_firme || []).length} ${(r.rich_firme || []).length === 1 ? "firma" : "firme"} su ${esc(r.soglia)}${r.entro ? " · da convocare entro il " + esc(r.entro) : ""}</small><b style="display:block;margin:4px 0">${esc(r.rich_arg)}</b>${r.motivo ? `<p class="sub" style="margin:0 0 6px">${esc(r.motivo)}</p>` : ""}
+        ${r.stato === "Richiesta in firma" ? (f ? `<span class="hint">Hai già firmato.</span>` : `<button type="button" class="btn s2" data-firma="${esc(r.id)}">Firma anch'io</button>`) : ""}</div>`; }).join("")}
+      <button type="button" class="btn t" id="rn-chiedi">Chiedi la convocazione del Direttivo</button>
+      <span class="hint">Se lo chiede almeno un terzo dei componenti${TV ? " (" + TV.soglia + " su " + TV.direttivo.length + ")" : ""}, i Coordinatori convocano il Direttivo entro 20 giorni (art. 7, c. 2).</span></section>
+    ${passate.length ? `<section class="sec"><div class="lbl">Sedute passate</div>${passate.map(rigaS).join("")}</section>` : ""}
+  </div>${nav("")}</main>`;
+  $("#rn-agg").onclick = async () => { await tavoliScarica(); scrRiunioni(); };
+  $$("[data-firma]").forEach(b => b.onclick = async () => { b.disabled = true; try { const j = await call("seduta_richiesta", { id: b.dataset.firma }); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Firmata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); } catch (e) { b.disabled = false; toast(e.message); } });
+  $("#rn-chiedi").onclick = () => {
+    const o = modale(`<h2>Chiedi la convocazione</h2><p class="sub">La firmi tu per primo; gli altri componenti la vedono qui e possono firmarla.</p>
+      <div class="f"><label for="rc-arg">Argomento da trattare <span class="req">*</span></label><input class="in" id="rc-arg" maxlength="200"></div>
+      <div class="f"><label for="rc-mot">Motivo</label><textarea class="in" id="rc-mot" rows="3" maxlength="1000"></textarea></div>
+      <button type="button" class="btn p" id="rc-ok">Firma e invia</button><button type="button" class="btn t" id="rc-no">Annulla</button>`);
+    o.querySelector("#rc-no").onclick = chiudiModale;
+    o.querySelector("#rc-ok").onclick = async (e) => { e.target.disabled = true;
+      try { const j = await call("seduta_richiesta", { argomento: $("#rc-arg").value.trim(), motivo: $("#rc-mot").value.trim() }); chiudiModale(); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Richiesta inviata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); }
+      catch (x) { e.target.disabled = false; toast(x.message); } };
+  };
+}
+/* una seduta (del Direttivo o di un Tavolo): ordine del giorno, risposta, chi c'è */
+function trovaSeduta(id) { if (!TV) return null; const s = (TV.sedute || []).find(x => x.id === id); if (s) return s; for (const t of TV.tavoli || []) { const x = (t.sedute || []).find(y => y.id === id); if (x) return Object.assign({ tavolo: t }, x); } return null; }
+function scrSeduta(id) {
+  const s = trovaSeduta(id);
+  if (!s) { app.innerHTML = `<main class="scr">${topbar("Riunione", "#riunioni")}<div class="cnt"><p class="hint">Seduta non trovata. Tocca Aggiorna nella pagina delle riunioni.</p></div>${nav("")}</main>`; return; }
+  const tav = s.tavolo, back = tav ? "#tavolo/" + encodeURIComponent(tav.id) : "#riunioni", R = s.risposte || {}, aperta = /Convocata|In corso/.test(s.stato);
+  const persone = tav ? [tav.referente, tav.vice].filter(Boolean).map(n => ({ nome: n, ruolo: n === tav.referente ? "Referente" : "Vice" })) : (TV.direttivo || []);
+  const cnt = (k) => Object.values(R).filter(x => x.r === k).length;
+  app.innerHTML = `<main class="scr">${topbar(tav ? "Riunione del Tavolo" : "Riunione del Direttivo", back, "", tav ? tav.nome : "Seduta n. " + s.numero)}<div class="cnt">
+    <div class="spo" style="cursor:default"><span class="k">${tav ? "TAVOLO " + esc(tav.nome.toUpperCase()) : "CONSIGLIO DIRETTIVO"} · ${esc(s.stato.toUpperCase())}${s.tipo === "Urgente" ? " · URGENTE" : ""}</span>
+      <b style="font-size:19px;line-height:25px;display:block;margin-top:6px">${esc(quandoSed(s))}</b><span style="font-size:13.5px;opacity:.92">${esc([s.luogo, s.modalita].filter(Boolean).join(" · "))}</span>
+      ${s.tipo === "Urgente" && s.motivo ? `<span style="display:block;font-size:13px;margin-top:6px">Motivo dell'urgenza: ${esc(s.motivo)}</span>` : ""}
+      ${s.link ? `<div class="ft"><a href="${esc(s.link)}" target="_blank" rel="noopener" style="color:#fff;font-weight:700">Apri il collegamento video</a><span>${ic("next")}</span></div>` : ""}</div>
+    <section class="sec"><div class="lbl">Ordine del giorno</div><ol class="odg">${(s.odg || []).map(p => `<li>${esc(p)}</li>`).join("")}</ol>${s.aperta ? `<span class="hint">Seduta aperta: gli aderenti possono assistere senza voto.</span>` : ""}</section>
+    ${aperta ? `<section class="sec" id="risp"><div class="lbl">Ci sei?</div><div class="chips" role="group" aria-label="La tua risposta">${["Ci sono", "In video", "Non posso"].map(k => `<button type="button" class="chip" data-r="${k}" aria-pressed="${!!(s.mia && s.mia.r === k)}">${k}</button>`).join("")}</div>
+      <div class="f" id="mot-f" ${s.mia && s.mia.r === "Non posso" ? "" : "hidden"}><label for="mot">Motivo dell'assenza <span class="req">*</span></label><input class="in" id="mot" maxlength="300" value="${esc(s.mia && s.mia.motivo || "")}" placeholder="Arriva al Segretario (art. 7, c. 6)"><button type="button" class="btn p" id="mot-ok" style="margin-top:8px">Invia la risposta</button></div>
+      ${s.mia ? `<span class="hint">Hai risposto «${esc(s.mia.r)}» il ${esc(String(s.mia.t || "").slice(0, 16))}. Puoi cambiare risposta fino alla seduta.</span>` : `<span class="hint">La risposta arriva ai Coordinatori e serve a sapere se ci sarà il numero legale.</span>`}</section>` : ""}
+    <section class="sec"><div class="lbl">${aperta ? `Risposte · ${cnt("Ci sono")} ci sono · ${cnt("In video")} in video · ${cnt("Non posso")} non ${cnt("Non posso") === 1 ? "può" : "possono"}` : "Presenze"}</div>
+      ${persone.map(p => { const r = R[p.nome], pr = (s.presenze || {})[p.nome];
+        return `<div class="li"><span class="av" style="width:38px;height:38px;font-size:13px">${esc(iniziali(p.nome))}</span><span style="flex:1;min-width:0"><b>${esc(p.nome)}</b><small style="display:block;color:var(--muted)">${esc(p.ruolo || "")}</small></span>${s.stato === "Chiusa" ? plx(pr || "—", /Presente|Collegato/.test(pr) ? "pv" : pr === "Assente" ? "pr2" : "pa") : r ? plx(r.r, PL_RISP[r.r]) : plx("Nessuna risposta")}</div>`; }).join("")}</section>
+    <div class="note">${ic("shield")}<span>${tav ? "Aderenti e volontari del nucleo vengono avvisati dal Referente." : "Presenze, numero legale e verbale li registrano i Coordinatori nel Gestionale. La seduta è valida con la maggioranza dei componenti e almeno un Coordinatore."}</span></div>
+  </div>${nav("")}</main>`;
+  const manda = async (r, b) => { if (b) b.disabled = true;
+    try { await call("seduta_risposta", { id: s.id, risposta: r, motivo: r === "Non posso" ? $("#mot").value.trim() : "" }); toast("Risposta inviata: " + r + "."); await tavoliScarica(); scrSeduta(id); }
+    catch (e) { if (b) b.disabled = false; toast(e.message); } };
+  $$("[data-r]").forEach(b => b.onclick = () => { if (b.dataset.r === "Non posso") { $("#mot-f").hidden = false; $("#mot").focus(); $$("[data-r]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; } manda(b.dataset.r, b); });
+  const mo = $("#mot-ok"); if (mo) mo.onclick = () => manda("Non posso", mo);
+}
+/* un Tavolo: pratiche, riunioni, resoconti e proposte; Referente e vice convocano */
+function scrTavolo(id) {
+  const t = (TV && TV.tavoli || []).find(x => x.id === id);
+  if (!t) { app.innerHTML = `<main class="scr">${topbar("Tavolo", "#home")}<div class="cnt"><p class="hint">Tavolo non trovato. Tocca Aggiorna nella Home.</p></div>${nav("")}</main>`; return; }
+  const r = t.relazione || {}, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a));
+  app.innerHTML = `<main class="scr">${topbar(t.nome, "#home", "", t.ruolo ? "Sei " + t.ruolo : "Tavolo tematico")}<div class="cnt">
+    <div class="card" style="padding:16px"><small class="sub">${esc(t.materia || "")}</small>
+      <p style="margin:6px 0 0;font-size:14px">Referente <b>${esc(t.referente || "—")}</b>${t.vice ? " · vice <b>" + esc(t.vice) + "</b>" : ""}</p>
+      ${t.nucleo ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
+      ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
+      <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
+    ${t.guida && t.stato === "Attivo" ? `<button type="button" class="btn p" id="tv-conv">Convoca una riunione del Tavolo</button>` : ""}
+    <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
+    <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
+    <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
+      ${t.guida ? `<span class="hint">Il resoconto (modulo VTA) si scrive dal Gestionale: «Tavoli tematici» → «Scrivi il resoconto». Le proposte vanno da sole al Direttivo.</span>` : ""}</section>
+    <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune (art. 23).</p>`}</section>
+  </div>${nav("")}</main>`;
+  const b = $("#tv-conv"); if (b) b.onclick = () => convocaTavolo(t);
+}
+function convocaTavolo(t) {
+  const d = new Date(Date.now() + 3 * 864e5), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const odg = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).map(p => p.id + " · " + (p.oggetto || ""));
+  const o = modale(`<h2>Convoca il Tavolo</h2><p class="sub">${esc(t.nome)}: l'e-mail arriva a Referente, vice e componenti del Direttivo nel nucleo.</p>
+    <div class="f"><label for="cv-d">Giorno</label><input class="in" type="date" id="cv-d" value="${iso}"></div>
+    <div class="f"><label for="cv-o">Ora</label><input class="in" type="time" id="cv-o" value="18:00"></div>
+    <div class="f"><label for="cv-l">Luogo</label><input class="in" id="cv-l" value="Ex 1ª Circoscrizione, via Minuto 20A"></div>
+    <div class="f"><label for="cv-g">Ordine del giorno (un punto per riga)</label><textarea class="in" id="cv-g" rows="4">${esc(odg.concat("Varie ed eventuali").join("\n"))}</textarea></div>
+    <button type="button" class="btn p" id="cv-ok">Invia la convocazione</button><button type="button" class="btn t" id="cv-no">Annulla</button>`);
+  o.querySelector("#cv-no").onclick = chiudiModale;
+  o.querySelector("#cv-ok").onclick = async (e) => { e.target.disabled = true;
+    try { const j = await call("seduta_salva", { invia: true, seduta: { organo: "Tavolo " + t.id, tipo: "Ordinaria", data: $("#cv-d").value, ora: $("#cv-o").value, luogo: $("#cv-l").value.trim(), modalita: "In presenza", odg: $("#cv-g").value.split("\n").map(x => x.trim()).filter(Boolean) } });
+      chiudiModale(); toast("Riunione n. " + j.numero + " convocata."); await tavoliScarica(); scrTavolo(t.id); }
+    catch (x) { e.target.disabled = false; toast(x.message); } };
+}
+
+/* ---------------- 1.5 condividere l'App Cittadino: QR ingrandito, link e messaggio pronto ---------------- */
+const APP_CIT = CFG.appCittadino || "https://matteoscaronesv-byte.github.io/app-cittadino/";
+const MSG_CIT = "Ciao! Il Comitato Territoriale Lavagnola & limitrofi ha un'app per segnalare i problemi del quartiere, fare proposte e ricevere gli avvisi e l'allerta meteo. Si installa da qui:";
+async function copiaLink() { try { await navigator.clipboard.writeText(APP_CIT); toast("Link copiato."); } catch (e) { toast("Copia non riuscita: tieni premuto sul link per copiarlo."); } }
+function scrCondividi() {
+  const q = QR.svg(APP_CIT, 8), m = encodeURIComponent(MSG_CIT + " " + APP_CIT);
+  app.innerHTML = `<main class="scr">${topbar("Condividi l'App Cittadino", "#home", "", "Fai installare l'app ai cittadini")}<div class="cnt cnd">
+    <div class="cnd-a">
+      <div class="cnd-qr"><span class="k">APP CITTADINO · COMITATO LAVAGNOLA &amp; LIMITROFI</span><div class="qrbig" id="cnd-qr">${q}</div>
+        <div class="cnd-link"><span id="cnd-url">${esc(APP_CIT)}</span><button type="button" class="ib" id="cnd-cp" aria-label="Copia il link">${ic("copia")}</button></div>
+        <p class="hint" style="text-align:center;margin:0">Inquadra con la fotocamera: si apre l'App Cittadino, da installare sul telefono.</p></div>
+      <a class="btn p" href="#condividi-qr" id="cnd-full">Mostra il QR a schermo intero</a>
+      ${navigator.share ? `<button type="button" class="btn s2" id="cnd-share">${ic("share")} Condividi il link…</button>` : ""}
+    </div>
+    <div class="cnd-b">
+      <div class="lbl">Altri modi per condividerla</div>
+      <a class="li pr" href="https://wa.me/?text=${m}" target="_blank" rel="noopener" id="cnd-wa"><span class="ic c-ver">${ic("invio")}</span><span style="flex:1"><b>WhatsApp</b><span class="meta">Messaggio pronto con il link</span></span>${ic("next")}</a>
+      <a class="li pr" href="sms:?&body=${m}" id="cnd-sms"><span class="ic c-blu">${ic("tel")}</span><span style="flex:1"><b>SMS</b><span class="meta">Per chi non usa WhatsApp</span></span>${ic("next")}</a>
+      <a class="li pr" href="mailto:?subject=${encodeURIComponent("App Cittadino del Comitato Lavagnola & limitrofi")}&body=${m}" id="cnd-mail"><span class="ic c-ara">${ic("mail")}</span><span style="flex:1"><b>E-mail</b><span class="meta">Oggetto e testo già scritti</span></span>${ic("next")}</a>
+      <button type="button" class="li pr" id="cnd-cp2"><span class="ic c-vio">${ic("copia")}</span><span style="flex:1;text-align:left"><b>Copia il link</b><span class="meta">Da incollare in gruppi, social o sul sito</span></span>${ic("next")}</button>
+      <button type="button" class="li pr" id="cnd-loc"><span class="ic c-ros">${ic("doc")}</span><span style="flex:1;text-align:left"><b>Locandina A4 con il QR</b><span class="meta">Da stampare o salvare in PDF per bacheche e negozi</span></span>${ic("next")}</button>
+      <div class="cnd-msg"><small>MESSAGGIO PRONTO</small><p>${esc(MSG_CIT)} ${esc(APP_CIT)}</p></div>
+      <div class="note ok2">${ic("shield")}<span>Il QR e il link aprono solo l'App Cittadino: non contengono dati personali e si possono condividere con tutti.</span></div>
+    </div>
+  </div>${nav("#condividi")}</main>`;
+  $("#cnd-cp").onclick = copiaLink; $("#cnd-cp2").onclick = copiaLink;
+  const sh = $("#cnd-share"); if (sh) sh.onclick = async () => { try { await navigator.share({ title: "App Cittadino – Comitato Lavagnola & limitrofi", text: MSG_CIT, url: APP_CIT }); } catch (e) { } };
+  $("#cnd-loc").onclick = () => locandina(q);
+}
+function scrCondividiQr() {
+  app.innerHTML = `<main class="scr qrfull"><div class="qf">
+    <a class="qf-x" href="#condividi" aria-label="Chiudi">${ic("close")}</a>
+    <h2>Scarica l'App Cittadino</h2><p class="qf-s">Comitato Territoriale Lavagnola &amp; limitrofi</p>
+    <div class="qf-q">${QR.svg(APP_CIT, 10)}</div>
+    <b>Inquadra con la fotocamera del telefono</b><span>${esc(APP_CIT.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
+    <small>Tieni la luminosità al massimo. Tocca × per tornare.</small></div></main>`;
+  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
+}
+function locandina(q) {
+  const w = window.open("", "_blank"); if (!w) { toast("Consenti le finestre a comparsa per la locandina."); return; }
+  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Locandina App Cittadino</title><style>@page{size:A4;margin:16mm}body{font:16px/1.4 Arial,sans-serif;color:#101623;text-align:center;margin:0}
+    h1{font-size:34px;margin:18px 0 6px}.s{font-size:18px;color:#374151;margin:0 0 22px}.q{width:110mm;margin:0 auto;border:2px solid #254EDB;border-radius:18px;padding:10mm}.q svg{width:100%;height:auto;display:block}
+    .u{font-size:17px;font-weight:bold;margin-top:14px;word-break:break-all}ul{text-align:left;max-width:140mm;margin:22px auto;font-size:17px}li{margin:6px 0}img{height:34mm}.f{font-size:13px;color:#6b7280;margin-top:18px}</style></head><body>
+    <img src="${new URL("logo.png", location.href).href}" alt=""><h1>Scarica l'App Cittadino</h1><p class="s">del Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi</p>
+    <div class="q">${q}</div><div class="u">${APP_CIT.replace(/^https:\/\//, "")}</div>
+    <ul><li>Segnala problemi del quartiere con foto e posizione</li><li>Fai proposte e iscriviti all'Albo dei Volontari</li><li>Ricevi gli avvisi del Comitato e l'allerta meteo</li></ul>
+    <p class="f">Inquadra il codice con la fotocamera del telefono. È gratuita e non serve registrarsi.</p><script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---------------- 1.5 modulo cartaceo: trascrizione di un modulo compilato a mano, con la foto del foglio firmato ----------------
+   Arriva ai Coordinatori come pratica «Nuova» con origine «Cartaceo / punto di ascolto». Il foglio originale va consegnato
+   al Segretario: i dati del documento d'identità (adesione) restano solo sul foglio. */
+const CART = { segnalazione: ["Segnalazione di un problema", "segnala", "c-blu", "Strade, illuminazione, verde, sicurezza…"], proposte: ["Proposta", "proposta", "c-ver", "Un'idea per il quartiere"],
+  rifiuti: ["Rifiuti e igiene urbana", "rifiuti", "c-ara", "Cassonetti, abbandoni, pulizia"], adesione: ["Dichiarazione di adesione", "adesione", "c-vio", "Diventare aderente al Comitato"],
+  albo: ["Iscrizione all'Albo dei Volontari", "volontari", "c-ros", "Disponibilità per attività e progetti"] };
+const ORIG_CART = "Cartaceo / punto di ascolto", MAX_FOGLI = 4;
+let cs = null;
+function scrCartaceo() {
+  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome) && i.origine === ORIG_CART).sort(piuRecenti);
+  app.innerHTML = `<main class="scr">${topbar("Modulo cartaceo", "#segnala", "", "Trascrivi un modulo compilato a mano")}<div class="cnt">
+    <div class="note">${ic("info")}<span>Quando un cittadino ti consegna un modulo di carta, lo trascrivi qui e fotografi il foglio firmato. Arriva ai Coordinatori come pratica «Nuova» con origine «Modulo cartaceo». L'originale va consegnato al Segretario.</span></div>
+    <section class="sec"><div class="lbl">Che modulo hai ricevuto?</div>
+      ${Object.entries(CART).map(([k, [t, i, c, s]]) => `<a class="li pr" href="#cartaceo/${k}" data-cart="${k}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1"><b>${esc(t)}</b><span class="meta">${esc(s)}</span></span>${ic("next")}</a>`).join("")}</section>
+    <section class="sec"><div class="lbl">Trascritti da te</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora trascritto moduli di carta.</p>`}</section>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("clock")}<span>Senza rete la trascrizione resta sul telefono e parte da sola appena torna la connessione.</span></div>
+  </div>${nav("#cartaceo")}</main>`;
+}
+function fC(k, lab, req, tipo, ph, alto) {
+  const v = cs.v[k] || "";
+  const inp = alto ? `<textarea class="in" id="c_${k}" data-k="${k}" rows="4" maxlength="4000" placeholder="${esc(ph || "")}">${esc(v)}</textarea>`
+    : tipo === "zona" ? `<select class="in" id="c_${k}" data-k="${k}"><option value="">Scegli la zona</option>${ZONE.map(z => `<option ${v === z ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`
+    : `<input class="in" id="c_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(v)}" placeholder="${esc(ph || "")}">`;
+  return `<div class="f" data-f="${k}"><label for="c_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${inp}</div>`;
+}
+function scrCartaceoForm(tipo) {
+  if (!CART[tipo]) { nav("#cartaceo"); scrCartaceo(); return; }
+  if (!cs || cs.tipo !== tipo) cs = { tipo, v: { ricevuto: oggi() }, atts: [], token: token(), ok: false };
+  const pers = tipo === "adesione" || tipo === "albo";
+  app.innerHTML = `<main class="scr">${topbar(CART[tipo][0], "#cartaceo", "", "Da modulo cartaceo · arriva ai Coordinatori")}<div class="cnt cart" id="frm">
+    <div class="card cart-f"><b>Foto del modulo firmato <span class="req">*</span></b><div class="ph" id="ph"></div>
+      <span class="hint">Fronte e retro: è la prova della firma del cittadino e del consenso al trattamento dei dati.</span></div>
+    <div class="card cart-d"><b>Dati del modulo (come scritti sul foglio)</b>
+      ${fC("ricevuto", "Ricevuto il", true, "date")}
+      ${fC("nome", "Nome", true)}${fC("cognome", "Cognome", true)}
+      ${pers ? fC("nascita", "Data di nascita", true, "date") : ""}
+      ${tipo === "adesione" ? fC("luogo_nascita", "Nato/a a") + fC("comune_residenza", "Residente in (Comune)", true) + fC("indirizzo", "Via e numero civico", true) : ""}
+      ${fC("telefono", tipo === "albo" ? "Cellulare" : "Telefono", tipo === "albo", "tel")}${fC("email", "E-mail", false, "email")}
+      ${tipo !== "adesione" ? fC("zona", tipo === "albo" ? "Zona di riferimento" : "Zona", true, "zona") : ""}
+      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("luogo", "Dove (via, civico, punto preciso)", tipo === "segnalazione") : ""}
+      ${tipo === "proposte" ? fC("titolo", "Titolo della proposta", true) : ""}
+      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("descrizione", "Descrizione (come scritta sul foglio)", true, "", "Riporta il testo del cittadino", true) : ""}
+      ${tipo === "albo" ? fC("attivita", "Attività, giorni e orari indicati", true, "", "Es. pulizia giardini, sabato mattina", true) + fC("competenze", "Competenze o limitazioni scritte sul foglio", false, "", "", true) : ""}
+      ${tipo === "adesione" ? `<span class="hint">Il numero del documento d'identità resta solo sul foglio: non va trascritto.</span>` : ""}</div>
+    <label class="ck cart-ck" id="ck-l"><input type="checkbox" id="c_ok" ${cs.ok ? "checked" : ""}> <span><b>Ho controllato il foglio</b>: è firmato dal cittadino${tipo === "adesione" ? ", con le dichiarazioni spuntate," : ""} e c'è il consenso al trattamento dei dati.</span></label>
+    <div id="frm-e" class="note d" hidden></div>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("shield")}<span>I dati del cittadino restano sul telefono solo fino all'invio. Dopo li vedono i Coordinatori e, se la pratica ti viene assegnata, anche tu.</span></div>
+  </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${nav("#cartaceo")}</main>`;
+  const foto = () => { const box = $("#ph"); box.innerHTML = cs.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cs.atts.length < MAX_FOGLI ? `<label class="add">${ic("foto")}${cs.atts.length ? "Retro / altra" : "Fronte"}<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
+    $$("[data-x]", box).forEach(b => b.onclick = () => { cs.atts.splice(+b.dataset.x, 1); foto(); });
+    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOGLI - cs.atts.length)) { try { cs.atts.push({ data: await riduci(f), name: "modulo_" + (cs.atts.length + 1) + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); $(".cart-f").classList.remove("err"); }; };
+  foto();
+  $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { cs.v[i.dataset.k] = i.value; i.closest(".f").classList.remove("err"); });
+  $("#c_ok").onchange = (e) => { cs.ok = e.target.checked; $("#ck-l").classList.remove("err"); };
+  $("#c-invia").onclick = inviaCartaceo;
+}
+let inviandoC = false;
+async function inviaCartaceo() {
+  if (inviandoC) return;
+  const t = cs.tipo, v = cs.v, e = $("#frm-e"), man = [];
+  const req = ["ricevuto", "nome", "cognome"].concat(t === "adesione" ? ["nascita", "comune_residenza", "indirizzo"] : t === "albo" ? ["nascita", "telefono", "zona", "attivita"] : t === "proposte" ? ["zona", "titolo", "descrizione"] : t === "segnalazione" ? ["zona", "luogo", "descrizione"] : ["zona", "descrizione"]);
+  req.forEach(k => { if (!String(v[k] || "").trim()) man.push(k); });
+  $$(".err").forEach(x => x.classList.remove("err"));
+  const lab = (k) => { const l = $(`label[for="c_${k}"]`); return l ? l.textContent.replace("*", "").trim() : k; };
+  const vuoti = man.map(lab);
+  if (!cs.atts.length) { vuoti.unshift("Foto del modulo firmato"); $(".cart-f").classList.add("err"); }
+  if (!cs.ok) { vuoti.push("Controllo di firma e consenso"); $("#ck-l").classList.add("err"); }
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) vuoti.push("E-mail non valida");
+  man.forEach(k => { const f = $(`.f[data-f="${k}"]`); if (f) f.classList.add("err"); });
+  if (vuoti.length) { e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${vuoti.map(esc).join(" · ")}</span>`; e.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+  e.hidden = true;
+  const nome = (String(v.nome).trim() + " " + String(v.cognome).trim()).trim(), tel = String(v.telefono || "").trim(), em = String(v.email || "").trim();
+  let values;
+  if (t === "adesione") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), luogo_nascita: v.luogo_nascita || "", nascita: v.nascita, comune_residenza: v.comune_residenza.trim(), indirizzo: v.indirizzo.trim(), email: em, telefono: tel,
+    chiede_adesione: true, dic_eta: true, dic_unico: true, dic_445: true, consenso_dati: true, data_firma: v.ricevuto };
+  else if (t === "albo") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), nascita: v.nascita, cellulare: tel, email: em, zona: v.zona, attivita: { sel: [], other: String(v.attivita).trim() }, competenze: v.competenze || "", consenso_dati: true, data_firma: v.ricevuto };
+  else { values = { nome, email: em, telefono: tel, zona: v.zona, luogo: v.luogo || "", descrizione: String(v.descrizione).trim(), consenso_dati: true, data_firma: v.ricevuto };
+    if (t === "proposte") values.titolo = String(v.titolo).trim();
+    if (t === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" }; }
+  const payload = { type: t, token: cs.token, values, riservato: {}, stato: "Nuovo", sigs: {},
+    atts: cs.atts.map((a, i) => ({ kind: "image", name: a.name, mime: "image/jpeg", title: "Modulo cartaceo firmato – foto " + (i + 1), desc: "Ricevuto il " + v.ricevuto + " da " + OP.nome, b64: a.data.split(",")[1] })),
+    nota: "Trascritto da modulo cartaceo da " + OP.nome + " (ricevuto il " + v.ricevuto + "). L'originale va consegnato al Segretario." };
+  const titolo = CART[t][0] + " · " + nome, btn = $("#c-invia"); inviandoC = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+  try {
+    const r = await call("create", { payload, origine: ORIG_CART }, 90000);
+    cs = null; sincronizza(true); esito(true, r.id, " come modulo cartaceo. Ricordati di consegnare il foglio originale al Segretario");
+  } catch (x) {
+    if (x instanceof ErrRete) {
+      try { await IDB.put({ token: payload.token, payload, origine: ORIG_CART, collega: "", titolo, t: new Date().toISOString() }); cs = null; esito(false); }
+      catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
+    } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
+  } finally { inviandoC = false; const b2 = $("#c-invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
+}
+
+/* ---------------- 1.5 notifiche: solo quelle importanti ----------------
+   Sì: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste di convocazione da firmare, decisioni sulle proposte del
+   tuo Tavolo, documento approvato (una sola volta, a firme complete), evento o esercitazione avviati.
+   No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
+function importante(n) {
+  const t = n.tipo, x = String(n.testo || "");
+  if (["assegnata", "convocazione", "richiesta", "tavolo"].includes(t)) return true;
+  if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
+  if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
+  return false;
+}
+/* cose da fare ricavate dalle riunioni e dalle richieste (non sono notifiche dell'archivio) */
+function daFare() {
+  const out = [], s = prossimaSeduta();
+  if (s && !s.mia) out.push({ h: "#riunione/" + encodeURIComponent(s.id), k: "DA RISPONDERE", t: "Ci sei alla riunione del Direttivo?", s: "Seduta n. " + s.numero + " · " + quandoSed(s) });
+  ((TV && TV.richieste) || []).filter(r => r.stato === "Richiesta in firma" && !(r.rich_firme || []).some(f => OP && f.nome === OP.nome))
+    .forEach(r => out.push({ h: "#riunioni", k: "DA FIRMARE", t: "Richiesta di convocazione del Direttivo", s: "«" + r.rich_arg + "» · " + (r.rich_firme || []).length + " firme su " + r.soglia }));
+  mieiTavoli().filter(t => t.guida && t.relazione && (t.relazione.scaduta || (t.relazione.mancano != null && t.relazione.mancano <= 7)))
+    .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto dal Gestionale" : "Entro " + t.relazione.mancano + " giorni" }));
+  return out;
+}
+
+/* ---------------- 1.5 versione PC: menu laterale (sopra i 1024 px di larghezza) ---------------- */
+const LOGO_APP = "logo-app.png";
+function laterale(on) {
+  const h = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
+  const map = { "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#riunioni", "#tessera": "#profilo", "#qr": "#profilo", "#criticita": "#segnala" };
+  const att = map[h] || h, nd = daVedere().length, nn = (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length + daFare().length;
+  const V = [["#home", "home", "Home"], ["#assegnate", "list", "Assegnate a me", nd], ["#riunioni", "cal", "Riunioni e Tavoli"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"],
+    ["#mappa", "map", "Mappa"], ["#documenti", "doc", "Documenti interni"], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]];
+  return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="Comitato Territoriale Lavagnola & limitrofi – App Direttivo">
+    <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
+    <nav class="side-n">${V.map(([hh, i, l, b]) => `<a href="${hh}" class="${hh === att ? "on" : ""}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em>${b}</em>` : ""}</a>`).join("")}</nav>
+    <span style="flex:1"></span>
+    <nav class="side-n"><a href="#avvisi" class="${att === "#avvisi" ? "on" : ""}">${ic("bell")}<span>Notifiche</span>${nn ? `<em class="b">${nn}</em>` : ""}</a></nav>
+    <small class="side-v">App Direttivo ${VERSIONE} · versione PC</small></aside>`;
+}
+
 /* ---------------- percorsi ---------------- */
 function route() {
   chiudiModale();
@@ -1195,6 +1536,13 @@ function route() {
   window.scrollTo(0, 0);
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
+  else if (a === "riunioni") scrRiunioni();
+  else if (a === "cartaceo" && b) scrCartaceoForm(b);
+  else if (a === "cartaceo") scrCartaceo();
+  else if (a === "condividi") scrCondividi();
+  else if (a === "condividi-qr") scrCondividiQr();
+  else if (a === "riunione") scrSeduta(b);
+  else if (a === "tavolo") scrTavolo(b);
   else if (a === "pratica") scrPratica(b);
   else if (a === "documenti") scrDocumenti();
   else if (a === "mappa") scrMappa(b === "punto" ? "punto" : b, b === "punto" ? c : null);
