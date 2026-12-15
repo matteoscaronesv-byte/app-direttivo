@@ -9,7 +9,7 @@ const API = CFG.archivio || "";
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 const LOGO = "logo.png";
-const VERSIONE = "1.2";
+const VERSIONE = "1.6";
 const LS = "ctdir_";
 const EMAIL = "quartierelavagnolacomitato@gmail.com";
 const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
@@ -78,6 +78,11 @@ const P = {
   cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  copia: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  persone: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -99,7 +104,8 @@ async function call(action, data, ms) {
   }
   return j;
 }
-const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome);
+const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome
+  || mieiTavoli().some(t => String(it.assegnato || "").toLowerCase().includes(String(t.assegna || "").toLowerCase())));
 const assegnata = (it) => OP && String(it.assegnato || "").includes(OP.nome);
 /* dall'elenco dell'archivio si tengono sul telefono solo le pratiche assegnate o inserite da sé, i documenti interni
    e le comunicazioni ufficiali: i dati degli altri cittadini non vengono salvati */
@@ -120,10 +126,11 @@ async function sincronizza(forza) {
   sincronizzando = (async () => {
     try {
       await svuotaCoda();
-      const j = await call("list", { rev: forza ? "" : SYNC.rev }, 60000);
+      const tPrima = JSON.stringify(mieiTavoli().map(t => t.assegna)); await tavoliScarica(); scaricaDirettivo().then(() => { const h = location.hash || "#home"; if ((h === "#home" || h === "#") && !$(".ov")) scrHome(); });
+      const j = await call("list", { rev: forza || JSON.stringify(mieiTavoli().map(t => t.assegna)) !== tPrima ? "" : SYNC.rev }, 60000);
       if (j.operatore) { OP = Object.assign({}, OP, j.operatore); ls.set("operatore", OP); }
       if (!j.unchanged) { ITEMS = filtra(j.items); ls.set("items", ITEMS); const tieni = new Set(ITEMS.map(i => i.id));   // solo notifiche su pratiche e documenti visibili nell'app, o generali
-        ls.set("notifiche", (j.notifiche || []).filter(n => !n.id || tieni.has(n.id) || /^(CRT|ESE|EVT)-/.test(n.id)).slice(0, 40)); }
+        ls.set("notifiche", (j.notifiche || []).filter(importante).slice(0, 40)); }
       SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
       await riunione();
       return true;
@@ -151,7 +158,7 @@ async function leggiCoda() { try { CODA = (await IDB.all()) || []; } catch (e) {
 async function svuotaCoda() {
   await leggiCoda();
   for (const q of CODA) {
-    try { const r = await call("create", { payload: q.payload, origine: "Direttivo" }, 90000);
+    try { const r = await call("create", { payload: q.payload, origine: q.origine || "Direttivo" }, 90000);
       if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
       await IDB.del(q.token); toast("Segnalazione inviata dalla coda: " + r.id);
     } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
@@ -174,7 +181,7 @@ function topbar(titolo, back, azione, sotto) {
 function nav(on) {
   const it = [["home", "Home", "#home"], ["list", "Assegnate", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["meteo", "Allerta", "#allerta"], ["doc", "Documenti", "#documenti"]];
   const n = daVedere().length;
-  return `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#assegnate" && n && on !== h ? `<span class="dot" aria-label="${n} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
+  return laterale(on) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#assegnate" && n && on !== h ? `<span class="dot" aria-label="${n} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
 }
 function modale(html) {
   chiudiModale();
@@ -224,8 +231,8 @@ function legaInstalla(root) {
 /* ---------------- accesso con la chiave personale ---------------- */
 function scrAccesso() {
   app.innerHTML = `<main class="scr"><div class="cnt acc">
-    <div class="acc-logo"><img src="${LOGO}" alt="Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari – App Direttivo"></div>
-    <div style="text-align:center"><h2 class="h2">App del Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
+    <div class="acc-logo"><img src="${LOGO_APP}" alt="Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari – App Direttivo"></div>
+    <div style="text-align:center"><h2 class="h2">Accedi all'App Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
     <div class="f" data-f="k"><label for="k">Chiave personale</label>
       <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value=""></div>
       <span class="hint">Te l'ha consegnata un Coordinatore. Vale solo per te: non condividerla.</span></div>
@@ -309,6 +316,8 @@ function scrHome() {
     <div id="cerca-r" class="sec" hidden></div>
     <a class="strip lv-nd" id="strip" href="#allerta">${ic("meteo")}<span style="flex:1"><b>ALLERTA METEO · ZONA B</b><span>Lettura in corso…</span></span>${ic("next")}</a>
     <div id="evt-box"></div>
+    ${prossimaSeduta() ? bannerSeduta(prossimaSeduta()) : ""}
+    ${(MDIR || []).filter(m => !m.letto).length ? `<a class="li pr msg-h" href="#messaggi" id="home-msg"><span class="ic c-blu">${ic("bell")}</span><span style="flex:1;min-width:0"><small>DAI COORDINATORI · ${(MDIR || []).filter(m => !m.letto).length} DA LEGGERE</small><b>${esc((MDIR || []).filter(m => !m.letto)[0].oggetto)}</b></span>${ic("next")}</a>` : ""}
     <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
       <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Assegnate a me</b><small>${nuove.length ? nuove.length + " da vedere · " : ""}${aperte.length} in corso</small></span></a>
       <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Segnala come Direttivo</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
@@ -316,10 +325,14 @@ function scrHome() {
       <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e criticità</small></span></a>
       <a class="mc c-ros" href="#documenti"><span class="ic">${ic("doc")}</span><span><b>Documenti interni</b><small>${nDoc ? nDoc + " documenti · " : ""}verbali, resoconti, patti</small></span></a>
       <a class="mc c-red" href="#allerta"><span class="ic">${ic("meteo")}</span><span><b>Allerta meteo</b><small>Livelli ARPAL, Letimbro e pioggia</small></span></a>
+      <a class="mc c-ara" href="#cartaceo" id="home-cart"><span class="ic">${ic("pen")}</span><span><b>Modulo cartaceo</b><small>Trascrivi un modulo compilato a mano</small></span></a>
+      <a class="mc c-blu" href="#condividi" id="home-cond"><span class="ic">${ic("share")}</span><span><b>Condividi l'App Cittadino</b><small>QR code e link per i cittadini</small></span></a>
     </div></section>
-    ${gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
+    ${!prossimaSeduta() && gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
       <div><b style="font-size:18px;line-height:24px;display:block">${esc(gr.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">Fissata nel verbale${r.numero ? " n. " + esc(r.numero) : ""}${r.data ? " del " + esc(dataIt(r.data, { day: "numeric", month: "long" })) : ""}</span></div></div>
       <div class="ft"><span>Apri il verbale</span><span>${ic("next")}</span></div></a>` : ""}
+    ${bloccoTavoli()}
+    <a class="pos" href="#riunioni" id="home-riunioni">${ic("cal")}<span style="flex:1">Riunioni del Direttivo e richieste di convocazione</span>${ic("next")}</a>
     ${ass.length ? `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">Ultime assegnate <a href="#assegnate" style="font-size:13px">Tutte</a></div>${ass.sort((a, b) => tms(b.aggiornato || b.ricevuto) - tms(a.aggiornato || a.ricevuto)).slice(0, 3).map(i => riga(i)).join("")}</section>` : ""}
     <p class="hint" style="text-align:center" id="sync-l">${SYNC.t ? "Aggiornato " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai aggiornato"} · <a href="#" id="sync-a">Aggiorna</a><br>App Direttivo ${VERSIONE}</p>
   </div>${nav("#home")}</main>`;
@@ -399,12 +412,12 @@ async function scrPratica(id) {
     ${file.length || it.pdf ? `<section class="card"><span class="kick">Allegati e PDF</span>${it.pdf ? `<button type="button" class="btn p" id="pdf">${ic("doc")} Apri il PDF</button>` : ""}${file.map(a => `<button type="button" class="rowl fl" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "")}" data-nome="${esc(a.name || "allegato")}"><span><b>${esc(a.title || a.name || "Allegato")}</b><small>${esc(a.mime || "")}</small></span>${ic("next")}</button>`).join("")}</section>` : ""}
     ${note.length ? `<section class="card"><span class="kick">Storico</span>${note.slice(0, 12).map(n => `<div class="sto"><small>${esc(dataIt(n.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(n.chi || "")}</small><span>${esc(n.testo || "")}</span></div>`).join("")}</section>` : ""}
     ${cit ? `<div class="note w">${ic("shield")}<span>Vedi i dati del cittadino solo perché la pratica è assegnata a te o l'hai inserita tu: usali solo per questa pratica.</span></div>
-      <a class="btn p" href="#segnala/nuova/${encodeURIComponent(it.id)}">${ic("plus")} Fai una segnalazione collegata</a>`
+      <a class="btn p" href="#collega/${encodeURIComponent(it.id)}" id="pr-col">${ic("plus")} Collega una comunicazione</a>`
       : `<div class="note">${ic("shield")}<span>Documento interno del Direttivo: non inoltrarlo fuori dal Direttivo e non pubblicarlo. Crearli e modificarli spetta ai Coordinatori, nel Gestionale.</span></div>`}`;
   if (pp.length && window.L) { const m = L.map("pr-map", { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false }); tessere(m);
     pp.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinIcon(pp.length > 1 ? i + 1 : ""), keyboard: false }).addTo(m));
     if (pp.length > 1) m.fitBounds(L.latLngBounds(pp.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 }); else m.setView([pp[0].lat, pp[0].lng], 17); }
-  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => { const o = modale(`<img class="avvf-big" src="data:${f.mime};base64,${f.b64}" alt="Foto"><button type="button" class="btn p" id="fo-ok">Chiudi</button>`); o.querySelector("#fo-ok").onclick = chiudiModale; }; } else x.classList.add("ko"); }));
+  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => vediFoto(`data:${f.mime};base64,${f.b64}`, x.getAttribute("aria-label").replace(/^Apri la foto ?/, "")); } else x.classList.add("ko"); }));
   $$(".fl", b).forEach(x => x.onclick = () => apriFile(x.dataset.fid, x.dataset.nome, x));
   const pb = $("#pdf"); if (pb) pb.onclick = () => apriFile(idDrive(it.pdf), it.id + ".pdf", pb, it.pdf);
 }
@@ -488,6 +501,7 @@ async function scrSegnala() {
   app.innerHTML = `<main class="scr"><div class="cnt">
     <div><h2 class="h2">Segnala</h2><p class="sub">Come componente del Direttivo</p></div>
     <a class="opt c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span style="flex:1"><b>Segnalazione del Direttivo</b><small>Problema, proposta o rifiuti visti durante un sopralluogo. Con foto e posizione, arriva ai Coordinatori come «Nuova».</small></span>${ic("next")}</a>
+    <a class="opt c-blu" href="#cartaceo"><span class="ic">${ic("pen")}</span><span style="flex:1"><b>Modulo cartaceo</b><small>Un cittadino ti ha consegnato un modulo di carta: trascrivilo e fotografa il foglio firmato.</small></span>${ic("next")}</a>
     <a class="opt c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span style="flex:1"><b>Criticità sul territorio</b><small>Durante un'allerta o dopo un evento: allagamenti, frane, alberi caduti, strade interrotte.</small></span>${ic("next")}</a>
     <div class="note d">${ic("tel")}<span><b>Se ci sono persone in pericolo chiama subito il 112</b>: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
     ${CODA.length ? `<section class="sec"><div class="lbl">In attesa di rete</div>${CODA.map(q => `<div class="li"><span class="ic c-ara">${ic("clock")}</span><span style="flex:1"><small>${esc(dataIt(q.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(q.titolo)}</b><em>${esc(q.errore ? "Non accettata: " + q.errore : "Parte appena torna la connessione")}</em></span>${q.errore ? `<button type="button" class="gx" data-del="${esc(q.token)}">Elimina</button>` : ""}</div>`).join("")}</section>` : ""}
@@ -660,11 +674,18 @@ async function critAllerta() {
 function scrAvvisi() {
   const n = ls.get("notifiche", []) || [], visto = ls.get("notifVisteT", 0) || 0;
   app.innerHTML = `<main class="scr">${topbar("Notifiche e avvisi", "#home", `<button type="button" class="ib" id="avv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
-    <section class="sec"><div class="lbl">Per te dal Gestionale</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      return `<${it ? `a href="#pratica/${encodeURIComponent(x.id)}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${it ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica.</p>`}</section>
+    ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
+    <div id="avv-al"></div>
+    <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
+      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO" };
+      return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
   </div>${nav("")}</main>`;
   ls.set("notifVisteT", Date.now());
+  allertaDati().then(d => { const b = $("#avv-al"), l = d && d.zone && d.zone.B && String(d.zone.B.livello || ""); if (b && /arancion|ross/i.test(l))
+    b.innerHTML = `<a class="avv ev" href="#allerta"><span class="ic" style="background:var(--warning-soft);color:var(--warning)">${ic("meteo")}</span><div><small style="color:var(--warning)">ALLERTA</small><p style="color:var(--text);font-weight:700;margin:0">Allerta ${esc(l.toLowerCase())} – Zona B</p><p style="margin:0">Apri l'allerta meteo per i dettagli</p></div></a>`; }).catch(() => { });
   const dis = (c) => { const b = $("#avv-l"); if (!b) return; const L0 = (c.avvisi || []).slice().sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
     b.innerHTML = L0.length ? L0.map(avvisoCard).join("") : `<p class="hint">In questo momento il Comitato non ha avvisi pubblicati.</p>`; caricaFotoAvvisi(b); };
   dis(avvisiCache());
@@ -697,7 +718,10 @@ async function scrProfilo(giaAgg) {
     <div class="prc">
       ${rigaP("", "user", "Ruolo", (OP.ruolo || "Componente") + (OP.permessi && OP.permessi.coordinatore ? " · nel Gestionale hai tutte le funzioni" : ""))}
       ${rigaP("#tessera", "tessera", "La mia tessera Direttivo", "QR tessera e QR contatto")}
-      ${rigaP("#avvisi", "bell", "Notifiche", "Nuove assegnazioni, allerta, documenti")}
+      ${rigaP("#componenti", "persone", "Componenti del Direttivo", mieZone().length ? "Sei referente di zona: " + mieZone().join(", ") : "Referenti di zona e incarichi")}
+      ${rigaP("#messaggi", "bell", "Dai Coordinatori", "Comunicazioni interne al Direttivo")}
+      ${rigaP("#avvisi", "bell", "Notifiche", "Solo quelle importanti: assegnazioni, convocazioni, decisioni")}
+      ${rigaP("#condividi", "share", "Condividi l'App Cittadino", "QR code ingrandito e link")}
       <button type="button" class="prr" id="istr">${ic("shield")}<span><b>Istruzioni privacy</b><small>Accettate al primo accesso: rileggile</small></span>${ic("next")}</button>
       ${rigaP("", "shield", "Chiave collegata", KEY.slice(0, 7) + "…–" + KEY.slice(-4) + " · su questo telefono")}
       <button type="button" class="prr" id="agg-p">${ic("refresh")}<span><b>Aggiorna ora</b><small>${SYNC.t ? "Ultimo aggiornamento " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai"}</small></span></button>
@@ -725,10 +749,17 @@ async function scrTessera(giaAgg) {
     <div class="lbl">Dati della tessera</div>
     <div class="pdt">${[["Intestatario", OP.nome], ["Ruolo", t ? t.ruolo || OP.ruolo : OP.ruolo], ["In carica dal", t ? t.dal : "—"]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v || "—")}</b></div>`).join("")}
       <div><span>Stato</span>${t ? `<em class="ppl v">${esc(t.stato)}</em>` : `<em class="ppl">Non rilasciata</em>`}</div><div><span>Validità</span><b>Fino a fine mandato</b></div></div>
+    <div class="lbl">Chiave di accesso</div>
+    <div class="pkey"><div class="pkey-r"><b id="pk-v" class="mono">•••• •••• ••••</b><button type="button" class="btn s2" id="pk-m">Mostra la chiave di accesso</button></div>
+      <p>È la tua chiave personale per entrare nell'App Direttivo${/coordinat/i.test(OP.ruolo || "") ? " e nel Gestionale" : ""} su un altro telefono. Si vede solo qui: non mostrarla a nessuno. Se l'hai persa su tutti i dispositivi, chiedila a un Coordinatore: te la inoltra per e-mail con il codice della tessera.</p>
+      <button type="button" class="btn t" id="pk-c" hidden>Copia la chiave</button></div>
     <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
     <div class="lbl">Azioni</div>
     <div class="prc">${rigaP("#qr", "qr", "Il mio QR contatto", "Biglietto da visita da far inquadrare")}${rigaP("#qr", "info", "I miei dati di contatto", "Restano solo su questo telefono")}</div>
   </div>${nav("")}</main>`;
+  let pkVis = false;
+  $("#pk-m").onclick = () => { pkVis = !pkVis; $("#pk-v").textContent = pkVis ? KEY : "•••• •••• ••••"; $("#pk-m").textContent = pkVis ? "Nascondi" : "Mostra la chiave di accesso"; $("#pk-c").hidden = !pkVis; };
+  $("#pk-c").onclick = async () => { try { await navigator.clipboard.writeText(KEY); toast("Chiave copiata."); } catch (e) { toast("Copia non riuscita: selezionala a mano."); } };
   if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#tessera") scrTessera(true); });
 }
 function scrTesseraQr() {
@@ -1186,6 +1217,639 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => { if (KEY) sincronizza(); });
 
+/* ---------------- 1.3 riunioni del Direttivo e Tavoli tematici (Regolamento interno rev. 1: art. 7, artt. 23–27) ----------------
+   Dall'archivio arrivano le sedute del Direttivo, le richieste di convocazione e i Tavoli. Qui ogni componente risponde alla
+   convocazione (Ci sono · In video · Non posso, con il motivo che arriva al Segretario), firma le richieste di convocazione
+   (un terzo dei componenti) e vede i propri Tavoli. Referente e vice possono convocare il Tavolo; il resoconto (modulo VTA)
+   si scrive dal Gestionale. Convocare il Direttivo, registrare presenze e decisioni resta ai Coordinatori. */
+let TV = ls.get("tavoli", null);
+async function tavoliScarica() {
+  try { const j = await call("tavoli_list", {}, 30000);
+    TV = { tavoli: j.tavoli || [], sedute: j.sedute || [], richieste: j.richieste || [], direttivo: j.direttivo || [], soglia: j.soglia || 1, regole: j.regole || {}, coordinatore: !!j.coordinatore, t: Date.now() };
+    ls.set("tavoli", TV); } catch (e) { if (!(e instanceof ErrRete)) TV = TV || null; }
+  return TV;
+}
+const mieiTavoli = () => (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso" && (t.ruolo || (OP && String(t.nucleo || "").includes(OP.nome))));
+const dtSed = (s) => { const g = giorno(s.data); if (!g) return null; const [h, m] = String(s.ora || "0:0").split(":"); g.setHours(+h || 0, +m || 0); return g; };
+const quandoSed = (s) => { const d = dtSed(s); return d ? d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + (s.ora ? ", ore " + s.ora : "") : "—"; };
+function prossimaSeduta() {
+  const ora = Date.now() - 3 * 36e5;
+  return (TV && TV.sedute || []).filter(s => s.stato === "Convocata" || s.stato === "In corso").filter(s => (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b))[0] || null;
+}
+const PL_RISP = { "Ci sono": "pv", "In video": "pb", "Non posso": "pa" };
+const PL_SED = { Bozza: "pg", Convocata: "pb", "In corso": "pa", Chiusa: "pv", "Richiesta in firma": "pa", "Richiesta completa": "pr2", "Richiesta evasa": "pv" };
+const plx = (t, c) => `<span class="pl ${c || "pg"}">${esc(t)}</span>`;
+function bannerSeduta(s) {
+  const d = dtSed(s), mia = s.mia;
+  return `<a class="spo" href="#riunione/${encodeURIComponent(s.id)}" id="spo-sed"><span class="k">RIUNIONE DEL DIRETTIVO · CONVOCATA${s.tipo === "Urgente" ? " · URGENTE" : ""}</span><div class="row"><div class="tile"><small>${esc(d.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
+    <div><b style="font-size:18px;line-height:24px;display:block">${esc(d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">${s.ora ? "Ore " + esc(s.ora) + " · " : ""}seduta n. ${esc(s.numero)} · ${s.odg.length} ${s.odg.length === 1 ? "punto" : "punti"} all'ordine del giorno</span></div></div>
+    <div class="ft"><span>${mia ? "Hai risposto: " + esc(mia.r) : "Rispondi: ci sei?"}</span><span>${ic("next")}</span></div></a>`;
+}
+function bloccoTavoli() {
+  const M = mieiTavoli();
+  if (!M.length) return "";
+  return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli <a href="#riunioni" style="font-size:13px">Riunioni</a></div>${M.map(t => {
+    const r = t.relazione || {}, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
+    return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}"><span class="ic c-ver">${ic("persone")}</span><span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
+      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"}</em>${t.stato !== "Attivo" ? plx(t.stato) : r.scaduta ? plx("Relazione scaduta", "pr2") : r.giorni == null ? plx("Nessun resoconto", "pa") : plx("Relazione entro " + r.mancano + " gg", r.mancano <= 7 ? "pa" : "pv")}</span></span>${ic("next")}</a>`; }).join("")}</section>`;
+}
+/* elenco riunioni del Direttivo e richieste di convocazione */
+function scrRiunioni() {
+  const S0 = (TV && TV.sedute || []).filter(s => s.stato !== "Bozza"), ora = Date.now() - 3 * 36e5;
+  const prossime = S0.filter(s => /Convocata|In corso/.test(s.stato) && (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b));
+  const passate = S0.filter(s => !prossime.includes(s)).sort((a, b) => dtSed(b) - dtSed(a)).slice(0, 12);
+  const R = (TV && TV.richieste || []).filter(r => r.stato !== "Richiesta evasa");
+  const rigaS = (s) => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Seduta n. ${esc(s.numero)}${s.tipo === "Urgente" ? " · urgente" : ""}</small><b>${esc(quandoSed(s))}</b>
+    <span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : /Convocata/.test(s.stato) ? `<span class="pl pr2">Da rispondere</span>` : ""}</span></span>${ic("next")}</a>`;
+  app.innerHTML = `<main class="scr">${topbar("Riunioni del Direttivo", "#home", `<button type="button" class="ib" id="rn-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
+    ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare le convocazioni.</p>` : ""}
+    <section class="sec"><div class="lbl">Prossime sedute</div>${prossime.length ? prossime.map(rigaS).join("") : `<p class="hint">Nessuna seduta convocata. Il Direttivo si riunisce di norma una volta al mese e comunque almeno ogni due mesi.</p>`}</section>
+    ${mieiTavoli().length ? bloccoTavoli() : ""}
+    <section class="sec"><div class="lbl">Richieste di convocazione</div>${R.map(r => { const f = (r.rich_firme || []).some(x => OP && x.nome === OP.nome);
+      return `<div class="li" style="display:block"><small>${plx(r.stato, PL_SED[r.stato])} ${(r.rich_firme || []).length} ${(r.rich_firme || []).length === 1 ? "firma" : "firme"} su ${esc(r.soglia)}${r.entro ? " · da convocare entro il " + esc(r.entro) : ""}</small><b style="display:block;margin:4px 0">${esc(r.rich_arg)}</b>${r.motivo ? `<p class="sub" style="margin:0 0 6px">${esc(r.motivo)}</p>` : ""}
+        ${r.stato === "Richiesta in firma" ? (f ? `<span class="hint">Hai già firmato.</span>` : `<button type="button" class="btn s2" data-firma="${esc(r.id)}">Firma anch'io</button>`) : ""}</div>`; }).join("")}
+      <button type="button" class="btn t" id="rn-chiedi">Chiedi la convocazione del Direttivo</button>
+      <span class="hint">Se lo chiede almeno un terzo dei componenti${TV ? " (" + TV.soglia + " su " + TV.direttivo.length + ")" : ""}, i Coordinatori convocano il Direttivo entro 20 giorni (art. 7, c. 2).</span></section>
+    ${passate.length ? `<section class="sec"><div class="lbl">Sedute passate</div>${passate.map(rigaS).join("")}</section>` : ""}
+  </div>${nav("")}</main>`;
+  $("#rn-agg").onclick = async () => { await tavoliScarica(); scrRiunioni(); };
+  $$("[data-firma]").forEach(b => b.onclick = async () => { b.disabled = true; try { const j = await call("seduta_richiesta", { id: b.dataset.firma }); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Firmata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); } catch (e) { b.disabled = false; toast(e.message); } });
+  $("#rn-chiedi").onclick = () => {
+    const o = modale(`<h2>Chiedi la convocazione</h2><p class="sub">La firmi tu per primo; gli altri componenti la vedono qui e possono firmarla.</p>
+      <div class="f"><label for="rc-arg">Argomento da trattare <span class="req">*</span></label><input class="in" id="rc-arg" maxlength="200"></div>
+      <div class="f"><label for="rc-mot">Motivo</label><textarea class="in" id="rc-mot" rows="3" maxlength="1000"></textarea></div>
+      <button type="button" class="btn p" id="rc-ok">Firma e invia</button><button type="button" class="btn t" id="rc-no">Annulla</button>`);
+    o.querySelector("#rc-no").onclick = chiudiModale;
+    o.querySelector("#rc-ok").onclick = async (e) => { e.target.disabled = true;
+      try { const j = await call("seduta_richiesta", { argomento: $("#rc-arg").value.trim(), motivo: $("#rc-mot").value.trim() }); chiudiModale(); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Richiesta inviata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); }
+      catch (x) { e.target.disabled = false; toast(x.message); } };
+  };
+}
+/* una seduta (del Direttivo o di un Tavolo): ordine del giorno, risposta, chi c'è */
+function trovaSeduta(id) { if (!TV) return null; const s = (TV.sedute || []).find(x => x.id === id); if (s) return s; for (const t of TV.tavoli || []) { const x = (t.sedute || []).find(y => y.id === id); if (x) return Object.assign({ tavolo: t }, x); } return null; }
+function scrSeduta(id) {
+  const s = trovaSeduta(id);
+  if (!s) { app.innerHTML = `<main class="scr">${topbar("Riunione", "#riunioni")}<div class="cnt"><p class="hint">Seduta non trovata. Tocca Aggiorna nella pagina delle riunioni.</p></div>${nav("")}</main>`; return; }
+  const tav = s.tavolo, back = tav ? "#tavolo/" + encodeURIComponent(tav.id) : "#riunioni", R = s.risposte || {}, aperta = /Convocata|In corso/.test(s.stato);
+  const persone = tav ? [tav.referente, tav.vice].filter(Boolean).map(n => ({ nome: n, ruolo: n === tav.referente ? "Referente" : "Vice" })) : (TV.direttivo || []);
+  const cnt = (k) => Object.values(R).filter(x => x.r === k).length;
+  app.innerHTML = `<main class="scr">${topbar(tav ? "Riunione del Tavolo" : "Riunione del Direttivo", back, "", tav ? tav.nome : "Seduta n. " + s.numero)}<div class="cnt">
+    <div class="spo" style="cursor:default"><span class="k">${tav ? "TAVOLO " + esc(tav.nome.toUpperCase()) : "CONSIGLIO DIRETTIVO"} · ${esc(s.stato.toUpperCase())}${s.tipo === "Urgente" ? " · URGENTE" : ""}</span>
+      <b style="font-size:19px;line-height:25px;display:block;margin-top:6px">${esc(quandoSed(s))}</b><span style="font-size:13.5px;opacity:.92">${esc([s.luogo, s.modalita].filter(Boolean).join(" · "))}</span>
+      ${s.tipo === "Urgente" && s.motivo ? `<span style="display:block;font-size:13px;margin-top:6px">Motivo dell'urgenza: ${esc(s.motivo)}</span>` : ""}
+      ${s.link ? `<div class="ft"><a href="${esc(s.link)}" target="_blank" rel="noopener" style="color:#fff;font-weight:700">Apri il collegamento video</a><span>${ic("next")}</span></div>` : ""}</div>
+    <section class="sec"><div class="lbl">Ordine del giorno</div><ol class="odg">${(s.odg || []).map(p => `<li>${esc(p)}</li>`).join("")}</ol>${s.aperta ? `<span class="hint">Seduta aperta: gli aderenti possono assistere senza voto.</span>` : ""}</section>
+    ${aperta ? `<section class="sec" id="risp"><div class="lbl">Ci sei?</div><div class="chips" role="group" aria-label="La tua risposta">${["Ci sono", "In video", "Non posso"].map(k => `<button type="button" class="chip" data-r="${k}" aria-pressed="${!!(s.mia && s.mia.r === k)}">${k}</button>`).join("")}</div>
+      <div class="f" id="mot-f" ${s.mia && s.mia.r === "Non posso" ? "" : "hidden"}><label for="mot">Motivo dell'assenza <span class="req">*</span></label><input class="in" id="mot" maxlength="300" value="${esc(s.mia && s.mia.motivo || "")}" placeholder="Arriva al Segretario (art. 7, c. 6)"><button type="button" class="btn p" id="mot-ok" style="margin-top:8px">Invia la risposta</button></div>
+      ${s.mia ? `<span class="hint">Hai risposto «${esc(s.mia.r)}» il ${esc(String(s.mia.t || "").slice(0, 16))}. Puoi cambiare risposta fino alla seduta.</span>` : `<span class="hint">La risposta arriva ai Coordinatori e serve a sapere se ci sarà il numero legale.</span>`}</section>` : ""}
+    <section class="sec"><div class="lbl">${aperta ? `Risposte · ${cnt("Ci sono")} ci sono · ${cnt("In video")} in video · ${cnt("Non posso")} non ${cnt("Non posso") === 1 ? "può" : "possono"}` : "Presenze"}</div>
+      ${persone.map(p => { const r = R[p.nome], pr = (s.presenze || {})[p.nome];
+        return `<div class="li"><span class="av" style="width:38px;height:38px;font-size:13px">${esc(iniziali(p.nome))}</span><span style="flex:1;min-width:0"><b>${esc(p.nome)}</b><small style="display:block;color:var(--muted)">${esc(p.ruolo || "")}</small></span>${s.stato === "Chiusa" ? plx(pr || "—", /Presente|Collegato/.test(pr) ? "pv" : pr === "Assente" ? "pr2" : "pa") : r ? plx(r.r, PL_RISP[r.r]) : plx("Nessuna risposta")}</div>`; }).join("")}</section>
+    <div class="note">${ic("shield")}<span>${tav ? "Aderenti e volontari del nucleo vengono avvisati dal Referente." : "Presenze, numero legale e verbale li registrano i Coordinatori nel Gestionale. La seduta è valida con la maggioranza dei componenti e almeno un Coordinatore."}</span></div>
+  </div>${nav("")}</main>`;
+  const manda = async (r, b) => { if (b) b.disabled = true;
+    try { await call("seduta_risposta", { id: s.id, risposta: r, motivo: r === "Non posso" ? $("#mot").value.trim() : "" }); toast("Risposta inviata: " + r + "."); await tavoliScarica(); scrSeduta(id); }
+    catch (e) { if (b) b.disabled = false; toast(e.message); } };
+  $$("[data-r]").forEach(b => b.onclick = () => { if (b.dataset.r === "Non posso") { $("#mot-f").hidden = false; $("#mot").focus(); $$("[data-r]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; } manda(b.dataset.r, b); });
+  const mo = $("#mot-ok"); if (mo) mo.onclick = () => manda("Non posso", mo);
+}
+/* un Tavolo: pratiche, riunioni, resoconti e proposte; Referente e vice convocano */
+function scrTavolo(id) {
+  const t = (TV && TV.tavoli || []).find(x => x.id === id);
+  if (!t) { app.innerHTML = `<main class="scr">${topbar("Tavolo", "#home")}<div class="cnt"><p class="hint">Tavolo non trovato. Tocca Aggiorna nella Home.</p></div>${nav("")}</main>`; return; }
+  const r = t.relazione || {}, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a));
+  app.innerHTML = `<main class="scr">${topbar(t.nome, "#home", "", t.ruolo ? "Sei " + t.ruolo : "Tavolo tematico")}<div class="cnt">
+    <div class="card" style="padding:16px"><small class="sub">${esc(t.materia || "")}</small>
+      <p style="margin:6px 0 0;font-size:14px">Referente <b>${esc(t.referente || "—")}</b>${t.vice ? " · vice <b>" + esc(t.vice) + "</b>" : ""}</p>
+      ${t.nucleo ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
+      ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
+      <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
+    ${t.guida && t.stato === "Attivo" ? `<button type="button" class="btn p" id="tv-conv">Convoca una riunione del Tavolo</button>` : ""}
+    <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
+    <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
+    <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
+      ${t.guida ? `<span class="hint">Il resoconto (modulo VTA) si scrive dal Gestionale: «Tavoli tematici» → «Scrivi il resoconto». Le proposte vanno da sole al Direttivo.</span>` : ""}</section>
+    <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune (art. 23).</p>`}</section>
+  </div>${nav("")}</main>`;
+  const b = $("#tv-conv"); if (b) b.onclick = () => convocaTavolo(t);
+}
+function convocaTavolo(t) {
+  const d = new Date(Date.now() + 3 * 864e5), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const odg = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).map(p => p.id + " · " + (p.oggetto || ""));
+  const o = modale(`<h2>Convoca il Tavolo</h2><p class="sub">${esc(t.nome)}: l'e-mail arriva a Referente, vice e componenti del Direttivo nel nucleo.</p>
+    <div class="f"><label for="cv-d">Giorno</label><input class="in" type="date" id="cv-d" value="${iso}"></div>
+    <div class="f"><label for="cv-o">Ora</label><input class="in" type="time" id="cv-o" value="18:00"></div>
+    <div class="f"><label for="cv-l">Luogo</label><input class="in" id="cv-l" value="Ex 1ª Circoscrizione, via Minuto 20A"></div>
+    <div class="f"><label for="cv-g">Ordine del giorno (un punto per riga)</label><textarea class="in" id="cv-g" rows="4">${esc(odg.concat("Varie ed eventuali").join("\n"))}</textarea></div>
+    <button type="button" class="btn p" id="cv-ok">Invia la convocazione</button><button type="button" class="btn t" id="cv-no">Annulla</button>`);
+  o.querySelector("#cv-no").onclick = chiudiModale;
+  o.querySelector("#cv-ok").onclick = async (e) => { e.target.disabled = true;
+    try { const j = await call("seduta_salva", { invia: true, seduta: { organo: "Tavolo " + t.id, tipo: "Ordinaria", data: $("#cv-d").value, ora: $("#cv-o").value, luogo: $("#cv-l").value.trim(), modalita: "In presenza", odg: $("#cv-g").value.split("\n").map(x => x.trim()).filter(Boolean) } });
+      chiudiModale(); toast("Riunione n. " + j.numero + " convocata."); await tavoliScarica(); scrTavolo(t.id); }
+    catch (x) { e.target.disabled = false; toast(x.message); } };
+}
+
+/* ---------------- 1.5 condividere l'App Cittadino: QR ingrandito, link e messaggio pronto ---------------- */
+const APP_CIT = CFG.appCittadino || "https://matteoscaronesv-byte.github.io/app-cittadino/";
+const MSG_CIT = "Ciao! Il Comitato Territoriale Lavagnola & limitrofi ha un'app per segnalare i problemi del quartiere, fare proposte e ricevere gli avvisi e l'allerta meteo. Si installa da qui:";
+async function copiaLink() { try { await navigator.clipboard.writeText(APP_CIT); toast("Link copiato."); } catch (e) { toast("Copia non riuscita: tieni premuto sul link per copiarlo."); } }
+function scrCondividi() {
+  const q = QR.svg(APP_CIT, 8), m = encodeURIComponent(MSG_CIT + " " + APP_CIT);
+  app.innerHTML = `<main class="scr">${topbar("Condividi l'App Cittadino", "#home", "", "Fai installare l'app ai cittadini")}<div class="cnt cnd">
+    <div class="cnd-a">
+      <div class="cnd-qr"><span class="k">APP CITTADINO · COMITATO LAVAGNOLA &amp; LIMITROFI</span><div class="qrbig" id="cnd-qr">${q}</div>
+        <div class="cnd-link"><span id="cnd-url">${esc(APP_CIT)}</span><button type="button" class="ib" id="cnd-cp" aria-label="Copia il link">${ic("copia")}</button></div>
+        <p class="hint" style="text-align:center;margin:0">Inquadra con la fotocamera: si apre l'App Cittadino, da installare sul telefono.</p></div>
+      <a class="btn p" href="#condividi-qr" id="cnd-full">Mostra il QR a schermo intero</a>
+      ${navigator.share ? `<button type="button" class="btn s2" id="cnd-share">${ic("share")} Condividi il link…</button>` : ""}
+    </div>
+    <div class="cnd-b">
+      <div class="lbl">Altri modi per condividerla</div>
+      <a class="li pr" href="https://wa.me/?text=${m}" target="_blank" rel="noopener" id="cnd-wa"><span class="ic c-ver">${ic("invio")}</span><span style="flex:1"><b>WhatsApp</b><span class="meta">Messaggio pronto con il link</span></span>${ic("next")}</a>
+      <a class="li pr" href="sms:?&body=${m}" id="cnd-sms"><span class="ic c-blu">${ic("tel")}</span><span style="flex:1"><b>SMS</b><span class="meta">Per chi non usa WhatsApp</span></span>${ic("next")}</a>
+      <a class="li pr" href="mailto:?subject=${encodeURIComponent("App Cittadino del Comitato Lavagnola & limitrofi")}&body=${m}" id="cnd-mail"><span class="ic c-ara">${ic("mail")}</span><span style="flex:1"><b>E-mail</b><span class="meta">Oggetto e testo già scritti</span></span>${ic("next")}</a>
+      <button type="button" class="li pr" id="cnd-cp2"><span class="ic c-vio">${ic("copia")}</span><span style="flex:1;text-align:left"><b>Copia il link</b><span class="meta">Da incollare in gruppi, social o sul sito</span></span>${ic("next")}</button>
+      <button type="button" class="li pr" id="cnd-loc"><span class="ic c-ros">${ic("doc")}</span><span style="flex:1;text-align:left"><b>Locandina A4 con il QR</b><span class="meta">Da stampare o salvare in PDF per bacheche e negozi</span></span>${ic("next")}</button>
+      <div class="cnd-msg"><small>MESSAGGIO PRONTO</small><p>${esc(MSG_CIT)} ${esc(APP_CIT)}</p></div>
+      <div class="note ok2">${ic("shield")}<span>Il QR e il link aprono solo l'App Cittadino: non contengono dati personali e si possono condividere con tutti.</span></div>
+    </div>
+  </div>${nav("#condividi")}</main>`;
+  $("#cnd-cp").onclick = copiaLink; $("#cnd-cp2").onclick = copiaLink;
+  const sh = $("#cnd-share"); if (sh) sh.onclick = async () => { try { await navigator.share({ title: "App Cittadino – Comitato Lavagnola & limitrofi", text: MSG_CIT, url: APP_CIT }); } catch (e) { } };
+  $("#cnd-loc").onclick = () => locandina(q);
+}
+function scrCondividiQr() {
+  app.innerHTML = `<main class="scr qrfull"><div class="qf">
+    <a class="qf-x" href="#condividi" aria-label="Chiudi">${ic("close")}</a>
+    <h2>Scarica l'App Cittadino</h2><p class="qf-s">Comitato Territoriale Lavagnola &amp; limitrofi</p>
+    <div class="qf-q">${QR.svg(APP_CIT, 10)}</div>
+    <b>Inquadra con la fotocamera del telefono</b><span>${esc(APP_CIT.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
+    <small>Tieni la luminosità al massimo. Tocca × per tornare.</small></div></main>`;
+  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
+}
+function locandina(q) {
+  const w = window.open("", "_blank"); if (!w) { toast("Consenti le finestre a comparsa per la locandina."); return; }
+  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Locandina App Cittadino</title><style>@page{size:A4;margin:16mm}body{font:16px/1.4 Arial,sans-serif;color:#101623;text-align:center;margin:0}
+    h1{font-size:34px;margin:18px 0 6px}.s{font-size:18px;color:#374151;margin:0 0 22px}.q{width:110mm;margin:0 auto;border:2px solid #254EDB;border-radius:18px;padding:10mm}.q svg{width:100%;height:auto;display:block}
+    .u{font-size:17px;font-weight:bold;margin-top:14px;word-break:break-all}ul{text-align:left;max-width:140mm;margin:22px auto;font-size:17px}li{margin:6px 0}img{height:34mm}.f{font-size:13px;color:#6b7280;margin-top:18px}</style></head><body>
+    <img src="${new URL("logo.png", location.href).href}" alt=""><h1>Scarica l'App Cittadino</h1><p class="s">del Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi</p>
+    <div class="q">${q}</div><div class="u">${APP_CIT.replace(/^https:\/\//, "")}</div>
+    <ul><li>Segnala problemi del quartiere con foto e posizione</li><li>Fai proposte e iscriviti all'Albo dei Volontari</li><li>Ricevi gli avvisi del Comitato e l'allerta meteo</li></ul>
+    <p class="f">Inquadra il codice con la fotocamera del telefono. È gratuita e non serve registrarsi.</p><script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---------------- 1.5 modulo cartaceo: trascrizione di un modulo compilato a mano, con la foto del foglio firmato ----------------
+   Arriva ai Coordinatori come pratica «Nuova» con origine «Cartaceo / punto di ascolto». Il foglio originale va consegnato
+   al Segretario: i dati del documento d'identità (adesione) restano solo sul foglio. */
+const CART = { segnalazione: ["Segnalazione di un problema", "segnala", "c-blu", "Strade, illuminazione, verde, sicurezza…"], proposte: ["Proposta", "proposta", "c-ver", "Un'idea per il quartiere"],
+  rifiuti: ["Rifiuti e igiene urbana", "rifiuti", "c-ara", "Cassonetti, abbandoni, pulizia"], adesione: ["Dichiarazione di adesione", "adesione", "c-vio", "Diventare aderente al Comitato"],
+  albo: ["Iscrizione all'Albo dei Volontari", "volontari", "c-ros", "Disponibilità per attività e progetti"] };
+const ORIG_CART = "Cartaceo / punto di ascolto", MAX_FOGLI = 4;
+let cs = null;
+function scrCartaceo() {
+  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome) && i.origine === ORIG_CART).sort(piuRecenti);
+  app.innerHTML = `<main class="scr">${topbar("Modulo cartaceo", "#segnala", "", "Trascrivi un modulo compilato a mano")}<div class="cnt">
+    <div class="note">${ic("info")}<span>Quando un cittadino ti consegna un modulo di carta, lo trascrivi qui e fotografi il foglio firmato. Arriva ai Coordinatori come pratica «Nuova» con origine «Modulo cartaceo». L'originale va consegnato al Segretario.</span></div>
+    <section class="sec"><div class="lbl">Che modulo hai ricevuto?</div>
+      ${Object.entries(CART).map(([k, [t, i, c, s]]) => `<a class="li pr" href="#cartaceo/${k}" data-cart="${k}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1"><b>${esc(t)}</b><span class="meta">${esc(s)}</span></span>${ic("next")}</a>`).join("")}</section>
+    <section class="sec"><div class="lbl">Moduli vuoti da stampare</div>
+      ${CARTA.elenco(CARTA_M).map(m => `<button type="button" class="li pr" data-vuoto="${m.tipo}"><span class="ic c-gri">${ic("pen")}</span><span style="flex:1;text-align:left;min-width:0"><b>${esc(m.titolo)}</b><span class="meta">Da compilare a penna · A4</span></span>${ic("doc")}</button>`).join("")}
+      <span class="hint">Versione per la penna: riquadri, righe per scrivere, caselle da barrare e firma. Si stampa o si salva in PDF.</span></section>
+    <section class="sec"><div class="lbl">Trascritti da te</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora trascritto moduli di carta.</p>`}</section>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("clock")}<span>Senza rete la trascrizione resta sul telefono e parte da sola appena torna la connessione.</span></div>
+  </div>${nav("#cartaceo")}</main>`;
+  $$("[data-vuoto]").forEach(b => b.onclick = () => { if (!CARTA.stampa(b.dataset.vuoto, CARTA_M, "")) toast("Consenti le finestre a comparsa per stampare il modulo."); });
+}
+function fC(k, lab, req, tipo, ph, alto) {
+  const v = cs.v[k] || "";
+  const inp = alto ? `<textarea class="in" id="c_${k}" data-k="${k}" rows="4" maxlength="4000" placeholder="${esc(ph || "")}">${esc(v)}</textarea>`
+    : tipo === "zona" ? `<select class="in" id="c_${k}" data-k="${k}"><option value="">Scegli la zona</option>${ZONE.map(z => `<option ${v === z ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`
+    : `<input class="in" id="c_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(v)}" placeholder="${esc(ph || "")}">`;
+  return `<div class="f" data-f="${k}"><label for="c_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${inp}</div>`;
+}
+function scrCartaceoForm(tipo) {
+  if (!CART[tipo]) { nav("#cartaceo"); scrCartaceo(); return; }
+  if (!cs || cs.tipo !== tipo) cs = { tipo, v: { ricevuto: oggi() }, atts: [], token: token(), ok: false };
+  const pers = tipo === "adesione" || tipo === "albo";
+  app.innerHTML = `<main class="scr">${topbar(CART[tipo][0], "#cartaceo", "", "Da modulo cartaceo · arriva ai Coordinatori")}<div class="cnt cart" id="frm">
+    <div class="card cart-f"><b>Foto del modulo firmato <span class="req">*</span></b><div class="ph" id="ph"></div>
+      <span class="hint">Fronte e retro: è la prova della firma del cittadino e del consenso al trattamento dei dati.</span></div>
+    <div class="card cart-d"><b>Dati del modulo (come scritti sul foglio)</b>
+      ${fC("ricevuto", "Ricevuto il", true, "date")}
+      ${fC("nome", "Nome", true)}${fC("cognome", "Cognome", true)}
+      ${pers ? fC("nascita", "Data di nascita", true, "date") : ""}
+      ${tipo === "adesione" ? fC("luogo_nascita", "Nato/a a") + fC("comune_residenza", "Residente in (Comune)", true) + fC("indirizzo", "Via e numero civico", true) : ""}
+      ${fC("telefono", tipo === "albo" ? "Cellulare" : "Telefono", tipo === "albo", "tel")}${fC("email", "E-mail", false, "email")}
+      ${tipo !== "adesione" ? fC("zona", tipo === "albo" ? "Zona di riferimento" : "Zona", true, "zona") : ""}
+      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("luogo", "Dove (via, civico, punto preciso)", tipo === "segnalazione") : ""}
+      ${tipo === "proposte" ? fC("titolo", "Titolo della proposta", true) : ""}
+      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("descrizione", "Descrizione (come scritta sul foglio)", true, "", "Riporta il testo del cittadino", true) : ""}
+      ${tipo === "albo" ? fC("attivita", "Attività, giorni e orari indicati", true, "", "Es. pulizia giardini, sabato mattina", true) + fC("competenze", "Competenze o limitazioni scritte sul foglio", false, "", "", true) : ""}
+      ${tipo === "adesione" ? `<span class="hint">Il numero del documento d'identità resta solo sul foglio: non va trascritto.</span>` : ""}</div>
+    <label class="ck cart-ck" id="ck-l"><input type="checkbox" id="c_ok" ${cs.ok ? "checked" : ""}> <span><b>Ho controllato il foglio</b>: è firmato dal cittadino${tipo === "adesione" ? ", con le dichiarazioni spuntate," : ""} e c'è il consenso al trattamento dei dati.</span></label>
+    <div id="frm-e" class="note d" hidden></div>
+    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("shield")}<span>I dati del cittadino restano sul telefono solo fino all'invio. Dopo li vedono i Coordinatori e, se la pratica ti viene assegnata, anche tu.</span></div>
+  </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${nav("#cartaceo")}</main>`;
+  const foto = () => { const box = $("#ph"); box.innerHTML = cs.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cs.atts.length < MAX_FOGLI ? `<label class="add">${ic("foto")}${cs.atts.length ? "Retro / altra" : "Fronte"}<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
+    $$("[data-x]", box).forEach(b => b.onclick = () => { cs.atts.splice(+b.dataset.x, 1); foto(); });
+    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOGLI - cs.atts.length)) { try { cs.atts.push({ data: await riduci(f), name: "modulo_" + (cs.atts.length + 1) + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); $(".cart-f").classList.remove("err"); }; };
+  foto();
+  $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { cs.v[i.dataset.k] = i.value; i.closest(".f").classList.remove("err"); });
+  $("#c_ok").onchange = (e) => { cs.ok = e.target.checked; $("#ck-l").classList.remove("err"); };
+  $("#c-invia").onclick = inviaCartaceo;
+}
+let inviandoC = false;
+async function inviaCartaceo() {
+  if (inviandoC) return;
+  const t = cs.tipo, v = cs.v, e = $("#frm-e"), man = [];
+  const req = ["ricevuto", "nome", "cognome"].concat(t === "adesione" ? ["nascita", "comune_residenza", "indirizzo"] : t === "albo" ? ["nascita", "telefono", "zona", "attivita"] : t === "proposte" ? ["zona", "titolo", "descrizione"] : t === "segnalazione" ? ["zona", "luogo", "descrizione"] : ["zona", "descrizione"]);
+  req.forEach(k => { if (!String(v[k] || "").trim()) man.push(k); });
+  $$(".err").forEach(x => x.classList.remove("err"));
+  const lab = (k) => { const l = $(`label[for="c_${k}"]`); return l ? l.textContent.replace("*", "").trim() : k; };
+  const vuoti = man.map(lab);
+  if (!cs.atts.length) { vuoti.unshift("Foto del modulo firmato"); $(".cart-f").classList.add("err"); }
+  if (!cs.ok) { vuoti.push("Controllo di firma e consenso"); $("#ck-l").classList.add("err"); }
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) vuoti.push("E-mail non valida");
+  man.forEach(k => { const f = $(`.f[data-f="${k}"]`); if (f) f.classList.add("err"); });
+  if (vuoti.length) { e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${vuoti.map(esc).join(" · ")}</span>`; e.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+  e.hidden = true;
+  const nome = (String(v.nome).trim() + " " + String(v.cognome).trim()).trim(), tel = String(v.telefono || "").trim(), em = String(v.email || "").trim();
+  let values;
+  if (t === "adesione") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), luogo_nascita: v.luogo_nascita || "", nascita: v.nascita, comune_residenza: v.comune_residenza.trim(), indirizzo: v.indirizzo.trim(), email: em, telefono: tel,
+    chiede_adesione: true, dic_eta: true, dic_unico: true, dic_445: true, consenso_dati: true, data_firma: v.ricevuto };
+  else if (t === "albo") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), nascita: v.nascita, cellulare: tel, email: em, zona: v.zona, attivita: { sel: [], other: String(v.attivita).trim() }, competenze: v.competenze || "", consenso_dati: true, data_firma: v.ricevuto };
+  else { values = { nome, email: em, telefono: tel, zona: v.zona, luogo: v.luogo || "", descrizione: String(v.descrizione).trim(), consenso_dati: true, data_firma: v.ricevuto };
+    if (t === "proposte") values.titolo = String(v.titolo).trim();
+    if (t === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" }; }
+  const payload = { type: t, token: cs.token, values, riservato: {}, stato: "Nuovo", sigs: {},
+    atts: cs.atts.map((a, i) => ({ kind: "image", name: a.name, mime: "image/jpeg", title: "Modulo cartaceo firmato – foto " + (i + 1), desc: "Ricevuto il " + v.ricevuto + " da " + OP.nome, b64: a.data.split(",")[1] })),
+    nota: "Trascritto da modulo cartaceo da " + OP.nome + " (ricevuto il " + v.ricevuto + "). L'originale va consegnato al Segretario." };
+  const titolo = CART[t][0] + " · " + nome, btn = $("#c-invia"); inviandoC = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+  try {
+    const r = await call("create", { payload, origine: ORIG_CART }, 90000);
+    cs = null; sincronizza(true); esito(true, r.id, " come modulo cartaceo. Ricordati di consegnare il foglio originale al Segretario");
+  } catch (x) {
+    if (x instanceof ErrRete) {
+      try { await IDB.put({ token: payload.token, payload, origine: ORIG_CART, collega: "", titolo, t: new Date().toISOString() }); cs = null; esito(false); }
+      catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
+    } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
+  } finally { inviandoC = false; const b2 = $("#c-invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
+}
+
+/* ---------------- 1.5 notifiche: solo quelle importanti ----------------
+   Sì: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste di convocazione da firmare, decisioni sulle proposte del
+   tuo Tavolo, documento approvato (una sola volta, a firme complete), evento o esercitazione avviati.
+   No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
+function importante(n) {
+  const t = n.tipo, x = String(n.testo || "");
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo"].includes(t)) return true;
+  if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
+  if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
+  return false;
+}
+/* cose da fare ricavate dalle riunioni e dalle richieste (non sono notifiche dell'archivio) */
+function daFare() {
+  const out = [], s = prossimaSeduta();
+  if (s && !s.mia) out.push({ h: "#riunione/" + encodeURIComponent(s.id), k: "DA RISPONDERE", t: "Ci sei alla riunione del Direttivo?", s: "Seduta n. " + s.numero + " · " + quandoSed(s) });
+  ((TV && TV.richieste) || []).filter(r => r.stato === "Richiesta in firma" && !(r.rich_firme || []).some(f => OP && f.nome === OP.nome))
+    .forEach(r => out.push({ h: "#riunioni", k: "DA FIRMARE", t: "Richiesta di convocazione del Direttivo", s: "«" + r.rich_arg + "» · " + (r.rich_firme || []).length + " firme su " + r.soglia }));
+  (MDIR || []).filter(m => !m.letto).slice(0, 3).forEach(m => out.push({ h: "#messaggi", k: "DAI COORDINATORI · " + String(m.tipo || "").toUpperCase(), t: m.oggetto, s: m.da }));
+  mieiTavoli().filter(t => t.guida && t.relazione && (t.relazione.scaduta || (t.relazione.mancano != null && t.relazione.mancano <= 7)))
+    .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto dal Gestionale" : "Entro " + t.relazione.mancano + " giorni" }));
+  return out;
+}
+
+/* ---------------- 1.5 versione PC: menu laterale (sopra i 1024 px di larghezza) ---------------- */
+const LOGO_APP = "logo-app.png";
+function laterale(on) {
+  const h = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
+  const map = { "#collega": "#assegnate", "#componenti": "#profilo", "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#riunioni", "#tessera": "#profilo", "#qr": "#profilo", "#criticita": "#segnala" };
+  const att = map[h] || h, nd = daVedere().length, nn = (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length + daFare().length;
+  const V = [["#home", "home", "Home"], ["#assegnate", "list", "Assegnate a me", nd], ["#riunioni", "cal", "Riunioni e Tavoli"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"],
+    ["#messaggi", "bell", "Dai Coordinatori", (MDIR || []).filter(m => !m.letto).length], ["#mappa", "map", "Mappa"], ["#documenti", "doc", "Documenti interni"], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]];
+  return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="Comitato Territoriale Lavagnola & limitrofi – App Direttivo">
+    <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
+    <nav class="side-n">${V.map(([hh, i, l, b]) => `<a href="${hh}" class="${hh === att ? "on" : ""}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em>${b}</em>` : ""}</a>`).join("")}</nav>
+    <span style="flex:1"></span>
+    <nav class="side-n"><a href="#avvisi" class="${att === "#avvisi" ? "on" : ""}">${ic("bell")}<span>Notifiche</span>${nn ? `<em class="b">${nn}</em>` : ""}</a></nav>
+    <small class="side-v">App Direttivo ${VERSIONE} · versione PC</small></aside>`;
+}
+
+/* 2.9.8 – moduli cartacei VUOTI da stampare e compilare a mano (Gestionale e App Direttivo).
+   Stessi contenuti dei moduli digitali (src/moduli-carta.json, generato da schema.js con tools/moduli_carta.js), ma impaginati per
+   la penna: riquadri ben visibili, righe per scrivere nei testi lunghi, caselle per scelte e date, spazio per la firma e
+   «spazio riservato al Comitato». Si stampano dal browser (o si salvano in PDF). */
+const CARTA = (function () {
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const BREVI = ["nome", "cognome", "luogo_nascita", "comune_residenza", "da_quando", "gen_nome", "gen_recapito", "doc_numero", "ente", "competenze_x"];
+  const righe = (n, cl) => `<div class="righe ${cl || ""}">${Array.from({ length: n }, () => `<div class="r"></div>`).join("")}</div>`;
+  const quadri = (n) => `<span class="cm">${Array.from({ length: n }, () => "<i></i>").join("")}</span>`;
+  const lab = (f, extra) => `<div class="lb">${esc(f.label || "")}${f.req ? ` <b class="ob">*</b>` : ""}${extra ? ` <span class="nt">${esc(extra)}</span>` : ""}</div>`;
+  const hint = (f) => f.hint ? `<div class="hi">${esc(f.hint)}</div>` : "";
+  const se = (f) => f.showIf ? "Solo se «" + f.showIf[1] + "»" : "";
+  function campo(f) {
+    const t = f.t;
+    if (t === "importato") return "";
+    if (t === "info") return `<div class="fl full info"><b>${esc(f.label || "")}</b><p>${esc(f.text || "")}</p></div>`;
+    if (t === "check1") return `<div class="fl full c1"><span class="bx"></span><span>${esc(f.text || f.label)}${f.req ? ` <b class="ob">*</b>` : ""}</span></div>`;
+    if (t === "date") return `<div class="fl"><div class="lb">${esc(f.label)}${f.req ? ` <b class="ob">*</b>` : ""}</div><div class="dt">${quadri(2)}<em>/</em>${quadri(2)}<em>/</em>${quadri(4)}</div></div>`;
+    if (t === "sign") return `<div class="fl full sg">${lab(f)}<div class="sgl"></div></div>`;
+    if (t === "geo") return `<div class="fl full">${lab({ label: "Punto di riferimento (facoltativo)" })}<div class="hi">Un riferimento per trovare il punto: vicino al civico…, al palo della luce n.…, all'incrocio con…</div><div class="box">${righe(2)}</div></div>`;
+    if (t === "area") { const n = Math.max(3, Math.round((f.rows || 3) * 2)); return `<div class="fl full">${lab(f, se(f))}${hint(f)}<div class="box">${righe(n)}</div></div>`; }
+    if (t === "radio" || t === "check") {
+      const o = (f.opts || []).slice(), molti = o.length > 6 || f.vertical, uno = t === "radio";
+      return `<div class="fl full">${lab(f, uno ? "(una sola risposta)" : "(anche più di una)")}${hint(f)}<div class="op${molti ? " op2" : ""}">${o.map(x => `<div class="o"><span class="${uno ? "ci" : "bx"}"></span>${esc(x)}</div>`).join("")}${f.other ? `<div class="o altro"><span class="${uno ? "ci" : "bx"}"></span>Altro:<span class="ln"></span></div>` : ""}</div></div>`;
+    }
+    if (t === "items" || t === "grid") { const cols = (f.fields || f.cols || []).map(x => typeof x === "string" ? x : x.label || ""); const n = 6;
+      return `<div class="fl full">${lab(f)}<table class="tb"><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>${Array.from({ length: n }, () => `<tr>${cols.map(() => "<td></td>").join("")}</tr>`).join("")}</table></div>`; }
+    const breve = t === "tel" || BREVI.includes(f.id);
+    return `<div class="fl${breve ? "" : " full"}">${lab(f, se(f))}${hint(f)}<div class="box ln1${t === "email" ? " em" : ""}"></div>${t === "email" ? `<div class="hi">In stampatello, lettera per lettera</div>` : ""}</div>`;
+  }
+  const CSS = `@page{size:A4;margin:12mm 13mm 16mm;@bottom-left{content:"Comitato Territoriale Lavagnola & limitrofi · __TIT__ – modulo da compilare a mano";font:7.5pt Arial;color:#555}@bottom-right{content:"Pagina " counter(page) " di " counter(pages);font:7.5pt Arial;color:#555}}*{box-sizing:border-box}
+    body{margin:0;font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .bar{display:none}@media screen{body{background:#e5e7eb}.pg{background:#fff;width:210mm;margin:12px auto;padding:12mm 13mm 16mm;box-shadow:0 2px 12px rgba(0,0,0,.15)}
+      .bar{display:flex;gap:10px;justify-content:center;position:sticky;top:0;background:#14295a;padding:10px;z-index:2}.bar button{font:600 14px Arial;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}.bar .p{background:#fff;color:#14295a}.bar span{color:#c7d2fe;font:13px Arial;align-self:center}}
+    .hd{display:flex;gap:12px;align-items:center;border-bottom:2.5pt solid #14295a;padding-bottom:6px}.hd img{height:27mm}
+    .hd .org{flex:1;font-size:9pt;color:#333;letter-spacing:.02em}.hd .org b{display:block;font-size:11pt;letter-spacing:.08em;color:#14295a}
+    .nr{border:1.2pt solid #333;border-radius:4px;padding:4px 8px;font-size:8.5pt;color:#555;min-width:44mm}.nr b{display:block;height:7mm}
+    h1{font-size:17pt;margin:8px 0 2px;letter-spacing:.02em}.sub{margin:0 0 8px;color:#333;font-size:10pt}
+    .av{border:1pt solid #9ca3af;background:#f3f4f6;border-radius:4px;padding:6px 10px;margin:6px 0 8px;font-size:9pt}.av b{display:block;font-size:9.5pt;margin-bottom:2px}.av ul{margin:0;padding-left:16px}
+    .come{display:flex;gap:16px;font-size:9.5pt;font-weight:bold;margin:4px 0 6px}.come span{border-left:3pt solid #14295a;padding-left:6px}
+    h2{font-size:11.5pt;margin:12px 0 6px;padding:3px 8px;background:#14295a;color:#fff;border-radius:3px;break-after:avoid}
+    .sez{break-inside:auto}.gr{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px}
+    .fl{break-inside:avoid}.fl.full{grid-column:1 / -1}
+    .lb{font-weight:bold;font-size:10pt;margin-bottom:2px}.ob{color:#b91c1c}.nt{font-weight:normal;font-size:8.5pt;color:#555}.hi{font-size:8.5pt;color:#444;margin:-1px 0 3px}
+    .box{border:1.3pt solid #222;border-radius:3px;background:#fff}.ln1{height:10mm}.box.em{height:11mm}
+    .righe{padding:0 3mm}.righe .r{height:8.5mm;border-bottom:0.8pt solid #9ca3af}.righe .r:last-child{border-bottom:0}
+    .dt{display:flex;align-items:center;gap:3px}.dt em{font-style:normal;font-weight:bold;font-size:13pt}.cm{display:inline-flex}.cm i{width:7mm;height:9mm;border:1.2pt solid #222;margin-left:-1.2pt;display:block;background:#fff}
+    .op{display:flex;flex-wrap:wrap;gap:5px 16px;padding:2px 0}.op2{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
+    .o{display:flex;align-items:center;gap:7px;font-size:10pt;break-inside:avoid}.o.altro{grid-column:1 / -1}.ln{flex:1;border-bottom:1pt solid #222;height:6mm;min-width:60mm}
+    .bx,.ci{width:5mm;height:5mm;border:1.3pt solid #222;display:inline-block;flex:none;background:#fff}.ci{border-radius:50%}
+    .c1{display:flex;gap:8px;align-items:flex-start;font-size:10pt}.c1 .bx{margin-top:1px}
+    .info{border:0.8pt solid #9ca3af;border-radius:3px;padding:5px 8px;font-size:8.3pt;color:#333;background:#f9fafb}.info p{margin:2px 0 0}
+    .sg .sgl{height:16mm;border-bottom:1.3pt solid #222;width:85mm}
+    .tb{width:100%;border-collapse:collapse}.tb th,.tb td{border:1pt solid #222;padding:3px;font-size:9pt;text-align:left}.tb td{height:9mm}
+    .ris{margin-top:12px;border:1.5pt dashed #555;border-radius:4px;padding:6px 10px;background:#f3f4f6;break-inside:avoid}
+    .ris h3{margin:0 0 6px;font-size:9.5pt;letter-spacing:.05em}.ris .gr{grid-template-columns:1fr 1fr 1fr;gap:5px 10px}.ris .lb{font-size:8.5pt}.ris .ln1{height:7mm}.ris .righe .r{height:7mm}.ris .cm i{width:5.5mm;height:7mm}.ris .o{font-size:8.5pt}
+    .ft{display:none}@media screen{.ft{display:flex;justify-content:space-between;margin-top:10mm;font-size:7.5pt;color:#555;border-top:0.6pt solid #999;padding-top:2px}}`;
+  function html(tipo, M, logo) {
+    const m = M.moduli[tipo]; if (!m) throw new Error("Modulo non disponibile: " + tipo);
+    const sez = m.sections.map(s => `<section class="sez"><h2>${esc(s.title)}</h2>${s.text ? `<p class="hi">${esc(s.text)}</p>` : ""}<div class="gr">${s.fields.map(campo).join("")}</div></section>`).join("");
+    const ris = m.riservato.length ? `<div class="ris"><h3>SPAZIO RISERVATO AL COMITATO – non compilare</h3><div class="gr">${m.riservato.map(f => campo(Object.assign({}, f, { req: false, hint: "", rows: f.t === "area" ? 1 : f.rows }))).join("").replace(/ full/g, "")}</div></div>` : "";
+    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${esc(m.title)} – modulo da compilare a mano</title><style>${CSS.replace("__TIT__", m.title.charAt(0) + m.title.slice(1).toLowerCase().replace(/"/g, ""))}</style></head><body>
+      <div class="bar"><button type="button" class="p" onclick="print()">Stampa o salva in PDF</button><button type="button" onclick="close()">Chiudi</button><span>Formato A4 · in stampa scegli «Dimensioni effettive» (100%)</span></div>
+      <div class="pg"><div class="hd">${logo || M.logo ? `<img src="${esc(M.logo || logo)}" alt="Comitato Territoriale Lavagnola – Santuario – Montemoro – Cantagalletto – Marmorassi e zone collinari">` : ""}<div class="org">${logo || M.logo ? "" : "<b>COMITATO TERRITORIALE</b>Lavagnola – Santuario – Montemoro – Cantagalletto – Marmorassi e zone collinari"}</div><div class="nr">N. pratica (a cura del Comitato)<b></b></div></div>
+      <h1>${esc(m.title)}</h1>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ""}
+      ${m.box ? `<div class="av"><b>${esc(m.box.title)}</b><ul>${m.box.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>` : ""}
+      <div class="come"><span>Scrivere in STAMPATELLO con penna nera o blu</span><span>Le voci con <b class="ob">*</b> sono obbligatorie</span><span>Barrare le caselle con una X</span></div>
+      ${sez}${ris}
+      <div class="ft"><span>Comitato Territoriale Lavagnola &amp; limitrofi · ${esc(M.email || "")}</span><span>${esc(m.title.charAt(0) + m.title.slice(1).toLowerCase())} – modulo da compilare a mano</span></div></div>
+      <script>window.onload=function(){if(location.hash==="#stampa")setTimeout(function(){print()},300)}<\/script></body></html>`;
+  }
+  function stampa(tipo, M, logo) {
+    const w = window.open("", "_blank");
+    if (!w) return false;
+    w.document.open(); w.document.write(html(tipo, M, logo)); w.document.close(); return true;
+  }
+  const elenco = (M) => Object.values(M.moduli).map(m => ({ tipo: m.tipo, titolo: m.title.charAt(0) + m.title.slice(1).toLowerCase(), sotto: m.subtitle }));
+  return { html, stampa, elenco };
+})();
+
+const CARTA_M = {"email":"quartierelavagnolacomitato@gmail.com","moduli":{"segnalazione":{"tipo":"segnalazione","title":"SEGNALAZIONE PROBLEMA","subtitle":"Per segnalare al Comitato problemi del quartiere, specialmente se gravi o non risolti","prefix":"SEG","box":{"title":"Prima di compilare","lines":["Pericolo immediato per persone o cose: chiamare subito il 112.","Piccoli guasti e disservizi: segnalarli direttamente al Comune con l'app Municipium (sezione «Segnalazioni»).","Illuminazione pubblica: numero verde 800.060.266 o relativa applicazione.","Chi non usa questi canali può consegnare il modulo presso il punto di ascolto in sede (ex 1ª Circoscrizione, Lavagnola), nei giorni e orari indicati sul sito e sul manifesto del Comitato, o inviarlo a quartierelavagnolacomitato@gmail.com."]},"intro":"","sections":[{"title":"1. Chi segnala","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona del quartiere","req":true,"opts":["Lavagnola","Valle Lavanestro (Montemoro, Maschio)","Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)","Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)","Cantagalletto e loc. Ciatti – Via Mageni","Marmorassi","Via Repusseno","Via San Nazario","Via alla Strà","Cadibona","Fuori dal territorio del Comitato"],"vertical":true},{"id":"luogo","t":"area","label":"Indirizzo o luogo preciso","hint":"Via e civico, piazza, nome del giardino, numero del palo della luce…","req":true,"rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. Il problema","text":"","fields":[{"id":"tema","t":"check","label":"Tema","req":true,"opts":["Illuminazione pubblica","Strade, marciapiedi e segnaletica","Verde pubblico","Decoro e pulizia","Rifiuti e contenitori","Arredo urbano","Veicoli abbandonati","Acque, fognature, frane","Sicurezza"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione del problema","req":true,"rows":5},{"id":"da_quando","t":"text","label":"Da quando si presenta"},{"id":"gravita","t":"radio","label":"Gravità","opts":["Bassa","Media","Alta: rischio per persone o cose"]},{"id":"gia_segnalato","t":"radio","label":"Già segnalato ad altri?","opts":["No","Sì"]},{"id":"gia_dettagli","t":"text","label":"Se sì: a chi, data e n. pratica","showIf":["gia_segnalato","Sì"]}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per gestire la segnalazione e, se necessario, per trasmetterli al Comune di Savona o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a quartierelavagnolacomitato@gmail.com."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Segnalazione n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_seguito","t":"check","label":"Seguito","opts":["Comunicazione al Comune / ente","Indirizzata ai canali diretti del Comune","Non di competenza"]},{"id":"r_prot","t":"text","label":"Comunicazione n. / protocollo"},{"id":"r_riscontro","t":"date","label":"Riscontro al cittadino del"},{"id":"r_esito","t":"text","label":"Esito"},{"id":"r_chiusura","t":"date","label":"Chiusa il"}]},"proposte":{"tipo":"proposte","title":"MODULO PROPOSTE","subtitle":"Idee e proposte dei cittadini e delle associazioni per migliorare il quartiere","prefix":"PRO","box":{"title":"Come funziona","lines":["Ogni proposta è registrata e assegnata al Referente di quartiere o al Tavolo tematico competente.","Il Consiglio Direttivo la esamina e decide se presentarla al Comune o trasformarla in un progetto del Comitato.","Chi propone può partecipare allo sviluppo dell'idea, anche senza essere aderente al Comitato.","Consegna: il punto di ascolto in sede (ex 1ª Circoscrizione, Lavagnola), nei giorni e orari indicati sul sito e sul manifesto del Comitato, oppure via e-mail a quartierelavagnolacomitato@gmail.com."]},"intro":"","sections":[{"title":"1. Chi propone","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"ente","t":"text","label":"Associazione o ente","hint":"Se proponi a nome di un'organizzazione"},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona interessata","req":true,"opts":["Lavagnola","Valle Lavanestro (Montemoro, Maschio)","Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)","Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)","Cantagalletto e loc. Ciatti – Via Mageni","Marmorassi","Via Repusseno","Via San Nazario","Via alla Strà","Cadibona","Fuori dal territorio del Comitato","Tutto il territorio del Comitato"],"vertical":true},{"id":"luogo","t":"area","label":"Luogo preciso","rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. La proposta","text":"","fields":[{"id":"titolo","t":"text","label":"Titolo (sintetizza l'argomento)","req":true},{"id":"ambito","t":"check","label":"Ambito","opts":["Verde e beni comuni","Strade e viabilità","Ambiente e rifiuti","Scuole, giovani e socialità","Cultura ed eventi"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione dettagliata","req":true,"rows":6},{"id":"benefici","t":"area","label":"Benefici per il quartiere","hint":"Chi ne trarrebbe vantaggio e perché","rows":2},{"id":"realizzazione","t":"area","label":"Come si potrebbe realizzare","hint":"Facoltativo: chi può occuparsene, risorse, tempi, esempi già realizzati altrove","rows":3}]},{"title":"4. Partecipazione","text":"","fields":[{"id":"partecipa","t":"radio","label":"Vuoi partecipare allo sviluppo della proposta?","req":true,"opts":["Sì","No"]},{"id":"come","t":"check","label":"Se sì, come","opts":["Partecipando al Tavolo tematico","Iscrivendomi all'Albo dei Volontari","Desidero solo essere informato sull'esito"],"showIf":["partecipa","Sì"]},{"id":"competenze","t":"text","label":"Competenze che metto a disposizione","showIf":["partecipa","Sì"]}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per valutare la proposta e ricontattare chi la presenta e, se necessario, per trasmetterli al Comune di Savona o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a quartierelavagnolacomitato@gmail.com."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Proposta n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_seduta","t":"date","label":"Esame del Direttivo, seduta del"},{"id":"r_verbale","t":"text","label":"Verbale n."},{"id":"r_esito","t":"radio","label":"Esito","opts":["Presentata al Comune","Diventa progetto del Comitato","Non accolta"]},{"id":"r_esito_det","t":"text","label":"Comunicazione n. / scheda progetto n. / motivo"},{"id":"r_riscontro","t":"date","label":"Riscontro al proponente del"}]},"rifiuti":{"tipo":"rifiuti","title":"RACCOLTA DEI RIFIUTI E IGIENE URBANA","subtitle":"Segnalazioni, suggerimenti e domande da portare al gestore del servizio (SEA-S) e al Comune","prefix":"RIF","box":{"title":"Come funziona","lines":["Il Comitato raccoglie le segnalazioni dei cittadini e le presenta a SEA-S e al Comune, anche negli incontri di quartiere con il gestore.","Data dell'incontro e termine per l'invio del modulo sono comunicati sul sito e sui canali del Comitato.","Rifiuti abbandonati o contenitori danneggiati da sistemare subito: segnalarli anche direttamente con l'app Municipium.","Consegna: il punto di ascolto in sede (ex 1ª Circoscrizione, Lavagnola), nei giorni e orari indicati sul sito e sul manifesto del Comitato, oppure via e-mail a quartierelavagnolacomitato@gmail.com."]},"intro":"","sections":[{"title":"1. Chi scrive","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona","req":true,"opts":["Lavagnola","Valle Lavanestro (Montemoro, Maschio)","Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)","Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)","Cantagalletto e loc. Ciatti – Via Mageni","Marmorassi","Via Repusseno","Via San Nazario","Via alla Strà","Cadibona","Fuori dal territorio del Comitato"],"vertical":true},{"id":"luogo","t":"area","label":"Via, civico o punto di raccolta","rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. Contenuto","text":"","fields":[{"id":"tipo","t":"check","label":"Tipo","req":true,"opts":["Segnalazione","Suggerimento","Domanda","Richiesta di modifica"]},{"id":"argomento","t":"check","label":"Argomento","req":true,"opts":["Calendario e orari di raccolta","Posizione o numero dei contenitori","Contenitori pieni o danneggiati","Abbandono di rifiuti","Ingombranti e sfalci","Raccolta porta a porta","Centro di raccolta","Pulizia e spazzamento strade","Informazione ai cittadini"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione","req":true,"rows":6},{"id":"soluzione","t":"area","label":"Proposta di soluzione","hint":"Facoltativo","rows":2}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per presentare la segnalazione a SEA-S e al Comune e, se necessario, per trasmetterli al Comune di Savona o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a quartierelavagnolacomitato@gmail.com."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"N."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_incontro","t":"date","label":"Presentata all'incontro con SEA-S del"},{"id":"r_prot","t":"text","label":"Comunicazione n."},{"id":"r_risposta","t":"area","label":"Risposta del gestore / Comune","rows":2},{"id":"r_riscontro","t":"date","label":"Riscontro al cittadino del"}]},"adesione":{"tipo":"adesione","title":"DICHIARAZIONE DI ADESIONE AL COMITATO TERRITORIALE","subtitle":"Lavagnola – Santuario – Montemoro (Marmorassi) – art. 6 del Regolamento per l'articolazione dei Comitati Territoriali","prefix":"ADE","box":{"title":"Prima di compilare","lines":["Possono aderire coloro che hanno compiuto 16 anni e che risiedono nel quartiere o vi lavorano, studiano o svolgono attività associativa, o hanno altre forme di legame con esso.","Si può aderire a un solo Comitato Territoriale. L'adesione è gratuita.","Gli aderenti votano in Assemblea e possono candidarsi al Consiglio Direttivo.","Il Comitato trasmette la dichiarazione al Comune di Savona, che verifica i requisiti. Potrà esserti chiesto di firmarla anche su carta."]},"intro":"","sections":[{"title":"1. Dati del dichiarante","text":"","fields":[{"id":"cognome","t":"text","label":"Cognome","req":true},{"id":"nome","t":"text","label":"Nome","req":true},{"id":"luogo_nascita","t":"text","label":"Nato/a a","req":true},{"id":"nascita","t":"date","label":"Il","req":true},{"id":"comune_residenza","t":"text","label":"Residente in (Comune)","req":true},{"id":"indirizzo","t":"text","label":"Via e numero civico","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","req":true},{"id":"doc_tipo","t":"radio","label":"Documento di identità","req":true,"opts":["Carta d'identità","Patente","Passaporto","Altro"]},{"id":"doc_numero","t":"text","label":"Numero del documento","req":true}]},{"title":"2. Richiesta","text":"","fields":[{"id":"chiede_adesione","t":"check1","label":"Chiede","text":"di poter aderire al Comitato Territoriale Lavagnola – Santuario – Montemoro (Marmorassi)","req":true},{"id":"candidatura","t":"check1","label":"Candidatura","text":"offre la propria candidatura ad essere eletto/a quale membro del Consiglio Direttivo del Comitato"}]},{"title":"3. Dichiarazioni","text":"","fields":[{"id":"dic_eta","t":"check1","label":"Età","text":"di avere più di sedici anni di età","req":true},{"id":"motivo","t":"check","label":"Motivo di iscrizione","req":true,"opts":["Residenza","Lavoro","Studio","Associazionismo"],"other":true},{"id":"motivo_indirizzo","t":"text","label":"Indirizzo di residenza, lavoro, studio o sede dell'associazione nel quartiere","req":true},{"id":"dic_unico","t":"check1","label":"Unico Comitato","text":"di non essere iscritto/a in nessun altro Comitato Territoriale del Comune di Savona","req":true},{"id":"dic_445","t":"check1","label":"Sanzioni","text":"di essere consapevole delle sanzioni penali previste dall'art. 76 del D.P.R. 445/2000","req":true}]},{"title":"Informativa sui dati personali e firma","text":"","fields":[{"t":"info","label":"Informativa","text":"Il/la dichiarante è informato/a, ai sensi del D.Lgs. 30 giugno 2003, n. 196, come modificato dal D.Lgs. 10 agosto 2018, n. 101, e del Regolamento UE 2016/679, che i dati personali raccolti saranno trattati e potranno essere comunicati ai soggetti previsti per legge, anche con strumenti informatici, esclusivamente nell'ambito del procedimento per il quale la presente dichiarazione viene resa, e che su di essi è possibile esercitare il diritto di accesso. La dichiarazione è trasmessa al Comune di Savona per la verifica dei requisiti (artt. 6, 9 e 18 del Regolamento comunale)."},{"id":"consenso_dati","t":"check1","label":"Presa visione","text":"Ho letto l'informativa sul trattamento dei dati personali","req":true},{"id":"data_firma","t":"date","label":"Savona, lì","req":true},{"id":"firma","t":"sign","label":"Il/La dichiarante"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Adesione n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_requisiti","t":"check","label":"Verifiche del Comitato","opts":["Età ≥ 16 anni","Legame con il quartiere","Firma presente","Documento presente"]},{"id":"r_trasmessa","t":"date","label":"Trasmessa al Comune il"},{"id":"r_esito","t":"radio","label":"Esito della verifica del Comune","opts":["Idonea","Non idonea","In attesa"]},{"id":"r_elenco","t":"date","label":"Inserita nell'elenco degli aderenti il"},{"id":"r_note","t":"area","label":"Note","rows":2}]},"albo":{"tipo":"albo","title":"ISCRIZIONE ALL'ALBO DEI VOLONTARI","subtitle":"Per dare una mano nel quartiere, anche senza essere aderenti al Comitato (artt. 14 e 15 del Regolamento interno)","prefix":"ALB","box":{"title":"Cos'è l'Albo dei Volontari","lines":["Il Consiglio Direttivo ha istituito un Albo a cui possono iscriversi tutti, già aderenti o no al Comitato, residenti o no.","Gli iscritti entrano nel gruppo dei volontari, in cui il Direttivo comunica le iniziative a cui si può partecipare.","L'iscrizione è gratuita, non obbliga a partecipare, non dà diritto di voto in Assemblea e si può cancellare in ogni momento.","I lavori pratici (verde, pulizia, piccola manutenzione) si svolgono solo con patto di collaborazione o iniziativa del Comune con assicurazione dei volontari."]},"intro":"","sections":[{"title":"1. Dati personali","text":"","fields":[{"id":"nome","t":"text","label":"Nome","req":true},{"id":"cognome","t":"text","label":"Cognome","req":true},{"id":"nascita","t":"date","label":"Data di nascita","req":true},{"id":"cellulare","t":"tel","label":"Cellulare","req":true},{"id":"email","t":"email","label":"E-mail","req":true}]},{"title":"2. Legame con il quartiere","text":"","fields":[{"id":"zona","t":"radio","label":"Zona di riferimento","req":true,"opts":["Lavagnola","Valle Lavanestro (Montemoro, Maschio)","Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)","Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)","Cantagalletto e loc. Ciatti – Via Mageni","Marmorassi","Via Repusseno","Via San Nazario","Via alla Strà","Cadibona","Fuori dal territorio del Comitato"],"vertical":true},{"id":"legame","t":"check","label":"Rapporto con il quartiere","opts":["Residente","Lavoro o studio","Altro legame","Nessuno in particolare","Sono già aderente al Comitato"]}]},{"title":"3. Disponibilità","text":"","fields":[{"id":"attivita","t":"check","label":"Per quali attività","req":true,"opts":["Verde e beni comuni","Eventi e socialità","Comunicazione e volantinaggio","Punto di ascolto","Scuole e giovani","Vicinanza agli anziani"],"other":true},{"id":"giorni","t":"check","label":"Giorni","opts":["Lun","Mar","Mer","Gio","Ven","Sab","Dom"]},{"id":"fasce","t":"check","label":"Fasce orarie","opts":["Mattina","Pomeriggio","Sera"]},{"id":"frequenza","t":"radio","label":"Frequenza indicativa","opts":["Saltuaria","Una volta al mese","Più volte al mese"]},{"id":"competenze","t":"area","label":"Competenze o abilitazioni utili","hint":"Mestieri, professioni, patentini, primo soccorso, lingue, uso dei social…","rows":2},{"id":"limitazioni","t":"text","label":"Limitazioni da segnalare per la sicurezza","hint":"Facoltativo"}]},{"title":"4. Per i minorenni","text":"","fields":[{"id":"gen_nome","t":"text","label":"Genitore o tutore: nome e cognome"},{"id":"gen_recapito","t":"text","label":"Recapito del genitore"},{"id":"gen_consenso","t":"check1","label":"Consenso del genitore","text":"Autorizzo l'iscrizione; il minore partecipa alle attività pratiche solo con un adulto di riferimento"}]},{"title":"5. Dichiarazioni","text":"","fields":[{"id":"dic_regolamento","t":"check1","label":"Dichiaro","text":"di aver letto gli artt. 14 e 15 del Regolamento interno del Comitato","req":true},{"id":"dic_gratuito","t":"check1","label":"Dichiaro","text":"che l'attività è volontaria e gratuita e non costituisce rapporto di lavoro","req":true},{"id":"dic_sicurezza","t":"check1","label":"Dichiaro","text":"di seguire le indicazioni del referente e usare i dispositivi di protezione forniti","req":true},{"id":"dic_responsabilita","t":"check1","label":"Dichiaro","text":"di sapere che rispondo personalmente dei danni causati per colpa o dolo","req":true}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per gestire l'Albo dei Volontari e organizzare le attività e, se necessario, per trasmetterli al Comune di Savona o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a quartierelavagnolacomitato@gmail.com."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"consenso_assicurazione","t":"check1","label":"Assicurazione","text":"Acconsento alla comunicazione dei miei dati al Comune per la copertura assicurativa"},{"id":"consenso_gruppo","t":"check1","label":"Gruppo volontari","text":"Acconsento all'inserimento nel gruppo di messaggistica dei volontari"},{"id":"consenso_immagini","t":"check1","label":"Immagini","text":"Acconsento alla pubblicazione di foto in cui sono riconoscibile (facoltativo)"},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Iscrizione n."},{"id":"r_data","t":"date","label":"Iscritto il"},{"id":"r_gruppo","t":"check1","label":"Gruppo volontari","text":"Inserito nel gruppo"},{"id":"r_canc_data","t":"date","label":"Cancellato il"},{"id":"r_canc_motivo","t":"text","label":"Motivo della cancellazione"}]}},"logo":"data:image/png;base64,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"};
+
+/* ---------------- 1.6 «+ Collega una comunicazione» a una pratica assegnata ----------------
+   Tipo (resoconto di sopralluogo, nuovo evento, proposta), ambito preso dalla pratica, luogo solo se serve (la zona è quella
+   della pratica), mappa con i punti della comunicazione precedente e nuovi punti, foto, documenti e scanner con la fotocamera. */
+const TIPI_COL = [["Resoconto sopralluogo", "Cosa hai visto durante il sopralluogo, chi c'era, cosa serve adesso"], ["Nuovo evento", "Cosa è successo di nuovo (peggioramento, nuovo danno, intervento fatto…)"], ["Proposta", "Cosa proponi per risolvere il problema"]];
+const MAX_DOC = 4, MAX_DOC_B = 8 * 1024 * 1024;
+let cl = null;
+function recPratica(it) { return memRec.get(it.id + "@" + it.version) || (ls.get("rec_" + it.id) || {})[it.version] || null; }
+async function scrCollegata(id) {
+  const it = ITEMS.find(i => i.id === id);
+  if (!it) { app.innerHTML = `<main class="scr">${topbar("Collega una comunicazione", "#assegnate")}<div class="cnt"><p class="hint">Pratica non trovata: aggiorna l'elenco.</p></div>${nav("#assegnate")}</main>`; return; }
+  let rec = recPratica(it);
+  if (!rec) { try { rec = (await call("get", { id })).record; memRec.set(id + "@" + it.version, rec); } catch (e) { rec = null; } }
+  const v0 = (rec && rec.values) || {}, prev = puntiGeo(v0.posizione).concat(!v0.posizione && it.pos ? [it.pos] : []);
+  if (!cl || cl.id !== id) {
+    const bt = CITTADINI.includes(it.type) && TEMI[it.type] ? it.type : "segnalazione", k0 = TEMI[bt][0];
+    cl = { id, tipoC: "", titolo: "", testo: "", luogoOn: false, luogo: "", amb: ((v0[k0] || {}).sel || []).slice(), punti: [], foto: [], doc: [], token: token() };
+  }
+  const nt = cl.tipoC === "Proposta" ? "proposte" : ["segnalazione", "rifiuti"].includes(it.type) ? it.type : "segnalazione", T = TEMI[nt];
+  const zona = v0.zona || it.zona || "", luogo0 = v0.luogo || "";
+  app.innerHTML = `<main class="scr">${topbar("+ Collega una comunicazione", "#pratica/" + encodeURIComponent(id), "", id)}<div class="cnt col" id="frm">
+    <div class="card col-pr"><span class="kick">Comunicazione precedente</span><b>${esc(it.oggetto || id)}</b>
+      <div class="chips sm">${pill(it.stato)}${zona ? `<span class="pl pg">${esc(zona)}</span>` : ""}${luogo0 ? `<span class="pl pg">${esc(luogo0)}</span>` : ""}</div>
+      <span class="hint">La nuova comunicazione resta collegata a questa e ne prende la zona.</span></div>
+    <div class="f" data-f="tipoC"><div class="lb">Che cosa colleghi? <span class="req">*</span></div><div class="chips" role="group" aria-label="Tipo di comunicazione">${TIPI_COL.map(([k]) => `<button type="button" class="chip" data-tc="${esc(k)}" aria-pressed="${cl.tipoC === k}">${esc(k)}</button>`).join("")}</div></div>
+    ${cl.tipoC === "Proposta" ? `<div class="f" data-f="titolo"><label for="cl-tit">Titolo della proposta <span class="req">*</span></label><input class="in" id="cl-tit" data-cl="titolo" value="${esc(cl.titolo)}" maxlength="200"></div>` : ""}
+    <div class="f" data-f="testo"><label for="cl-txt">${cl.tipoC ? esc(cl.tipoC) : "Descrizione"} <span class="req">*</span></label><textarea class="in" id="cl-txt" data-cl="testo" rows="6" maxlength="4000" placeholder="${esc((TIPI_COL.find(x => x[0] === cl.tipoC) || ["", "Scegli prima il tipo"])[1])}">${esc(cl.testo)}</textarea></div>
+    <div class="f" data-f="amb" role="group" aria-label="${esc(T[1])}"><div class="lb">${esc(T[1])}${nt !== "proposte" ? ` <span class="req">*</span>` : ""} <small class="muted">(come la pratica; puoi cambiarlo)</small></div><div class="chips">${T[2].map(o => `<button type="button" class="chip" data-amb="${esc(o)}" aria-pressed="${cl.amb.includes(o)}">${esc(o)}</button>`).join("")}</div></div>
+    <label class="ck"><input type="checkbox" id="cl-lon" ${cl.luogoOn ? "checked" : ""}> <span><b>Indica un indirizzo o un luogo</b><br><small class="muted">Se è diverso da quello della pratica${luogo0 ? " («" + esc(luogo0) + "»)" : ""}.</small></span></label>
+    <div class="f" data-f="luogo" id="cl-lw" ${cl.luogoOn ? "" : "hidden"}><label for="cl-luogo">Indirizzo o luogo</label><div class="inw">${ic("pin")}<input class="in" id="cl-luogo" data-cl="luogo" value="${esc(cl.luogo)}" placeholder="Via e civico, piazza, punto preciso"></div></div>
+    <div class="f"><div class="lb">Luoghi sulla mappa</div><div class="map" id="cl-map"></div>
+      <div class="cl-leg"><span><i class="lg-p"></i>Comunicazione precedente${prev.length ? " (" + prev.length + ")" : ": nessun punto"}</span><span><i class="lg-n"></i>Nuovi punti (<b id="cl-np">${cl.punti.length}</b>)</span></div>
+      <button type="button" class="pos" id="cl-me">${ic("loc")}<span>Aggiungi la mia posizione</span></button><div id="cl-pl"></div>
+      <span class="hint">Tocca la mappa per aggiungere un punto (fino a ${GEO_MAX}); trascina un segnaposto per spostarlo.</span></div>
+    <div class="f"><div class="lb">Foto e documenti</div>
+      <div class="ph" id="cl-ph"></div>
+      <div class="cl-docs" id="cl-docs"></div>
+      <div class="cl-add"><button type="button" class="btn s2" id="cl-scan">${ic("scan")} Scansiona un documento</button>
+        <label class="btn s2" for="cl-file">${ic("doc")} Allega un file<input type="file" id="cl-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
+      <span class="hint">Lo scanner usa la fotocamera: fotografa le pagine, l'app le raddrizza nel contrasto e crea un PDF. File fino a 8 MB.</span></div>
+    <div id="frm-e" class="note d" hidden></div>
+  </div><div class="foot"><button type="button" class="btn p" id="cl-invia">Invia e collega a ${esc(id)}</button></div>${nav("#assegnate")}</main>`;
+  $$("[data-tc]").forEach(b => b.onclick = () => { const y = scrollY; cl.tipoC = b.dataset.tc; scrCollegata(id).then(() => scrollTo(0, y)); });
+  $$("[data-cl]").forEach(i => i.oninput = () => { cl[i.dataset.cl] = i.value; i.closest(".f").classList.remove("err"); });
+  $$("[data-amb]").forEach(b => b.onclick = () => { const o = b.dataset.amb, s = new Set(cl.amb); s.has(o) ? s.delete(o) : s.add(o); cl.amb = [...s]; b.setAttribute("aria-pressed", s.has(o)); b.closest(".f").classList.remove("err"); });
+  $("#cl-lon").onchange = (e) => { cl.luogoOn = e.target.checked; $("#cl-lw").hidden = !cl.luogoOn; if (cl.luogoOn) $("#cl-luogo").focus(); };
+  geoCollegata(prev);
+  const fotoDoc = () => {
+    const ph = $("#cl-ph"); ph.innerHTML = cl.foto.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-fx="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cl.foto.length < MAX_FOTO ? `<label class="add">${ic("foto")}Foto<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
+    $$("[data-fx]", ph).forEach(b => b.onclick = () => { cl.foto.splice(+b.dataset.fx, 1); fotoDoc(); });
+    const inp = $("input[type=file]", ph); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOTO - cl.foto.length)) { try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } fotoDoc(); };
+    $("#cl-docs").innerHTML = cl.doc.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-dx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
+    $$("[data-dx]").forEach(b => b.onclick = () => { cl.doc.splice(+b.dataset.dx, 1); fotoDoc(); });
+  };
+  fotoDoc();
+  $("#cl-file").onchange = async (e) => {
+    for (const f of Array.from(e.target.files)) {
+      if (/^image\//.test(f.type) && cl.foto.length < MAX_FOTO) { try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
+      if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
+      if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
+      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
+      cl.doc.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
+    }
+    e.target.value = ""; fotoDoc();
+  };
+  $("#cl-scan").onclick = () => scanner(pdf => { if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } cl.doc.push(pdf); fotoDoc(); });
+  $("#cl-invia").onclick = () => inviaCollegata(it, rec, nt, T, zona, luogo0, prev);
+}
+function geoCollegata(prev) {
+  const box = $("#cl-map"), btn = $("#cl-me"); if (!btn) return;
+  let map = null, layer = null;
+  const pinPrev = (n) => L.divIcon({ className: "gpin-w gpin-p", html: `<span class="gpin"><b>${n || ""}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48] });
+  const disegna = (adatta) => {
+    $("#cl-np").textContent = cl.punti.length;
+    $("#cl-pl").innerHTML = geoLista(cl.punti).replace(/data-gdel/g, "data-cdel");
+    $$("#cl-pl [data-cdel]").forEach(b => b.onclick = () => { cl.punti.splice(+b.dataset.cdel, 1); disegna(); });
+    if (!map) return;
+    layer.clearLayers();
+    prev.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinPrev(prev.length > 1 ? i + 1 : ""), keyboard: false, title: "Comunicazione precedente" }).addTo(layer).bindTooltip("Comunicazione precedente"));
+    cl.punti.forEach((p, i) => { const m = L.marker([p.lat, p.lng], { icon: pinIcon(cl.punti.length > 1 ? i + 1 : "+"), draggable: true, keyboard: false }).addTo(layer);
+      m.on("dragend", () => { const ll = m.getLatLng(); cl.punti[i] = { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }; disegna(); }); });
+    const tutti = prev.concat(cl.punti);
+    if (adatta && tutti.length > 1) map.fitBounds(L.latLngBounds(tutti.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 });
+  };
+  const aggiungi = (p, z) => { if (cl.punti.length >= GEO_MAX) { toast("Puoi indicare al massimo " + GEO_MAX + " punti."); return; }
+    cl.punti.push({ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6) }); disegna(); if (map && z) map.setView([p.lat, p.lng], z); };
+  if (box && window.L) {
+    const t = prev.concat(cl.punti);
+    map = L.map(box, { zoomControl: true }).setView(t.length ? [t[0].lat, t[0].lng] : [44.333, 8.44], t.length ? 17 : 13); tessere(map);
+    layer = L.layerGroup().addTo(map); map.on("click", e => aggiungi(e.latlng));
+    disegna(true); setTimeout(() => { map.invalidateSize(); disegna(true); }, 200);
+  } else disegna();
+  btn.onclick = () => { if (!("geolocation" in navigator)) { toast("Posizione non disponibile su questo telefono."); return; }
+    navigator.geolocation.getCurrentPosition(pos => aggiungi({ lat: pos.coords.latitude, lng: pos.coords.longitude }, 18), () => toast("Posizione non disponibile: tocca la mappa."), { enableHighAccuracy: true, timeout: 15000 }); };
+}
+let inviandoCl = false;
+async function inviaCollegata(it, rec, nt, T, zona, luogo0, prev) {
+  if (inviandoCl) return;
+  const e = $("#frm-e"), man = [];
+  if (!cl.tipoC) man.push(["tipoC", "Che cosa colleghi"]);
+  if (cl.tipoC === "Proposta" && !cl.titolo.trim()) man.push(["titolo", "Titolo"]);
+  if (!cl.testo.trim()) man.push(["testo", "Descrizione"]);
+  if (nt !== "proposte" && !cl.amb.length) man.push(["amb", T[1]]);
+  $$(".f.err").forEach(x => x.classList.remove("err"));
+  if (man.length) { man.forEach(([k]) => { const f = $(`.f[data-f="${k}"]`); if (f) f.classList.add("err"); }); e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${man.map(x => esc(x[1])).join(" · ")}</span>`; const f = $(`.f[data-f="${man[0][0]}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const tot = cl.foto.reduce((s, a) => s + a.data.length * 0.75, 0) + cl.doc.reduce((s, d) => s + d.b64.length * 0.75, 0);
+  if (tot > 20 * 1024 * 1024) { e.hidden = false; e.innerHTML = `${ic("info")}<span>Foto e documenti superano 20 MB: togli qualche file.</span>`; return; }
+  e.hidden = true;
+  const values = { nome: OP.nome, zona, luogo: cl.luogoOn && cl.luogo.trim() ? cl.luogo.trim() : luogo0, descrizione: cl.tipoC === "Proposta" ? cl.testo.trim() : cl.tipoC + ": " + cl.testo.trim(), data_firma: oggi(), comunicazione: cl.tipoC, collegata_a: it.id };
+  values[T[0]] = { sel: cl.amb.filter(x => T[2].includes(x)), other: "" };
+  if (nt === "proposte") values.titolo = cl.titolo.trim();
+  if (nt === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" };
+  const pp = cl.punti.length ? cl.punti : prev;
+  if (pp.length) values.posizione = pp.length > 1 ? { lat: pp[0].lat, lng: pp[0].lng, punti: pp } : pp[0];
+  const payload = { type: nt, token: cl.token, values, riservato: {}, stato: "Nuovo", sigs: {},
+    atts: cl.foto.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: cl.tipoC, b64: a.data.split(",")[1] }))
+      .concat(cl.doc.map(d => ({ kind: d.kind, name: d.name, mime: d.mime, title: d.name.replace(/\.[^.]+$/, ""), desc: d.desc, b64: d.b64 }))) };
+  const titolo = (nt === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = it.id, btn = $("#cl-invia");
+  inviandoCl = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+  try {
+    const r = await call("create", { payload, origine: "Direttivo" }, 120000);
+    let nota = "";
+    try { await call("collega", { id: r.id, a: collega }); nota = " e collegata a " + collega; } catch (x) { nota = " (collegamento a " + collega + " non riuscito: chiedilo a un Coordinatore)"; }
+    cl = null; sincronizza(true); esito(true, r.id, nota);
+  } catch (x) {
+    if (x instanceof ErrRete) { try { await IDB.put({ token: payload.token, payload, collega, titolo, t: new Date().toISOString() }); cl = null; esito(false); } catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); } }
+    else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
+  } finally { inviandoCl = false; const b2 = $("#cl-invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia e collega a " + it.id; } }
+}
+
+/* ---------------- 1.6 scanner con la fotocamera: pagine migliorate (bianco e nero o colori) → un PDF ---------------- */
+function caricaImg(file) { return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("immagine")); }; im.src = u; }); }
+async function scanPagina(file, modo) {
+  const im = await caricaImg(file), s = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight));
+  const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0, w, h);
+  const d = cx.getImageData(0, 0, w, h), p = d.data, hist = new Uint32Array(256);
+  for (let i = 0; i < p.length; i += 4) hist[(p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8]++;
+  const n = w * h, perc = (q) => { let c = 0; for (let k = 0; k < 256; k++) { c += hist[k]; if (c >= n * q) return k; } return 255; };
+  const lo = perc(0.02), hi = Math.max(lo + 20, perc(0.80)), sc = 255 / (hi - lo);
+  for (let i = 0; i < p.length; i += 4) {
+    if (modo === "bn") { const g = (p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8; let v = (g - lo) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; v = 255 * Math.pow(v / 255, 1.6); p[i] = p[i + 1] = p[i + 2] = v; }
+    else for (let c = 0; c < 3; c++) { let v = (p[i + c] - lo) * sc; p[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  }
+  cx.putImageData(d, 0, 0);
+  return { url: cv.toDataURL("image/jpeg", 0.82), w, h };
+}
+function pdfDaPagine(pag) {
+  const enc = new TextEncoder(), parti = [], off = [];
+  let len = 0; const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parti.push(b); len += b.length; };
+  const ogg = (n, corpo) => { off[n] = len; push(n + " 0 obj\n"); corpo(); push("\nendobj\n"); };
+  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const N = pag.length, kids = pag.map((_, i) => (3 + i * 3) + " 0 R").join(" ");
+  ogg(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
+  ogg(2, () => push("<< /Type /Pages /Kids [" + kids + "] /Count " + N + " >>"));
+  pag.forEach((pg, i) => {
+    const P = 3 + i * 3, W = 595.28, H = 841.89, m = 18, k = Math.min((W - 2 * m) / pg.w, (H - 2 * m) / pg.h), iw = pg.w * k, ih = pg.h * k, x = (W - iw) / 2, y = (H - ih) / 2;
+    const jpg = Uint8Array.from(atob(pg.url.split(",")[1]), c => c.charCodeAt(0));
+    const cs = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im" + i + " Do Q";
+    ogg(P, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im" + i + " " + (P + 1) + " 0 R >> >> /Contents " + (P + 2) + " 0 R >>"));
+    ogg(P + 1, () => { push("<< /Type /XObject /Subtype /Image /Width " + pg.w + " /Height " + pg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n"); push(jpg); push("\nendstream"); });
+    ogg(P + 2, () => push("<< /Length " + cs.length + " >>\nstream\n" + cs + "\nendstream"));
+  });
+  const tot = 3 + N * 3, xref = len;
+  let x = "xref\n0 " + tot + "\n0000000000 65535 f \n"; for (let i = 1; i < tot; i++) x += String(off[i]).padStart(10, "0") + " 00000 n \n";
+  push(x + "trailer\n<< /Size " + tot + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+  const out = new Uint8Array(len); let o = 0; parti.forEach(b => { out.set(b, o); o += b.length; });
+  let s = ""; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function scanner(fatto) {
+  const sc = { pagine: [], modo: "bn" };
+  const o = modale(`<h2>Scansiona un documento</h2><p class="sub">Fotografa ogni pagina su un piano, con buona luce e il foglio che riempie la foto. Le pagine diventano un unico PDF.</p>
+    <div class="chips" role="group" aria-label="Resa"><button type="button" class="chip" data-sm="bn" aria-pressed="true">Bianco e nero</button><button type="button" class="chip" data-sm="col" aria-pressed="false">A colori</button></div>
+    <div class="scan-p" id="sc-p"></div>
+    <label class="btn s2" for="sc-in">${ic("foto")} Aggiungi una pagina<input type="file" id="sc-in" accept="image/*" capture="environment" multiple hidden></label>
+    <div class="f"><label for="sc-nome">Nome del documento</label><input class="in" id="sc-nome" value="Documento scansionato" maxlength="80"></div>
+    <button type="button" class="btn p" id="sc-ok" disabled>Crea il PDF</button><button type="button" class="btn t" id="sc-no">Annulla</button>`);
+  const disegna = () => { $("#sc-p").innerHTML = sc.pagine.length ? sc.pagine.map((p, i) => `<div class="scan-t"><img src="${p.url}" alt="Pagina ${i + 1}"><span>${i + 1}</span><button type="button" data-sx="${i}" aria-label="Togli la pagina ${i + 1}">×</button></div>`).join("") : `<p class="hint">Nessuna pagina ancora.</p>`;
+    $$("[data-sx]", o).forEach(b => b.onclick = () => { sc.pagine.splice(+b.dataset.sx, 1); disegna(); });
+    $("#sc-ok").disabled = !sc.pagine.length; $("#sc-ok").textContent = sc.pagine.length ? "Crea il PDF (" + sc.pagine.length + (sc.pagine.length === 1 ? " pagina)" : " pagine)") : "Crea il PDF"; };
+  $$("[data-sm]", o).forEach(b => b.onclick = async () => { sc.modo = b.dataset.sm; $$("[data-sm]", o).forEach(x => x.setAttribute("aria-pressed", x === b));
+    for (const p of sc.pagine) { const r = await scanPagina(p.file, sc.modo); Object.assign(p, r); } disegna(); });
+  $("#sc-in").onchange = async (e) => { for (const f of Array.from(e.target.files).slice(0, 20 - sc.pagine.length)) { try { sc.pagine.push(Object.assign({ file: f }, await scanPagina(f, sc.modo))); } catch (x) { toast("Impossibile leggere la foto."); } } e.target.value = ""; disegna(); };
+  $("#sc-no").onclick = chiudiModale;
+  $("#sc-ok").onclick = () => { try { const nome = ($("#sc-nome").value.trim() || "Documento scansionato").replace(/[\\/:*?"<>|]/g, "-");
+    fatto({ name: nome + ".pdf", mime: "application/pdf", kind: "pdf", b64: pdfDaPagine(sc.pagine), desc: "Scansione di " + sc.pagine.length + (sc.pagine.length === 1 ? " pagina" : " pagine") }); chiudiModale(); toast("PDF creato e allegato."); }
+    catch (x) { toast("Non sono riuscito a creare il PDF."); } };
+  disegna();
+}
+
+/* ---------------- 1.6 foto a schermo intero (sopra la mappa) ---------------- */
+function vediFoto(src, titolo) {
+  const o = document.createElement("div"); o.className = "fview"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", titolo || "Foto");
+  o.innerHTML = `<button type="button" class="fview-x" aria-label="Chiudi">${ic("close")}</button><img src="${src}" alt="${esc(titolo || "Foto")}">${titolo ? `<span>${esc(titolo)}</span>` : ""}`;
+  const chiudi = () => { o.remove(); document.removeEventListener("keydown", k); }, k = (e) => { if (e.key === "Escape") chiudi(); };
+  o.onclick = (e) => { if (e.target === o || e.target.closest(".fview-x")) chiudi(); }; document.addEventListener("keydown", k); document.body.append(o);
+}
+
+/* ---------------- 1.6 componenti del Direttivo (referenti di zona) e comunicazioni dei Coordinatori ---------------- */
+let DCOMP = ls.get("dcomp", null), MDIR = ls.get("mdir", null);
+async function scaricaDirettivo() {
+  try { const j = await call("dir_componenti", {}); DCOMP = j.componenti || []; ls.set("dcomp", DCOMP); } catch (e) { }
+  try { const j = await call("mdir_list", {}); MDIR = j.messaggi || []; ls.set("mdir", MDIR); } catch (e) { }
+}
+const mieZone = () => ((DCOMP || []).find(c => OP && c.nome === OP.nome) || {}).zone || [];
+function scrComponenti() {
+  const C = DCOMP || [], z = {}; C.forEach(c => (c.zone || []).forEach(x => (z[x] = z[x] || []).push(c.nome)));
+  app.innerHTML = `<main class="scr">${topbar("Componenti del Direttivo", "#profilo", `<button type="button" class="ib" id="cp-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Referenti di zona e incarichi")}<div class="cnt cmp">
+    ${!C.length ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i componenti.</p>` : ""}
+    <section class="sec"><div class="lbl">Referenti di zona</div><div class="cmp-z">${ZONE.map(x => `<div class="li" style="display:block"><small>${esc(x)}</small><b style="display:block">${z[x] ? esc(z[x].join(", ")) : `<span class="muted" style="font-weight:400">Nessun referente</span>`}</b></div>`).join("")}</div></section>
+    <section class="sec"><div class="lbl">Componenti</div><div class="cmp-g">${C.map(c => `<div class="card cmp-c" data-comp="${esc(c.nome)}"><div class="cmp-h"><span class="av" style="width:42px;height:42px;font-size:14px${c.coord ? ";background:#a51d36" : ""}">${esc(iniziali(c.nome))}</span><span><b>${esc(c.nome)}</b><small>${esc(c.ruolo)}${c.coord ? " · Coordinatore" : ""}</small></span></div>
+      <div class="kvl"><div class="kv"><dt>Referente di zona</dt><dd>${(c.zone || []).length ? c.zone.map(x => `<span class="pl pv">${esc(x)}</span>`).join(" ") : "—"}</dd></div>
+      ${c.incarichi ? `<div class="kv"><dt>Incarichi</dt><dd>${esc(c.incarichi)}</dd></div>` : ""}
+      ${(c.tavoli || []).length ? `<div class="kv"><dt>Tavoli</dt><dd>${c.tavoli.map(t => esc(t.nome + " (" + t.ruolo + ")")).join("<br>")}</dd></div>` : ""}</div></div>`).join("")}</div></section>
+    <div class="note">${ic("info")}<span>Zone e incarichi li assegnano i Coordinatori nel Gestionale. Le segnalazioni di una zona possono essere assegnate al suo referente (art. 27 del Regolamento interno).</span></div>
+  </div>${nav("#profilo")}</main>`;
+  $("#cp-agg").onclick = async () => { await scaricaDirettivo(); scrComponenti(); };
+}
+function scrMessaggi() {
+  const M = MDIR || [];
+  app.innerHTML = `<main class="scr">${topbar("Dai Coordinatori", "#home", `<button type="button" class="ib" id="ms-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Comunicazioni interne al Direttivo")}<div class="cnt">
+    ${M.length ? M.map(m => `<div class="card msg${m.letto ? "" : " nuovo"}" data-msg="${esc(m.id)}"><div class="chips sm"><span class="pl ${({ Riunione: "pb", Segnalazione: "pa", Promemoria: "pv" })[m.tipo] || "pg"}">${esc(m.tipo)}</span>${m.letto ? "" : `<span class="pl pr2">Nuova</span>`}</div>
+      <b style="font-size:16px">${esc(m.oggetto)}</b><p style="margin:0;white-space:pre-wrap;font-size:14.5px">${esc(m.testo)}</p>
+      <small class="muted">${esc(m.da)} · ${esc(dataIt(String(m.data || "").replace(" ", "T"), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}${m.dest && m.dest.length ? " · a " + esc(m.dest.join(", ")) : " · a tutto il Direttivo"}</small>
+      ${m.rif && ITEMS.some(i => i.id === m.rif) ? `<a class="pos" href="#pratica/${encodeURIComponent(m.rif)}">${ic("doc")}<span style="flex:1">Apri ${esc(m.rif)}</span>${ic("next")}</a>` : m.rif ? `<small>Riferimento: ${esc(m.rif)}</small>` : ""}</div>`).join("")
+      : `<p class="hint">Nessuna comunicazione dei Coordinatori.</p>`}
+    <div class="note">${ic("shield")}<span>Comunicazioni interne al Direttivo: non inoltrarle fuori dal Direttivo.</span></div>
+  </div>${nav("")}</main>`;
+  $("#ms-agg").onclick = async () => { await scaricaDirettivo(); scrMessaggi(); };
+  M.filter(m => !m.letto).forEach(m => { call("mdir_letto", { id: m.id }).then(() => { m.letto = true; ls.set("mdir", MDIR); }).catch(() => { }); });
+}
+
 /* ---------------- percorsi ---------------- */
 function route() {
   chiudiModale();
@@ -1195,6 +1859,16 @@ function route() {
   window.scrollTo(0, 0);
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
+  else if (a === "riunioni") scrRiunioni();
+  else if (a === "collega" && b) scrCollegata(b);
+  else if (a === "componenti") scrComponenti();
+  else if (a === "messaggi") scrMessaggi();
+  else if (a === "cartaceo" && b) scrCartaceoForm(b);
+  else if (a === "cartaceo") scrCartaceo();
+  else if (a === "condividi") scrCondividi();
+  else if (a === "condividi-qr") scrCondividiQr();
+  else if (a === "riunione") scrSeduta(b);
+  else if (a === "tavolo") scrTavolo(b);
   else if (a === "pratica") scrPratica(b);
   else if (a === "documenti") scrDocumenti();
   else if (a === "mappa") scrMappa(b === "punto" ? "punto" : b, b === "punto" ? c : null);

@@ -57,3 +57,59 @@ NOVITÀ 1.2
 - Profilo, «Tessera Direttivo» e «Il mio QR contatto» ridisegnati sul progetto Figma (DA11, G1, G3): tessera blu notte
   con logo bianco e ruolo in oro, riquadro con il QR della tessera, «Schermo intero», dati della tessera.
 - Striscia dell'allerta in Home come su Figma (livello e Letimbro a Santuario).
+
+NOVITÀ 1.3 (richiede l'archivio Code.gs 2.9.5)
+- Riunioni del Direttivo (art. 7 del Regolamento interno rev. 1): in Home compare la prossima seduta convocata
+  dai Coordinatori, con giorno, ora, luogo e ordine del giorno. Si risponde «Ci sono», «In video» o «Non posso»
+  (con il motivo, che arriva al Segretario) e si può cambiare risposta fino alla seduta. Si vedono le risposte
+  degli altri componenti; dopo la seduta, le presenze registrate dai Coordinatori.
+- Richiesta di convocazione: «Chiedi la convocazione del Direttivo» con argomento e motivo; gli altri componenti
+  la firmano dall'app. Con un terzo delle firme i Coordinatori sono avvisati e convocano entro 20 giorni.
+- I miei Tavoli (artt. 23–27): i Tavoli tematici di cui si è Referente, vice o nel nucleo, con le pratiche assegnate
+  al Tavolo (ora scaricate anche sul telefono), le riunioni, i resoconti, le proposte al Direttivo e la scadenza
+  della relazione bimestrale. Referente e vice convocano la riunione del Tavolo dall'app; il resoconto (modulo VTA)
+  si scrive dal Gestionale.
+- Nuovi indirizzi diretti: ./#riunioni  ./#tavolo/TAV-01
+
+NOVITÀ 1.4 (richiede l'archivio Code.gs 2.9.6)
+- Profilo › Tessera Direttivo: in fondo c'è «Chiave di accesso». La chiave è nascosta e si vede solo qui, toccando
+  «Mostra la chiave di accesso»; si può copiare per entrare da un altro telefono. Se è persa su tutti i dispositivi,
+  un Coordinatore la inoltra per e-mail insieme al codice della tessera.
+
+NOVITÀ 1.5 (richiede l'archivio Code.gs 2.9.7)
+- Logo dell'App Direttivo (quello di Matteo): schermata di accesso, menu del PC e icone dell'app installata.
+- Condividi l'App Cittadino (Home, Profilo, menu del PC): QR code ingrandito anche a schermo intero, link da copiare,
+  invio con WhatsApp, SMS, e-mail o «Condividi» del telefono con un messaggio già pronto, locandina A4 con il QR da
+  stampare o salvare in PDF. L'indirizzo è in config.js («appCittadino»).
+- Modulo cartaceo (Home e Segnala): un componente trascrive un modulo compilato a mano (segnalazione, proposta, rifiuti,
+  adesione, Albo dei Volontari) e fotografa il foglio firmato, fronte e retro. Foto e controllo di firma e consenso sono
+  obbligatori. Arriva ai Coordinatori come pratica «Nuova» con origine «Cartaceo / punto di ascolto», con una nota nello
+  storico; l'originale va consegnato al Segretario. Senza rete resta in coda e parte da sola.
+- Notifiche: solo quelle importanti. Pratica assegnata a te o al tuo Tavolo, convocazioni, richieste di convocazione da
+  firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori (una sola notifica),
+  evento o esercitazione avviati. In cima c'è «Da fare» (riunione a cui rispondere, richiesta da firmare, relazione del
+  Tavolo in scadenza) e l'allerta arancione o rossa. Non arrivano più le singole firme dei Coordinatori né i passaggi
+  intermedi.
+- Versione PC: sopra i 1024 px di larghezza l'app mostra il menu laterale con il logo, il profilo e tutte le voci
+  (Home, Assegnate, Riunioni e Tavoli, Segnala, Modulo cartaceo, Mappa, Documenti, Allerta, Condividi l'App Cittadino,
+  Notifiche), le schede su quattro colonne e le pagine su due colonne. Stesso indirizzo e stessa chiave del telefono.
+
+NOVITÀ 1.6 (richiede l'archivio Code.gs 2.9.8)
+- Errore corretto: aprendo una foto allegata a una segnalazione o comunicazione, la mappa non copre più l'immagine.
+  La foto si apre a schermo intero; si chiude con la X, con il tasto Esc o toccando fuori.
+- «+ Collega una comunicazione» (nella pratica assegnata) al posto della vecchia segnalazione collegata:
+  - tipo: «Resoconto sopralluogo», «Nuovo evento» o «Proposta»;
+  - l'ambito resta quello della pratica (si può cambiare);
+  - la zona non si chiede più: è quella della comunicazione precedente;
+  - spunta «Aggiungi indirizzo o luogo» per scriverlo solo se serve;
+  - la mappa mostra in grigio il punto della comunicazione precedente; si possono aggiungere altri punti;
+  - foto e documenti (PDF, immagini) e «Scansiona con la fotocamera»: si fotografano una o più pagine, l'app le
+    raddrizza nei contrasti (bianco e nero o colori) e crea un unico PDF A4.
+- Componenti del Direttivo: elenco con ruolo, zone di cui ciascuno è referente, incarichi e Tavoli. Nel Profilo si
+  legge «Sei referente di zona: …».
+- «Dai Coordinatori»: comunicazioni che i Coordinatori scrivono al Direttivo (riunione, segnalazione, comunicazione,
+  promemoria). Arriva la notifica, compaiono in Home e in «Da fare» finché non si leggono.
+- Modulo cartaceo: in alto i 5 moduli vuoti da stampare (A4 o PDF), fatti per la compilazione a penna: riquadri ben
+  visibili, righe per scrivere le descrizioni lunghe, caselle da barrare, data a caselle, firma e spazio riservato al
+  Comitato.
+- PC: pagine più larghe (fino a 1040 px), tessera centrata, pratica su due colonne, mappa più alta.
