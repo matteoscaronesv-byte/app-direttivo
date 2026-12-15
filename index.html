@@ -391,60 +391,6 @@ body{padding-top:calc(var(--fdir) + env(safe-area-inset-top))}
 .pqf-l{margin:0;display:flex;align-items:center;justify-content:center;gap:6px;color:#D4D4D8;font-size:12.5px}.pqf-l .i{width:16px;height:16px}
 /* striscia dell'allerta come su Figma (DA1): titolo e Letimbro */
 .strip>span>span:not(.fi){display:none}.strip .fi{font-size:13px;line-height:16px;margin:0;opacity:1;font-style:normal;font-weight:600}.strip.lv-giallo{background:#FFD40D;color:#101623}
-/* 1.3 riunioni e Tavoli */
-.odg{margin:0;padding:12px 16px 12px 34px;background:#fff;border:1px solid var(--border);border-radius:16px;display:flex;flex-direction:column;gap:6px;font-size:15px}
-.ov .d .f{margin-bottom:10px}
-#spo-sed .ft span:first-child{font-weight:700}
-/* 1.4 chiave di accesso nella tessera */
-.pkey{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
-.pkey-r{display:flex;flex-direction:column;gap:10px}.pkey .mono{font:700 17px/1.3 ui-monospace,Menlo,monospace;letter-spacing:1px;word-break:break-all}
-.pkey p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
-/* 1.5 condividi l'App Cittadino */
-.cnd-a,.cnd-b{display:flex;flex-direction:column;gap:12px}
-.cnd-qr{background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px 16px;display:flex;flex-direction:column;align-items:center;gap:12px}
-.cnd-qr .k{font-size:11px;font-weight:800;color:var(--primary);letter-spacing:.3px;text-align:center}
-.qrbig{width:min(260px,72vw);background:#fff;padding:6px}.qrbig svg{width:100%;height:auto;display:block}
-.cnd-link{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;background:var(--bg);border-radius:12px;padding:6px 6px 6px 12px;font-size:13px;font-weight:600;word-break:break-all}.cnd-link span{flex:1}
-.cnd .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inherit;cursor:pointer}
-.cnd-msg{background:var(--bg);border-radius:14px;padding:12px 14px}.cnd-msg small{font-size:11px;font-weight:800;color:var(--muted)}.cnd-msg p{margin:4px 0 0;font-size:14px}
-.note.ok2{background:var(--success-soft);color:#15803D}
-.qrfull{position:fixed;inset:0;z-index:95;background:#14295A;overflow:auto}
-.qf{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(var(--fdir) + 24px) 20px 32px;color:#fff;text-align:center;position:relative}
-.qf h2{margin:0;font-size:25px;font-weight:800}.qf-s{margin:0;color:#c7d2fe;font-size:14px}
-.qf-q{background:#fff;border-radius:24px;padding:18px;width:min(320px,82vw)}.qf-q svg{width:100%;height:auto;display:block}
-.qf b{font-size:16px}.qf span{font-size:13px;color:#c7d2fe;word-break:break-all}.qf small{font-size:12px;color:#94a3b8}
-.qf-x{position:absolute;top:calc(var(--fdir) + 14px);right:16px;width:44px;height:44px;border-radius:22px;background:#fff;color:#14295A;display:grid;place-items:center}
-/* 1.5 modulo cartaceo */
-.cart-f,.cart-d{display:flex;flex-direction:column;gap:12px}.cart .card{gap:12px}
-.cart-f.err,.cart-ck.err{outline:2px solid var(--danger);outline-offset:2px;border-radius:16px}
-.cart-ck{background:var(--success-soft);color:#14532d;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.45}
-/* 1.5 versione PC: menu laterale */
-.side{display:none}
-@media (min-width:1024px){
-  .app{max-width:none;box-shadow:none;background:var(--bg)}
-  .side{display:flex;flex-direction:column;gap:6px;position:fixed;top:var(--fdir);left:0;bottom:0;width:272px;box-sizing:border-box;padding:18px 16px 14px;background:#fff;border-right:1px solid var(--border);overflow:auto;z-index:30}
-  .side-logo{width:170px;align-self:center;margin-bottom:6px}
-  .side-u{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg);text-decoration:none;color:var(--text);margin-bottom:8px}
-  .side-u .av{width:40px;height:40px;font-size:14px}.side-u b{display:block;font-size:14px}.side-u small{display:block;font-size:12px;color:var(--muted)}
-  .side-n{display:flex;flex-direction:column;gap:2px}
-  .side-n a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:#374151;text-decoration:none;font-size:14.5px;font-weight:500}
-  .side-n a .i{width:20px;height:20px;color:var(--muted)}.side-n a span{flex:1}
-  .side-n a:hover{background:var(--bg)}.side-n a.on{background:var(--primary);color:#fff;font-weight:700}.side-n a.on .i{color:#fff}
-  .side-n em{font-style:normal;font-size:12px;font-weight:700;background:var(--danger-soft);color:var(--danger);border-radius:10px;padding:1px 8px}
-  .side-n em.b{background:var(--primary);color:#fff}.side-n a.on em{background:#fff;color:var(--primary)}
-  .side-v{font-size:11.5px;color:#9ca3af;padding:6px 12px 0}
-  .scr{margin-left:272px}.scr>.nav{display:none}.qrfull{margin-left:0}
-  .scr>.top{padding-left:24px;padding-right:24px}
-  .cnt{width:100%;max-width:1160px;margin:0 auto;box-sizing:border-box;padding:28px 36px 40px}
-  .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-  .foot{padding-left:36px;padding-right:36px;justify-content:flex-end}.foot .btn{max-width:360px}
-  .cnd{display:grid;grid-template-columns:420px 1fr;gap:28px;align-items:start}
-  .cnd .qrbig{width:300px}
-  .cart{display:grid;grid-template-columns:1fr 1.5fr;gap:18px 24px;align-items:start}.cart .cart-d{grid-row:span 4}.cart>.note,.cart>#frm-e,.cart>.cart-ck{grid-column:1}
-  .ov{justify-content:center;align-items:center}.ov .d{border-radius:24px;max-width:560px}
-  .toast{left:calc(50% + 136px)}
-}
 
 </style>
 </head>
