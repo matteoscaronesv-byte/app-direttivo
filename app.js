@@ -9,7 +9,7 @@ const API = CFG.archivio || "";
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 const LOGO = "logo.png";
-const VERSIONE = "1.7";
+const VERSIONE = "1.7.1";
 const LS = "ctdir_";
 const EMAIL = "quartierelavagnolacomitato@gmail.com";
 const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
@@ -1883,7 +1883,7 @@ function scrComponenti() {
     ${!C.length ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i componenti.</p>` : ""}
     <section class="sec"><div class="lbl">Referenti di zona</div><div class="cmp-z">${ZONE.map(x => `<div class="cmp-zr${z[x] ? " on" : ""}"><span>${esc(x)}</span><b>${z[x] ? esc(z[x].join(", ")) : "—"}</b></div>`).join("")}</div></section>
     <section class="sec"><div class="lbl">Componenti</div><div class="cmp-g">${C.map(c => `<div class="card cmp-c" data-comp="${esc(c.nome)}"><div class="cmp-h"><span class="av" style="width:42px;height:42px;font-size:14px${c.coord ? ";background:#a51d36" : ""}">${esc(iniziali(c.nome))}</span><span><b>${esc(c.nome)}</b><small>${esc(c.ruolo)}${c.coord && !/coordinat/i.test(c.ruolo || "") ? " · Coordinatore" : ""}</small></span></div>
-      <div class="kvl"><div class="kv"><dt>Referente di zona</dt><dd>${(c.zone || []).length ? c.zone.map(x => `<span class="pl pv">${esc(x)}</span>`).join(" ") : "—"}</dd></div>
+      <div class="kvl"><div class="kv"><dt>Referente di zona</dt><dd>${(c.zone || []).length ? c.zone.map(x => `<span class="pl pv" title="${esc(x)}">${esc(String(x).replace(/\s*\([^)]*\)\s*/g, " ").split(" – ")[0].trim())}</span>`).join(" ") : "—"}</dd></div>
       ${c.incarichi ? `<div class="kv"><dt>Incarichi</dt><dd>${esc(c.incarichi)}</dd></div>` : ""}
       ${(c.tavoli || []).length ? `<div class="kv"><dt>Tavoli</dt><dd>${c.tavoli.map(t => esc(t.nome + " (" + t.ruolo + ")")).join("<br>")}</dd></div>` : ""}</div></div>`).join("")}</div></section>
     <div class="note">${ic("info")}<span>Zone e incarichi li assegnano i Coordinatori nel Gestionale. Le segnalazioni di una zona possono essere assegnate al suo referente (art. 27 del Regolamento interno).</span></div>

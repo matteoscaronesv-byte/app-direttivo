@@ -129,3 +129,7 @@ NOVITÀ 1.7 (stesso archivio Code.gs 2.9.8: non serve reinstallarlo)
 - Componenti e zone: elenco delle zone compatto; le etichette lunghe delle zone vanno a capo dentro la scheda;
   il ruolo «Coordinatore» non è più ripetuto.
 - Profilo: «Scollega questo dispositivo»; su PC le istruzioni per installare l'app sul computer (Chrome o Edge).
+
+NOVITÀ 1.7.1
+- Componenti e zone: nelle schede dei componenti il nome della zona è abbreviato (per esempio «Valle Letimbro»);
+  il nome intero resta nell'elenco «Referenti di zona» e compare tenendo il dito o il mouse sull'etichetta.
