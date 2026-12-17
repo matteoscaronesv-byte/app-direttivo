@@ -113,3 +113,19 @@ NOVITÀ 1.6 (richiede l'archivio Code.gs 2.9.8)
   visibili, righe per scrivere le descrizioni lunghe, caselle da barrare, data a caselle, firma e spazio riservato al
   Comitato.
 - PC: pagine più larghe (fino a 1040 px), tessera centrata, pratica su due colonne, mappa più alta.
+
+NOVITÀ 1.7 (stesso archivio Code.gs 2.9.8: non serve reinstallarlo)
+- Menu riorganizzato. Sul telefono cinque schede in basso: Home · Assegnate · Segnala · Direttivo · Menu.
+  - «Direttivo»: prossima riunione, Dai Coordinatori (con i messaggi da leggere), Riunioni e Tavoli, i miei Tavoli,
+    Componenti e zone, Documenti interni.
+  - «Menu»: tutte le voci divise per gruppi (Il mio lavoro, Consiglio Direttivo, Territorio e cittadini, Il mio
+    profilo), con i numeri da vedere. Da qui si aprono anche Mappa, Allerta meteo, Condividi, Tessera e Profilo.
+  - Ogni pagina accende la sua scheda (per esempio Riunioni e Documenti accendono «Direttivo») e il tasto Indietro
+    riporta alla scheda di partenza. Un puntino rosso sulle schede segnala pratiche nuove, messaggi o firme da fare e
+    notifiche nuove.
+- PC: il menu laterale è diviso negli stessi gruppi; in fondo «La mia tessera» e «Notifiche». Il menu laterale c'è
+  anche nelle pagine di invio (segnalazione, criticità inviata).
+- Tessera del Direttivo su PC: non è più deformata (angoli calcolati in pixel e non sulla larghezza della finestra).
+- Componenti e zone: elenco delle zone compatto; le etichette lunghe delle zone vanno a capo dentro la scheda;
+  il ruolo «Coordinatore» non è più ripetuto.
+- Profilo: «Scollega questo dispositivo»; su PC le istruzioni per installare l'app sul computer (Chrome o Edge).
