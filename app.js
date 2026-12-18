@@ -9,7 +9,7 @@ const API = CFG.archivio || "";
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 const LOGO = "logo.png";
-const VERSIONE = "1.8.1";
+const VERSIONE = "1.8.2";
 const LS = "ctdir_";
 const EMAIL = "quartierelavagnolacomitato@gmail.com";
 const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
@@ -751,7 +751,7 @@ async function tesseraAggiorna() {
   try { const j = await call("tessera_mia", {}, 20000); TES = j.tessera || null; ls.set("tessera", TES); } catch (e) { }
   return TES;
 }
-function ruoloBreve() { return /coordinat/i.test(OP.ruolo) ? "Coordinatore" : /segretar/i.test(OP.ruolo) ? "Segretario" : "Consigliere"; }
+function ruoloBreve() { return /coordinat/i.test(OP.ruolo) ? "Coordinatore" : /segretar/i.test(OP.ruolo) ? "Segretario" : /^\s*invitat/i.test(OP.ruolo) ? "Invitato" : "Consigliere"; }
 /* tessera «mini» 343×215 come su Figma (Tessera/Direttivo – mini): blu notte, logo bianco, ruolo in oro */
 function cartaTessera(t) {
   return `<div class="tc dir${t ? "" : " vuota"}"><i class="tc-l"></i><i class="tc-g"></i><img class="tc-logo" src="logo-bianco.png" alt="">
@@ -802,7 +802,7 @@ async function scrTessera(giaAgg) {
     <div class="pkey"><div class="pkey-r"><b id="pk-v" class="mono">•••• •••• ••••</b><button type="button" class="btn s2" id="pk-m">Mostra la chiave di accesso</button></div>
       <p>È la tua chiave personale per entrare nell'App Direttivo${/coordinat/i.test(OP.ruolo || "") ? " e nel Gestionale" : ""} su un altro telefono. Si vede solo qui: non mostrarla a nessuno. Se l'hai persa su tutti i dispositivi, chiedila a un Coordinatore: te la inoltra per e-mail con il codice della tessera.</p>
       <button type="button" class="btn t" id="pk-c" hidden>Copia la chiave</button></div>
-    <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
+    <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere, INV Invitato al Consiglio. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
     <div class="lbl">Azioni</div>
     <div class="prc">${rigaP("#qr", "qr", "Il mio QR contatto", "Biglietto da visita da far inquadrare")}${rigaP("#qr", "info", "I miei dati di contatto", "Restano solo su questo telefono")}</div>
   </div>${nav("")}</main>`;
@@ -1318,7 +1318,7 @@ function scrRiunioni() {
       return `<div class="li" style="display:block"><small>${plx(r.stato, PL_SED[r.stato])} ${(r.rich_firme || []).length} ${(r.rich_firme || []).length === 1 ? "firma" : "firme"} su ${esc(r.soglia)}${r.entro ? " · da convocare entro il " + esc(r.entro) : ""}</small><b style="display:block;margin:4px 0">${esc(r.rich_arg)}</b>${r.motivo ? `<p class="sub" style="margin:0 0 6px">${esc(r.motivo)}</p>` : ""}
         ${r.stato === "Richiesta in firma" ? (f ? `<span class="hint">Hai già firmato.</span>` : `<button type="button" class="btn s2" data-firma="${esc(r.id)}">Firma anch'io</button>`) : ""}</div>`; }).join("")}
       <button type="button" class="btn t" id="rn-chiedi">Chiedi la convocazione del Direttivo</button>
-      <span class="hint">Se lo chiede almeno un terzo dei componenti${TV ? " (" + TV.soglia + " su " + TV.direttivo.length + ")" : ""}, i Coordinatori convocano il Direttivo entro 20 giorni (art. 7, c. 2).</span></section>
+      <span class="hint">Se lo chiede almeno un terzo dei componenti${TV ? " (" + TV.soglia + " su " + TV.direttivo.filter(o => !o.invitato).length + ")" : ""}, i Coordinatori convocano il Direttivo entro 20 giorni (art. 7, c. 2).</span></section>
     ${passate.length ? `<section class="sec"><div class="lbl">Sedute passate</div>${passate.map(rigaS).join("")}</section>` : ""}
   </div>${nav("")}</main>`;
   $("#rn-agg").onclick = async () => { await tavoliScarica(); scrRiunioni(); };

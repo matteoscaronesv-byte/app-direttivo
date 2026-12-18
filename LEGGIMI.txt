@@ -153,3 +153,6 @@ NOVITÀ 1.8.1
 - Tavoli: «Proponi un nuovo Tavolo ai Coordinatori».
 - Resoconto e scheda progetto scritti dal telefono indicano sempre il Tavolo istituito.
 - Mappa: confini dei Comitati territoriali di Savona, confine comunale e sede del Comitato (pulsante «Confini dei comitati»).
+
+NOVITÀ 1.8.2
+- Invitati al Consiglio: ruolo «Invitato», tessera INV; non firmano la richiesta di convocazione e non contano nel terzo richiesto.

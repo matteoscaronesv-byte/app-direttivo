@@ -1,6 +1,6 @@
 /* App Direttivo – service worker: sempre aggiornata quando c'è rete, funziona anche senza.
    Non tocca mai le richieste all'archivio né i dati meteo (richieste verso altri indirizzi). */
-const CACHE = "ctdir-1.8.1";
+const CACHE = "ctdir-1.8.2";
 const FILES = ["./", "index.html", "app.js", "config.js", "leaflet.js", "leaflet.css", "logo.png", "logo-app.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "logo-bianco.png",
   /* 1.8 moduli vuoti e locandina in PDF: si aprono anche senza rete */
   ...["modulo-segnalazione", "modulo-proposte", "modulo-rifiuti", "modulo-adesione", "modulo-albo", "locandina-app-cittadino"].flatMap(k => ["stampa/" + k + ".pdf", "stampa/" + k + ".jpg"])];
