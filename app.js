@@ -9,7 +9,7 @@ const API = CFG.archivio || "";
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 const LOGO = "logo.png";
-const VERSIONE = "1.7.1";
+const VERSIONE = "1.8";
 const LS = "ctdir_";
 const EMAIL = "quartierelavagnolacomitato@gmail.com";
 const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
@@ -162,6 +162,7 @@ async function svuotaCoda() {
   for (const q of CODA) {
     try { const r = await call("create", { payload: q.payload, origine: q.origine || "Direttivo" }, 90000);
       if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
+      if ((q.tavoli || []).length && r.id) { try { await call("inoltra_tavoli", { id: r.id, tavoli: q.tavoli }); } catch (e) { } }
       await IDB.del(q.token); toast("Segnalazione inviata dalla coda: " + r.id);
     } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
   }
@@ -182,7 +183,7 @@ function topbar(titolo, back, azione, sotto) {
 }
 /* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
 const SEZ = { "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
-  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo",
+  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo",
   "#allerta": "#menu", "#condividi": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
 const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
 const notifNuove = () => (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
@@ -529,10 +530,12 @@ const TEMI = {
   proposte: ["ambito", "Ambito", ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità", "Cultura ed eventi"]],
   rifiuti: ["argomento", "Argomento", ["Calendario e orari di raccolta", "Posizione o numero dei contenitori", "Contenitori pieni o danneggiati", "Abbandono di rifiuti", "Ingombranti e sfalci", "Raccolta porta a porta", "Centro di raccolta", "Pulizia e spazzamento strade", "Informazione ai cittadini"]] };
 let st = null;
-function salvaBozza() { if (!st || !st.tipo) return; const c = Object.assign({}, st, { atts: [] }); ls.set("bozza", c); }
+function salvaBozza() { if (!st || !st.tipo) return; const c = Object.assign({}, st, { atts: [], docs: [] }); ls.set("bozza", c); }
 function scrNuova(collega, urgente) {
   const b = ls.get("bozza", null);
-  if (!st || !st.tipo || (collega && st.collega !== collega)) { st = b && b.token && b.tipo ? Object.assign(b, { atts: [] }) : { tipo: "segnalazione", values: {}, atts: [], token: token(), collega: "" }; if (collega) st.collega = collega; }
+  if (!st || !st.tipo || (collega && st.collega !== collega)) { st = b && b.token && b.tipo ? Object.assign(b, { atts: [], docs: [] }) : { tipo: "segnalazione", values: {}, atts: [], docs: [], token: token(), collega: "", tavoli: [] }; if (collega) st.collega = collega; }
+  st.docs = st.docs || []; st.tavoli = st.tavoli || [];
+  const TA = (TV && TV.tavoli || []).filter(t => t.stato === "Attivo");
   if (urgente) { st.tipo = "segnalazione"; st.values.gravita = "Alta: rischio per persone o cose"; }
   const v = st.values, T = TEMI[st.tipo], sel = (v[T[0]] || {}).sel || [];
   const ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i) && !CHIUSI.includes(i.stato));
@@ -546,6 +549,12 @@ function scrNuova(collega, urgente) {
     <div class="f" data-f="posizione"><div class="lb">Punti sulla mappa</div><div class="map" id="geo-map"></div><button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">Usa la mia posizione</span></button><div id="geo-list"></div><span class="hint">Tocca la mappa per aggiungere un punto (fino a 10); trascina un segnaposto per spostarlo.</span></div>
     ${st.tipo === "segnalazione" ? `<div class="f"><div class="lb">Gravità</div><div class="chips" role="group" aria-label="Gravità">${["Bassa", "Media", "Alta: rischio per persone o cose"].map(o => `<button type="button" class="chip" data-g="${esc(o)}" aria-pressed="${v.gravita === o}">${esc(o)}</button>`).join("")}</div></div>` : ""}
     <div class="f"><div class="lb">Foto (fino a ${MAX_FOTO})</div><div class="ph" id="ph"></div></div>
+    <div class="f" data-f="docs"><div class="lb">Documenti</div><div class="cl-docs" id="sn-docs"></div>
+      <div class="cl-add"><button type="button" class="btn s2" id="sn-scan">${ic("scan")} Scansiona un documento</button>
+        <label class="btn s2" for="sn-file">${ic("doc")} Allega un file<input type="file" id="sn-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
+      <span class="hint">Verbali, lettere, planimetrie, preventivi: PDF, Word, Excel o foto, fino a 8 MB l'uno. Lo scanner crea un PDF dalle foto delle pagine.</span></div>
+    ${TA.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="sn-tav" ${st.tavoli.length ? "checked" : ""}> <span><b>Inoltra anche ai Tavoli tematici</b><small style="display:block;color:var(--muted)">Il Tavolo la vede «da valutare»; l'assegnazione resta a Coordinatori, Referente e vice.</small></span></label>
+      <div class="chips" id="sn-tavl" role="group" aria-label="Tavoli tematici aperti" ${st.tavoli.length ? "" : "hidden"}>${TA.map(t => `<button type="button" class="chip" data-tv="${esc(t.id)}" aria-pressed="${st.tavoli.includes(t.id)}">${esc(t.nome)}</button>`).join("")}</div>` : ""}
     ${ass.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="col" ${st.collega ? "checked" : ""}> <span><b>Collega alla pratica assegnata</b></span></label>
       <select class="in" id="col-id" ${st.collega ? "" : "hidden"}>${ass.map(i => `<option value="${esc(i.id)}" ${i.id === st.collega ? "selected" : ""}>${esc(i.id + " · " + (i.oggetto || "")).slice(0, 90)}</option>`).join("")}</select>` : ""}
     <div class="note d">${ic("tel")}<span>Se ci sono persone in pericolo chiama subito il 112: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
@@ -555,6 +564,23 @@ function scrNuova(collega, urgente) {
     $$("[data-x]", box).forEach(b => b.onclick = () => { st.atts.splice(+b.dataset.x, 1); foto(); });
     const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOTO - st.atts.length)) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); }; };
   foto(); geo();
+  const docs = () => { $("#sn-docs").innerHTML = st.docs.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-sdx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
+    $$("[data-sdx]").forEach(b => b.onclick = () => { st.docs.splice(+b.dataset.sdx, 1); docs(); }); };
+  docs();
+  $("#sn-file").onchange = async (e) => {
+    for (const f of Array.from(e.target.files)) {
+      if (/^image\//.test(f.type) && st.atts.length < MAX_FOTO) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
+      if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
+      if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
+      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
+      st.docs.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
+    }
+    e.target.value = ""; foto(); docs();
+  };
+  $("#sn-scan").onclick = () => scanner(pdf => { if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } st.docs.push(pdf); docs(); });
+  const tv = $("#sn-tav");
+  if (tv) { tv.onchange = () => { $("#sn-tavl").hidden = !tv.checked; if (!tv.checked) { st.tavoli = []; $$("[data-tv]").forEach(x => x.setAttribute("aria-pressed", "false")); } salvaBozza(); };
+    $$("[data-tv]").forEach(b => b.onclick = () => { const s2 = new Set(st.tavoli); s2.has(b.dataset.tv) ? s2.delete(b.dataset.tv) : s2.add(b.dataset.tv); st.tavoli = [...s2]; b.setAttribute("aria-pressed", s2.has(b.dataset.tv)); salvaBozza(); }); }
   $$("[data-tipo]").forEach(b => b.onclick = () => { st.tipo = b.dataset.tipo; salvaBozza(); const y = scrollY; scrNuova(); scrollTo(0, y); });
   $$("[data-v]").forEach(i => i.oninput = i.onchange = () => { st.values[i.dataset.v] = i.value; salvaBozza(); i.closest(".f").classList.remove("err"); });
   $$("[data-c]").forEach(b => b.onclick = () => { const k = TEMI[st.tipo][0], c = st.values[k] || { sel: [], other: "" }, s = new Set(c.sel); s.has(b.dataset.c) ? s.delete(b.dataset.c) : s.add(b.dataset.c); st.values[k] = { sel: [...s], other: "" }; b.setAttribute("aria-pressed", s.has(b.dataset.c)); salvaBozza(); b.closest(".f").classList.remove("err"); });
@@ -582,19 +608,23 @@ async function inviaDirettivo() {
   if (st.tipo === "proposte") { values.titolo = String(v.titolo).trim(); if (v.ambito && v.ambito.sel.length) values.ambito = v.ambito; }
   if (st.tipo === "rifiuti") { values.tipo = { sel: ["Segnalazione"], other: "" }; values.argomento = v.argomento; }
   const payload = { type: st.tipo, token: st.token, values, riservato: {}, stato: "Nuovo", sigs: {},
-    atts: st.atts.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: "", b64: a.data.split(",")[1] })) };
-  const titolo = (st.tipo === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = st.collega || "";
+    atts: st.atts.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: "", b64: a.data.split(",")[1] }))
+      .concat((st.docs || []).map(d => ({ kind: d.kind, name: d.name, mime: d.mime, title: d.name.replace(/\.[^.]+$/, ""), desc: d.desc, b64: d.b64 }))) };
+  const tot = payload.atts.reduce((n, a) => n + a.b64.length * 0.75, 0);
+  if (tot > 18 * 1024 * 1024) { e.hidden = false; e.innerHTML = `${ic("info")}<span>Foto e documenti superano 18 MB: togli qualche file.</span>`; return; }
+  const titolo = (st.tipo === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = st.collega || "", tavoli = (st.tavoli || []).slice();
   const btn = $("#invia"); inviando = true; btn.disabled = true; btn.textContent = "Invio in corso…";
   try {
     const r = await call("create", { payload, origine: "Direttivo" }, 90000);
     let nota = "";
     if (collega) { try { await call("collega", { id: r.id, a: collega }); nota = " e collegata a " + collega; } catch (x) { nota = " (collegamento a " + collega + " non riuscito: chiedilo a un Coordinatore)"; } }
+    if (tavoli.length) { try { const j = await call("inoltra_tavoli", { id: r.id, tavoli }); nota += " · inoltrata a: " + j.tavoli.join(", "); } catch (x) { nota += " (inoltro ai Tavoli non riuscito: " + x.message + ")"; } }
     st = null; ls.del("bozza");
     sincronizza(true);
     esito(true, r.id, nota);
   } catch (x) {
     if (x instanceof ErrRete) {
-      try { await IDB.put({ token: payload.token, payload, collega, titolo, t: new Date().toISOString() }); st = null; ls.del("bozza"); esito(false); }
+      try { await IDB.put({ token: payload.token, payload, collega, tavoli, titolo, t: new Date().toISOString() }); st = null; ls.del("bozza"); esito(false); }
       catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
     } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
   } finally { inviando = false; const b2 = $("#invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
@@ -1243,7 +1273,7 @@ async function tavoliScarica() {
     ls.set("tavoli", TV); } catch (e) { if (!(e instanceof ErrRete)) TV = TV || null; }
   return TV;
 }
-const mieiTavoli = () => (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso" && (t.ruolo || (OP && String(t.nucleo || "").includes(OP.nome))));
+const mieiTavoli = () => (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso" && (t.ruolo || t.membro || (OP && String(t.nucleo || "").includes(OP.nome))));
 const dtSed = (s) => { const g = giorno(s.data); if (!g) return null; const [h, m] = String(s.ora || "0:0").split(":"); g.setHours(+h || 0, +m || 0); return g; };
 const quandoSed = (s) => { const d = dtSed(s); return d ? d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + (s.ora ? ", ore " + s.ora : "") : "—"; };
 function prossimaSeduta() {
@@ -1264,7 +1294,7 @@ function bloccoTavoli() {
   if (!M.length) return "";
   return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli <a href="#riunioni" style="font-size:13px">Riunioni</a></div>${M.map(t => {
     const r = t.relazione || {}, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
-    return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}"><span class="ic c-ver">${ic("persone")}</span><span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
+    return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
       <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"}</em>${t.stato !== "Attivo" ? plx(t.stato) : r.scaduta ? plx("Relazione scaduta", "pr2") : r.giorni == null ? plx("Nessun resoconto", "pa") : plx("Relazione entro " + r.mancano + " gg", r.mancano <= 7 ? "pa" : "pv")}</span></span>${ic("next")}</a>`; }).join("")}</section>`;
 }
 /* elenco riunioni del Direttivo e richieste di convocazione */
@@ -1332,20 +1362,31 @@ function scrTavolo(id) {
   const t = (TV && TV.tavoli || []).find(x => x.id === id);
   if (!t) { app.innerHTML = `<main class="scr">${topbar("Tavolo", "#home")}<div class="cnt"><p class="hint">Tavolo non trovato. Tocca Aggiorna nella Home.</p></div>${nav("")}</main>`; return; }
   const r = t.relazione || {}, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a));
-  app.innerHTML = `<main class="scr">${topbar(t.nome, "#direttivo", "", t.ruolo ? "Sei " + t.ruolo : "Tavolo tematico")}<div class="cnt">
-    <div class="card" style="padding:16px"><small class="sub">${esc(t.materia || "")}</small>
+  const dentro = sonoNelTavolo(t), mr = t.mia_richiesta, RQ = (t.richieste || []).filter(x => x.stato === "In attesa"), INO = t.inoltri || [], SC = t.schede || [];
+  app.innerHTML = `<main class="scr">${topbar(t.nome, "#tavoli", "", t.ruolo ? "Sei " + t.ruolo : dentro ? "Fai parte del Tavolo" : "Tavolo tematico")}<div class="cnt">
+    <div class="card" style="padding:16px"><div class="tvh">${logoTav(t, "l")}<span><b>${esc(t.nome)}</b><small class="sub">${esc(t.materia || "")}</small></span></div>
       <p style="margin:6px 0 0;font-size:14px">Referente <b>${esc(t.referente || "—")}</b>${t.vice ? " · vice <b>" + esc(t.vice) + "</b>" : ""}</p>
       ${t.nucleo ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
       ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
       <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
-    ${t.guida && t.stato === "Attivo" ? `<button type="button" class="btn p" id="tv-conv">Convoca una riunione del Tavolo</button>` : ""}
+    ${!dentro && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<div class="note">${ic("clock")}<span>Hai chiesto di entrare il ${esc(String(mr.t || "").slice(0, 10))}: decidono il Referente o il vice.</span></div>` : `<button type="button" class="btn p" id="tv-entra">${ic("persone")} Chiedi di entrare nel Tavolo</button>${mr && mr.stato === "Non accolta" ? `<span class="hint">La richiesta precedente non è stata accolta${mr.nota ? ": " + esc(mr.nota) : ""}.</span>` : ""}`) : ""}
+    ${t.guida && t.stato === "Attivo" ? `<div class="tva"><button type="button" class="btn p" id="tv-conv">${ic("cal")} Convoca una riunione</button><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/resoconto">${ic("doc")} Scrivi il resoconto</a><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/scheda">${ic("proposta")} Nuova scheda progetto</a></div>` : ""}
+    ${t.guida && RQ.length ? `<section class="sec"><div class="lbl">Chiedono di entrare · ${RQ.length}</div>${RQ.map(r => `<div class="li" style="display:block"><b>${esc(r.nome)}</b><span class="meta"><em>${esc(r.ruolo || "Nucleo stabile")} · ${esc(String(r.t || "").slice(0, 10))}</em></span>${r.motivo ? `<p style="margin:6px 0 0;font-size:13.5px">${esc(r.motivo)}</p>` : ""}
+      <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
+    ${t.guida && INO.length ? `<section class="sec"><div class="lbl">Inoltrate dai componenti · da valutare</div>${INO.map(x => `<div class="li" style="display:block"><a href="#pratica/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit"><small>${esc(x.id)} · da ${esc(x.da)}</small><b style="display:block">${esc(x.oggetto || "(senza oggetto)")}</b></a>
+      ${t.stato === "Attivo" ? `<button type="button" class="btn s2" style="margin-top:8px" data-prendi="${esc(x.id)}">Assegna al Tavolo</button>` : ""}</div>`).join("")}</section>` : ""}
     <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
     <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
     <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
-      ${t.guida ? `<span class="hint">Il resoconto (modulo VTA) si scrive dal Gestionale: «Tavoli tematici» → «Scrivi il resoconto». Le proposte vanno da sole al Direttivo.</span>` : ""}</section>
+      ${t.guida ? `<span class="hint">Le proposte scritte nel resoconto vanno da sole al Direttivo. Firma e trasmissione al Segretario dal Gestionale.</span>` : ""}</section>
+    <section class="sec"><div class="lbl">Schede progetto · ${SC.length}</div>${SC.length ? SC.map(x => `<a class="li pr" href="#pratica/${encodeURIComponent(x.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><small>${esc(x.id)}${x.zona ? " · " + esc(x.zona) : ""}</small><b>${esc(x.titolo)}</b><span class="meta">${plx(x.esito || (x.chiusa ? "Chiusa" : x.stato || "In preparazione"), /approv/i.test(x.esito || "") ? "pv" : "pa")}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna scheda progetto.${t.guida ? " Il Tavolo prepara le schede: «Nuova scheda progetto»." : ""}</p>`}</section>
     <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune (art. 23).</p>`}</section>
   </div>${nav("")}</main>`;
   const b = $("#tv-conv"); if (b) b.onclick = () => convocaTavolo(t);
+  const be = $("#tv-entra"); if (be) be.onclick = () => chiediIngresso(t, () => scrTavolo(t.id));
+  $$("[data-acc]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.acc, true));
+  $$("[data-rif]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.rif, false));
+  $$("[data-prendi]").forEach(x => x.onclick = () => { x.disabled = true; prendiInoltro(t, x.dataset.prendi); });
 }
 function convocaTavolo(t) {
   const d = new Date(Date.now() + 3 * 864e5), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -1390,7 +1431,7 @@ function scrCondividi() {
   </div>${nav("#condividi")}</main>`;
   $("#cnd-cp").onclick = copiaLink; $("#cnd-cp2").onclick = copiaLink;
   const sh = $("#cnd-share"); if (sh) sh.onclick = async () => { try { await navigator.share({ title: "App Cittadino – Comitato Lavagnola & limitrofi", text: MSG_CIT, url: APP_CIT }); } catch (e) { } };
-  $("#cnd-loc").onclick = () => locandina(q);
+  $("#cnd-loc").onclick = () => { location.hash = "#stampa/locandina-app-cittadino"; };
 }
 function scrCondividiQr() {
   app.innerHTML = `<main class="scr qrfull"><div class="qf">
@@ -1400,17 +1441,6 @@ function scrCondividiQr() {
     <b>Inquadra con la fotocamera del telefono</b><span>${esc(APP_CIT.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
     <small>Tieni la luminosità al massimo. Tocca × per tornare.</small></div></main>`;
   try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
-}
-function locandina(q) {
-  const w = window.open("", "_blank"); if (!w) { toast("Consenti le finestre a comparsa per la locandina."); return; }
-  w.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Locandina App Cittadino</title><style>@page{size:A4;margin:16mm}body{font:16px/1.4 Arial,sans-serif;color:#101623;text-align:center;margin:0}
-    h1{font-size:34px;margin:18px 0 6px}.s{font-size:18px;color:#374151;margin:0 0 22px}.q{width:110mm;margin:0 auto;border:2px solid #254EDB;border-radius:18px;padding:10mm}.q svg{width:100%;height:auto;display:block}
-    .u{font-size:17px;font-weight:bold;margin-top:14px;word-break:break-all}ul{text-align:left;max-width:140mm;margin:22px auto;font-size:17px}li{margin:6px 0}img{height:34mm}.f{font-size:13px;color:#6b7280;margin-top:18px}</style></head><body>
-    <img src="${new URL("logo.png", location.href).href}" alt=""><h1>Scarica l'App Cittadino</h1><p class="s">del Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi</p>
-    <div class="q">${q}</div><div class="u">${APP_CIT.replace(/^https:\/\//, "")}</div>
-    <ul><li>Segnala problemi del quartiere con foto e posizione</li><li>Fai proposte e iscriviti all'Albo dei Volontari</li><li>Ricevi gli avvisi del Comitato e l'allerta meteo</li></ul>
-    <p class="f">Inquadra il codice con la fotocamera del telefono. È gratuita e non serve registrarsi.</p><script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
-  w.document.close();
 }
 
 /* ---------------- 1.5 modulo cartaceo: trascrizione di un modulo compilato a mano, con la foto del foglio firmato ----------------
@@ -1429,11 +1459,11 @@ function scrCartaceo() {
       ${Object.entries(CART).map(([k, [t, i, c, s]]) => `<a class="li pr" href="#cartaceo/${k}" data-cart="${k}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1"><b>${esc(t)}</b><span class="meta">${esc(s)}</span></span>${ic("next")}</a>`).join("")}</section>
     <section class="sec"><div class="lbl">Moduli vuoti da stampare</div>
       ${CARTA.elenco(CARTA_M).map(m => `<button type="button" class="li pr" data-vuoto="${m.tipo}"><span class="ic c-gri">${ic("pen")}</span><span style="flex:1;text-align:left;min-width:0"><b>${esc(m.titolo)}</b><span class="meta">Da compilare a penna · A4</span></span>${ic("doc")}</button>`).join("")}
-      <span class="hint">Versione per la penna: riquadri, righe per scrivere, caselle da barrare e firma. Si stampa o si salva in PDF.</span></section>
+      <span class="hint">Versione per la penna: riquadri, righe per scrivere, caselle da barrare e firma. Si apre il PDF A4: lo stampi, lo scarichi o lo condividi.</span></section>
     <section class="sec"><div class="lbl">Trascritti da te</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora trascritto moduli di carta.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("clock")}<span>Senza rete la trascrizione resta sul telefono e parte da sola appena torna la connessione.</span></div>
   </div>${nav("#cartaceo")}</main>`;
-  $$("[data-vuoto]").forEach(b => b.onclick = () => { if (!CARTA.stampa(b.dataset.vuoto, CARTA_M, "")) toast("Consenti le finestre a comparsa per stampare il modulo."); });
+  $$("[data-vuoto]").forEach(b => b.onclick = () => { location.hash = "#stampa/modulo-" + b.dataset.vuoto; });
 }
 function fC(k, lab, req, tipo, ph, alto) {
   const v = cs.v[k] || "";
@@ -1538,12 +1568,13 @@ function daFare() {
 const LOGO_APP = "logo-app.png";
 function laterale(on) {
   const h = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
-  const map = { "#collega": "#assegnate", "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#riunioni", "#qr": "#tessera", "#criticita": "#segnala", "#direttivo": "", "#menu": "" };
+  const map = { "#collega": "#assegnate", "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#tavoli", "#qr": "#tessera", "#criticita": "#segnala", "#tessera-qr": "#tessera", "#condividi-qr": "#condividi" };
+  if (h === "#stampa") map["#stampa"] = /locandina/.test(location.hash) ? "#condividi" : "#cartaceo";
   const att = map[h] || h, nn = notifNuove() + daFare().length;
   const G = [["", [["#home", "home", "Home"]]],
     ["Il mio lavoro", [["#assegnate", "list", "Assegnate a me", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni e Tavoli"], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
-    ["Territorio", [["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]]]];
+    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
+    ["Territorio", [["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
   const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
   return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="Comitato Territoriale Lavagnola & limitrofi – App Direttivo">
     <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
@@ -1565,7 +1596,8 @@ function scrDirettivo() {
     ${ps ? bannerSeduta(ps) : ""}
     <section class="sec"><div class="lbl">Comunicazioni e riunioni</div>
       ${vce("#messaggi", "mail", "c-blu", "Dai Coordinatori", nl ? nl + (nl === 1 ? " messaggio da leggere" : " messaggi da leggere") : "Comunicazioni interne al Direttivo", nl)}
-      ${vce("#riunioni", "cal", "c-vio", "Riunioni e Tavoli", ps ? "Prossima: " + quandoSed(ps) : firme ? firme + " richieste da firmare" : "Convocazioni, presenze e richieste di convocazione", firme)}
+      ${vce("#riunioni", "cal", "c-vio", "Riunioni del Direttivo", ps ? "Prossima: " + quandoSed(ps) : firme ? firme + " richieste da firmare" : "Convocazioni, presenze e richieste di convocazione", firme)}
+      ${vce("#tavoli", "persone", "c-ver", "Tavoli tematici", M.length ? "I tuoi Tavoli: " + M.map(t => t.nome).join(", ") : "Chiedi di entrare in un Tavolo", (TV && TV.tavoli || []).filter(t => t.ruolo).reduce((n, t) => n + (t.richieste || []).length + (t.inoltri || []).length, 0))}
     </section>
     ${M.length ? bloccoTavoli() : ""}
     <section class="sec"><div class="lbl">Persone e documenti</div>
@@ -1577,7 +1609,7 @@ function scrDirettivo() {
 function scrMenu() {
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
   const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Assegnate a me", nd ? nd + " da vedere" : "Pratiche affidate a te o al tuo Tavolo", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni e Tavoli", "Convocazioni e richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
+    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
     ["Territorio e cittadini", [["#allerta", "meteo", "c-red", "Allerta meteo", "ARPAL, Letimbro e pioggia"], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
   app.innerHTML = `<main class="scr"><div class="cnt">
@@ -1904,6 +1936,187 @@ function scrMessaggi() {
   M.filter(m => !m.letto).forEach(m => { call("mdir_letto", { id: m.id }).then(() => { m.letto = true; ls.set("mdir", MDIR); }).catch(() => { }); });
 }
 
+/* ---------------- 1.8 moduli vuoti e locandina: PDF pronti dentro l'app, con «Indietro» ----------------
+   Prima si apriva una finestra nuova con window.open: nell'app installata sul telefono non si poteva né stampare né chiudere
+   e l'app restava bloccata. Ora i PDF sono file dell'app: si vedono in anteprima, si scaricano, si condividono (WhatsApp, e-mail,
+   stampa del telefono) e sul PC si stampano direttamente. Si resta sempre nell'app. */
+const STAMPA = {
+  "modulo-segnalazione": ["Segnalazione di un problema", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
+  "modulo-proposte": ["Modulo proposte", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
+  "modulo-rifiuti": ["Raccolta rifiuti e igiene urbana", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
+  "modulo-adesione": ["Dichiarazione di adesione", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
+  "modulo-albo": ["Iscrizione all'Albo dei Volontari", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
+  "locandina-app-cittadino": ["Locandina A4 dell'App Cittadino", "Con il QR code · per bacheche, negozi e sportello", "#condividi"] };
+const pdfUrl = (k) => "stampa/" + k + ".pdf";
+async function pdfBlob(k) { const r = await fetch(pdfUrl(k)); if (!r.ok) throw new Error("File non trovato"); return r.blob(); }
+function scrStampa(k) {
+  const s = STAMPA[k]; if (!s) { location.hash = "#cartaceo"; return; }
+  const [tit, sub, back] = s, pc = matchMedia("(min-width:1024px)").matches;
+  const puoCond = !!(navigator.canShare && navigator.share);
+  app.innerHTML = `<main class="scr">${topbar(tit, back, "", sub)}<div class="cnt stp">
+    <div class="stp-v">${pc ? `<iframe class="stp-if" src="${pdfUrl(k)}#view=FitH" title="${esc(tit)}"></iframe>` : `<img class="stp-img" src="stampa/${k}.jpg" alt="Anteprima: ${esc(tit)}">`}</div>
+    <div class="stp-a">
+      ${pc ? `<button type="button" class="btn p" id="stp-print">${ic("doc")} Stampa</button>` : ""}
+      ${puoCond ? `<button type="button" class="btn ${pc ? "s2" : "p"}" id="stp-share">${ic("share")} Condividi o stampa dal telefono</button>` : ""}
+      <button type="button" class="btn s2" id="stp-dl">${ic("doc")} Scarica il PDF</button>
+      <a class="btn t" href="${back}">${ic("back")} Torna indietro</a>
+      <p class="hint">${pc ? "Il PDF è già impaginato in A4: stampa al 100% (dimensione reale)." : "«Condividi» apre il menu del telefono: da lì scegli «Stampa», WhatsApp, e-mail o Drive. Il PDF scaricato resta nella cartella Download."}</p>
+    </div>
+  </div>${nav(back)}</main>`;
+  const pr = $("#stp-print");
+  if (pr) pr.onclick = () => { const f = $(".stp-if"); try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;width:0;height:0;border:0"; fr.src = pdfUrl(k); document.body.append(fr); fr.onload = () => { try { fr.contentWindow.print(); } catch (x) { toast("Usa «Scarica il PDF» e stampalo."); } }; } };
+  const sh = $("#stp-share");
+  if (sh) sh.onclick = async () => {
+    try { const f = new File([await pdfBlob(k)], k + ".pdf", { type: "application/pdf" });
+      if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: tit }); else throw new Error("no");
+    } catch (e) { if (e && e.name === "AbortError") return; toast("Condivisione non disponibile: usa «Scarica il PDF»."); }
+  };
+  $("#stp-dl").onclick = async () => {
+    try { const b = await pdfBlob(k), u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = k + ".pdf"; document.body.append(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 1500); toast("PDF scaricato: lo trovi nei Download."); }
+    catch (e) { toast("Senza rete il PDF non è ancora disponibile: riprova collegato."); }
+  };
+}
+
+/* ---------------- 1.8 Tavoli tematici: elenco, richiesta di entrare, logo, schede progetto, resoconto e scheda dal telefono ---------------- */
+const inizT = (n) => String(n || "").split(/[\s,]+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "T";
+const logoTav = (t, cls) => t.logo ? `<img class="tvl ${cls || ""}" src="${esc(t.logo)}" alt="">` : `<span class="tvl v ${cls || ""}" aria-hidden="true">${esc(inizT(t.nome))}</span>`;
+const sonoNelTavolo = (t) => !!(t.ruolo || t.membro || (OP && String(t.nucleo || "").includes(OP.nome)));
+function scrTavoli() {
+  const T = (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso"), M = T.filter(sonoNelTavolo), A = T.filter(t => !sonoNelTavolo(t));
+  const card = (t) => { const mr = t.mia_richiesta, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
+    return `<div class="tvc"><a class="tvc-a" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || (sonoNelTavolo(t) ? "Componente" : "Referente " + (t.referente || "—")))}</small><b>${esc(t.nome)}</b>
+      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"} · ${(t.schede || []).length} ${(t.schede || []).length === 1 ? "scheda" : "schede"}</em>${t.stato !== "Attivo" ? plx(t.stato) : ""}${(t.richieste || []).length && t.ruolo ? plx((t.richieste.length) + " da decidere", "pa") : ""}</span></span>${ic("next")}</a>
+      ${!sonoNelTavolo(t) && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<span class="tvc-r">${plx("Richiesta inviata il " + String(mr.t || "").slice(0, 10), "pa")}</span>` : `<button type="button" class="btn s2 tvc-b" data-entra="${esc(t.id)}">${ic("persone")} Chiedi di entrare</button>`) : ""}</div>`; };
+  app.innerHTML = `<main class="scr">${topbar("Tavoli tematici", "#direttivo", `<button type="button" class="ib" id="tv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Studiano e propongono: decide il Direttivo")}<div class="cnt">
+    ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i Tavoli.</p>` : ""}
+    <section class="sec"><div class="lbl">I miei Tavoli</div><div class="tvg">${M.length ? M.map(card).join("") : `<p class="hint">Non fai ancora parte di un Tavolo.</p>`}</div></section>
+    ${A.length ? `<section class="sec"><div class="lbl">Altri Tavoli del Comitato</div><div class="tvg">${A.map(card).join("")}</div>
+      <span class="hint">Chiedi di entrare: decidono il Referente o il vice del Tavolo (art. 24). Ti arriva una notifica.</span></section>` : ""}
+  </div>${nav("#direttivo")}</main>`;
+  $("#tv-agg").onclick = async () => { await tavoliScarica(); scrTavoli(); };
+  $$("[data-entra]").forEach(b => b.onclick = () => chiediIngresso((TV.tavoli || []).find(t => t.id === b.dataset.entra), scrTavoli));
+}
+function chiediIngresso(t, poi) {
+  if (!t) return;
+  const o = modale(`<h2>Chiedi di entrare nel Tavolo</h2><p class="sub">${esc(t.nome)} · Referente ${esc(t.referente || "—")}${t.vice ? " e vice " + esc(t.vice) : ""}</p>
+    <div class="f"><div class="lb">Come vuoi partecipare</div><div class="chips" role="group"><button type="button" class="chip" data-ru="Nucleo stabile" aria-pressed="true">Nucleo stabile</button><button type="button" class="chip" data-ru="Partecipante" aria-pressed="false">Partecipante</button></div></div>
+    <div class="f"><label for="ci-m">Perché (facoltativo)</label><textarea class="in" id="ci-m" rows="3" maxlength="500" placeholder="Competenze, zona che conosci, tempo a disposizione"></textarea></div>
+    <button type="button" class="btn p" id="ci-ok">Invia la richiesta</button><button type="button" class="btn t" id="ci-no">Annulla</button>`);
+  let ru = "Nucleo stabile";
+  o.querySelectorAll("[data-ru]").forEach(b => b.onclick = () => { ru = b.dataset.ru; o.querySelectorAll("[data-ru]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+  o.querySelector("#ci-no").onclick = chiudiModale;
+  o.querySelector("#ci-ok").onclick = async (e) => { e.target.disabled = true;
+    try { await call("tavolo_richiesta", { id: t.id, motivo: $("#ci-m").value.trim(), ruolo: ru }); chiudiModale(); toast("Richiesta inviata al Referente del Tavolo."); await tavoliScarica(); poi(); }
+    catch (x) { e.target.disabled = false; toast(x.message); } };
+}
+async function decidiIngresso(t, nome, accetta) {
+  const nota = accetta ? "" : (prompt("Motivo (facoltativo, lo riceve " + nome + "):") || "");
+  try { await call("tavolo_richiesta_esito", { id: t.id, nome, accetta, nota }); toast(accetta ? nome + " è entrato nel Tavolo." : "Richiesta non accolta."); await tavoliScarica(); scrTavolo(t.id); }
+  catch (x) { toast(x.message); }
+}
+async function prendiInoltro(t, id) {
+  try { await call("tavolo_assegna", { id, tavolo: t.id }); toast("Pratica " + id + " assegnata al Tavolo."); await tavoliScarica(); scrTavolo(t.id); } catch (x) { toast(x.message); }
+}
+/* resoconto del Tavolo (modulo VTA) e scheda progetto: dal telefono li scrivono il Referente e il vice (o un Coordinatore).
+   Arrivano nell'archivio come documenti interni; firma e trasmissione al Segretario si fanno dal Gestionale. */
+const OPZ_TAV = ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità"];
+const SCH_ZONE = ["Lavagnola", "Santuario", "Montemoro", "Marmorassi", "Cantagalletto e zone collinari"];
+const SCH_STR = ["Solo attività del Comitato (proposte, incontri, comunicazione: nessuna spesa né lavoro pratico)", "Patto di collaborazione ordinario con il Comune (art. 15)", "Patto di collaborazione complesso con il Comune (art. 15)", "Iniziativa organizzata dal Comune", "Tramite ente (associazione, parrocchia)"];
+const oggiIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+let dz = null;
+const fI = (k, lab, req, tipo, ph, hint) => `<div class="f" data-f="${k}"><label for="d_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${tipo === "area" ? `<textarea class="in" id="d_${k}" data-k="${k}" rows="3" maxlength="4000" placeholder="${esc(ph || "")}">${esc(dz.v[k] || "")}</textarea>` : `<input class="in" id="d_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(dz.v[k] || "")}" placeholder="${esc(ph || "")}">`}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</div>`;
+const fChips = (k, lab, req, opts, multi) => { const cur = dz.v[k]; const on = (o) => multi ? (cur || []).includes(o) : cur === o;
+  return `<div class="f" data-f="${k}" role="group" aria-label="${esc(lab)}"><div class="lb">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</div><div class="chips">${opts.map(o => `<button type="button" class="chip" data-ch="${k}" data-o="${esc(o)}" data-m="${multi ? 1 : ""}" aria-pressed="${on(o)}">${esc(o)}</button>`).join("")}</div></div>`; };
+function legaDz(salva) {
+  $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { dz.v[i.dataset.k] = i.value; salva(); i.closest(".f").classList.remove("err"); });
+  $$("[data-ch]").forEach(b => b.onclick = () => { const k = b.dataset.ch, o = b.dataset.o;
+    if (b.dataset.m) { const s = new Set(dz.v[k] || []); s.has(o) ? s.delete(o) : s.add(o); dz.v[k] = [...s]; } else dz.v[k] = dz.v[k] === o ? "" : o;
+    $$(`[data-ch="${k}"]`).forEach(x => x.setAttribute("aria-pressed", b.dataset.m ? (dz.v[k] || []).includes(x.dataset.o) : x.dataset.o === dz.v[k])); b.closest(".f").classList.remove("err"); salva(); });
+}
+function errDz(manca) {
+  const e = $("#dz-e"); $$(".f.err").forEach(x => x.classList.remove("err"));
+  if (!manca.length) { e.hidden = true; return false; }
+  manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); });
+  e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => esc(x[1])).join(" · ")}</span>`;
+  const f = $(`.f[data-f="${manca[0][0]}"]`); if (f) f.scrollIntoView({ block: "center", behavior: "smooth" }); return true;
+}
+function righeDz(k, campi, vuoto) {
+  const L = dz.v[k] = dz.v[k] && dz.v[k].length ? dz.v[k] : [vuoto()];
+  return `<div class="dzr" id="dzr-${k}">${L.map((r, i) => `<div class="card dzr-i"><div class="dzr-h"><b>${k === "argomenti" ? "Argomento " : "Azione "}${i + 1}</b>${L.length > 1 ? `<button type="button" class="gx" data-rx="${k}" data-i="${i}" aria-label="Togli">×</button>` : ""}</div>
+    ${campi.map(([c, lab, tipo, ph]) => `<div class="f"><label for="r_${k}_${i}_${c}">${esc(lab)}</label>${tipo === "area" ? `<textarea class="in" id="r_${k}_${i}_${c}" data-r="${k}" data-i="${i}" data-c="${c}" rows="3" placeholder="${esc(ph || "")}">${esc(r[c] || "")}</textarea>` : `<input class="in" id="r_${k}_${i}_${c}" data-r="${k}" data-i="${i}" data-c="${c}" type="${tipo || "text"}" value="${esc(r[c] || "")}" placeholder="${esc(ph || "")}">`}</div>`).join("")}</div>`).join("")}
+    <button type="button" class="btn t" data-radd="${k}">+ Aggiungi ${k === "argomenti" ? "un argomento" : "un'azione"}</button></div>`;
+}
+function legaRighe(salva, ridisegna) {
+  $$("[data-r]").forEach(i => i.oninput = () => { dz.v[i.dataset.r][+i.dataset.i][i.dataset.c] = i.value; salva(); });
+  $$("[data-rx]").forEach(b => b.onclick = () => { dz.v[b.dataset.rx].splice(+b.dataset.i, 1); salva(); ridisegna(); });
+  $$("[data-radd]").forEach(b => b.onclick = () => { const k = b.dataset.radd; dz.v[k].push(k === "argomenti" ? { titolo: "", riferimento: "", sintesi: "", proposta: "" } : { cosa: "", chi: "", entro: "" }); salva(); ridisegna(); });
+}
+function scrResoconto(tid) {
+  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
+  if (!t || !t.guida) { toast("Il resoconto lo scrivono il Referente o il vice del Tavolo."); location.hash = "#tavolo/" + encodeURIComponent(tid); return; }
+  const kb = "vta_" + tid, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a))[0];
+  if (!dz || dz.tipo !== "vta" || dz.tid !== tid) dz = ls.get(kb, null) || { tipo: "vta", tid, token: token(), v: {
+    numero: sed ? sed.numero : "", data: sed ? sed.data : oggiIso(), orario: sed ? sed.ora : "", luogo: sed ? sed.luogo || "" : "", modalita: "In presenza",
+    referente: t.referente || "", componenti: [t.referente, t.vice].concat((t.membri || []).filter(m => m.tipo === "Direttivo").map(m => m.nome)).filter(Boolean).join(", "),
+    aderenti: (t.membri || []).filter(m => m.tipo !== "Direttivo" && m.tipo !== "Esterno").map(m => m.nome).join(", "), ospiti: (t.membri || []).filter(m => m.tipo === "Esterno").map(m => m.nome + (m.ente ? " (" + m.ente + ")" : "")).join(", "),
+    argomenti: sed && (sed.odg || []).length ? sed.odg.map(x => ({ titolo: x, riferimento: (String(x).match(/\b[A-Z]{3}-\d{4}-\d{4}\b/) || [""])[0], sintesi: "", proposta: "" })) : [], azioni: [] } };
+  const salva = () => ls.set(kb, dz);
+  app.innerHTML = `<main class="scr">${topbar("Resoconto del Tavolo", "#tavolo/" + encodeURIComponent(tid), "", t.nome)}<div class="cnt dzf" id="frm">
+    <div class="note">${ic("info")}<span>Modulo VTA: le proposte che scrivi negli argomenti arrivano da sole al Direttivo. Firma e trasmissione al Segretario si fanno poi dal Gestionale.</span></div>
+    <section class="sec"><div class="lbl">Riunione</div><div class="dz2">${fI("numero", "Riunione n.", false, "text", "es. 2/2026")}${fI("data", "Data", true, "date")}${fI("orario", "Orario", false, "text", "es. 18:00–19:30")}${fI("luogo", "Luogo")}</div>
+      ${fChips("modalita", "Modalità", false, ["In presenza", "In collegamento audio-video", "Mista"])}</section>
+    <section class="sec"><div class="lbl">Partecipanti</div>${fI("referente", "Referente", true)}${fI("componenti", "Componenti del Direttivo presenti", false, "area")}${fI("aderenti", "Aderenti e volontari", false, "area")}${fI("ospiti", "Ospiti ed esperti", false, "area")}</section>
+    <section class="sec" data-f="argomenti"><div class="lbl">Argomenti trattati <span class="req">*</span></div>${righeDz("argomenti", [["titolo", "Argomento", "text", "Titolo"], ["riferimento", "Pratica di riferimento", "text", "es. SEG-2026-0012"], ["sintesi", "Sintesi della discussione", "area"], ["proposta", "Proposta da sottoporre al Direttivo", "area", "Facoltativa: se la scrivi, va al Direttivo"]], () => ({ titolo: "", riferimento: "", sintesi: "", proposta: "" }))}
+      ${fI("svolgimento", "Note sullo svolgimento", false, "area")}</section>
+    <section class="sec"><div class="lbl">Azioni concordate</div>${righeDz("azioni", [["cosa", "Cosa", "text"], ["chi", "Chi", "text"], ["entro", "Entro", "date"]], () => ({ cosa: "", chi: "", entro: "" }))}${fI("prossima", "Prossima riunione", false, "date")}</section>
+    <div id="dz-e" class="note d" hidden></div>
+  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia il resoconto</button></div>${nav("#direttivo")}</main>`;
+  legaDz(salva); legaRighe(salva, () => { const y = scrollY; scrResoconto(tid); scrollTo(0, y); });
+  $("#dz-ok").onclick = async (e) => {
+    const v = dz.v, arg = (v.argomenti || []).filter(a => String(a.titolo || "").trim() || String(a.sintesi || "").trim()), az = (v.azioni || []).filter(a => String(a.cosa || "").trim());
+    const manca = []; if (!v.data) manca.push(["data", "Data"]); if (!String(v.referente || "").trim()) manca.push(["referente", "Referente"]); if (!arg.length) manca.push(["argomenti", "Almeno un argomento"]);
+    if (errDz(manca)) return;
+    const values = { tavolo: OPZ_TAV.includes(t.nome) ? t.nome : "Altro", numero: v.numero || "", data: v.data, orario: v.orario || "", modalita: v.modalita || "", luogo: v.luogo || "",
+      referente: v.referente, componenti: v.componenti || "", aderenti: v.aderenti || "", ospiti: v.ospiti || "", argomenti: arg.map(a => ({ titolo: a.titolo || "", riferimento: a.riferimento || "", sintesi: a.sintesi || "", proposta: a.proposta || "" })),
+      svolgimento: v.svolgimento || "", azioni: az, prossima: v.prossima || "" };
+    if (values.tavolo === "Altro") values.tavolo_altro = t.nome;
+    e.target.disabled = true; e.target.textContent = "Invio in corso…";
+    try { const r = await call("create", { payload: { type: "verbale_tavolo", token: dz.token, values, riservato: {}, stato: "Nuovo", sigs: {}, atts: [] }, origine: "Direttivo" }, 90000);
+      ls.del(kb); dz = null; toast("Resoconto " + r.id + " inviato: firmalo dal Gestionale."); await tavoliScarica(); location.hash = "#tavolo/" + encodeURIComponent(tid); }
+    catch (x) { e.target.disabled = false; e.target.textContent = "Invia il resoconto"; errDz([]); toast(x instanceof ErrRete ? "Senza rete: il resoconto resta sul telefono, riprova quando torna la connessione." : x.message); }
+  };
+}
+function scrSchedaTavolo(tid) {
+  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
+  if (!t || !t.guida) { toast("La scheda progetto la scrivono il Referente o il vice del Tavolo."); location.hash = "#tavolo/" + encodeURIComponent(tid); return; }
+  const kb = "sch_" + tid;
+  if (!dz || dz.tipo !== "sch" || dz.tid !== tid) dz = ls.get(kb, null) || { tipo: "sch", tid, token: token(), v: { resp_nome: t.referente || "", vice_nome: t.vice || "", zona: [], sic_lavori: "No" } };
+  const salva = () => ls.set(kb, dz);
+  app.innerHTML = `<main class="scr">${topbar("Nuova scheda progetto", "#tavolo/" + encodeURIComponent(tid), "", t.nome)}<div class="cnt dzf" id="frm">
+    <div class="note">${ic("info")}<span>La scheda descrive l'intervento che il Tavolo propone. La approva il Direttivo (sezione 8, a cura del Segretario); fasi, sicurezza dettagliata e firme si completano dal Gestionale.</span></div>
+    <section class="sec"><div class="lbl">Dati generali</div>${fI("titolo", "Titolo del progetto", true, "text", "es. Aiuole di via Torcello")}${fChips("zona", "Zona interessata", true, SCH_ZONE, true)}${fI("luogo", "Luogo dell'intervento", true, "area", "Via, piazza, area verde…")}</section>
+    <section class="sec"><div class="lbl">Descrizione</div>${fI("problema", "Problema o bisogno", true, "area")}${fI("obiettivo", "Obiettivo", true, "area")}${fI("interventi", "Interventi previsti", true, "area")}${fI("beneficiari", "Chi ne beneficia", false, "area")}${fI("risultato_atteso", "Risultato atteso", false, "area")}</section>
+    <section class="sec"><div class="lbl">Persone</div><div class="dz2">${fI("resp_nome", "Responsabile", true)}${fI("vice_nome", "Vice responsabile", true)}</div>${fI("volontari", "Volontari coinvolti", false, "area")}</section>
+    <section class="sec"><div class="lbl">Tempi e risorse</div><div class="dz2">${fI("data_inizio", "Inizio previsto", false, "date")}${fI("durata", "Durata", false, "text", "es. 3 mesi")}</div>
+      ${fChips("strumento", "Come si realizza", true, SCH_STR)}${fI("spese_descr", "Spese previste", false, "area", "Materiali, attrezzi…")}${fI("spese_importo", "Importo stimato (€)", false, "text")}
+      ${fChips("sic_lavori", "Il progetto prevede lavori pratici sul territorio?", true, ["No", "Sì"])}</section>
+    <div id="dz-e" class="note d" hidden></div>
+  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia la scheda al Direttivo</button></div>${nav("#direttivo")}</main>`;
+  legaDz(salva);
+  $("#dz-ok").onclick = async (e) => {
+    const v = dz.v, req = [["titolo", "Titolo"], ["zona", "Zona"], ["luogo", "Luogo"], ["problema", "Problema"], ["obiettivo", "Obiettivo"], ["interventi", "Interventi"], ["resp_nome", "Responsabile"], ["vice_nome", "Vice"], ["strumento", "Come si realizza"], ["sic_lavori", "Lavori pratici"]];
+    if (errDz(req.filter(([k]) => Array.isArray(v[k]) ? !v[k].length : !String(v[k] || "").trim()))) return;
+    const values = { titolo: v.titolo.trim(), tavolo: OPZ_TAV.includes(t.nome) ? { sel: [t.nome], other: "" } : { sel: [], other: t.nome }, origine: { sel: ["Tavolo"], other: "" },
+      zona: { sel: v.zona, other: "" }, luogo: v.luogo, data_presentazione: oggiIso(), problema: v.problema, obiettivo: v.obiettivo, interventi: v.interventi, beneficiari: v.beneficiari || "", risultato_atteso: v.risultato_atteso || "",
+      resp_nome: v.resp_nome, vice_nome: v.vice_nome, volontari: v.volontari || "", data_inizio: v.data_inizio || "", durata: v.durata || "", strumento: v.strumento, spese_descr: v.spese_descr || "", spese_importo: v.spese_importo || "", sic_lavori: v.sic_lavori };
+    e.target.disabled = true; e.target.textContent = "Invio in corso…";
+    try { const r = await call("create", { payload: { type: "scheda", token: dz.token, values, riservato: {}, stato: "Nuovo", sigs: {}, atts: [] }, origine: "Direttivo" }, 90000);
+      ls.del(kb); dz = null; toast("Scheda progetto " + r.id + " inviata al Direttivo."); await tavoliScarica(); location.hash = "#tavolo/" + encodeURIComponent(tid); }
+    catch (x) { e.target.disabled = false; e.target.textContent = "Invia la scheda al Direttivo"; toast(x instanceof ErrRete ? "Senza rete: la scheda resta sul telefono, riprova quando torna la connessione." : x.message); }
+  };
+}
+
 /* ---------------- percorsi ---------------- */
 function route() {
   chiudiModale();
@@ -1924,7 +2137,11 @@ function route() {
   else if (a === "condividi") scrCondividi();
   else if (a === "condividi-qr") scrCondividiQr();
   else if (a === "riunione") scrSeduta(b);
+  else if (a === "tavolo" && c === "resoconto") scrResoconto(b);
+  else if (a === "tavolo" && c === "scheda") scrSchedaTavolo(b);
   else if (a === "tavolo") scrTavolo(b);
+  else if (a === "tavoli") scrTavoli();
+  else if (a === "stampa") scrStampa(b);
   else if (a === "pratica") scrPratica(b);
   else if (a === "documenti") scrDocumenti();
   else if (a === "mappa") scrMappa(b === "punto" ? "punto" : b, b === "punto" ? c : null);

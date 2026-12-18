@@ -133,3 +133,16 @@ NOVITÀ 1.7 (stesso archivio Code.gs 2.9.8: non serve reinstallarlo)
 NOVITÀ 1.7.1
 - Componenti e zone: nelle schede dei componenti il nome della zona è abbreviato (per esempio «Valle Letimbro»);
   il nome intero resta nell'elenco «Referenti di zona» e compare tenendo il dito o il mouse sull'etichetta.
+
+NOVITÀ 1.8
+- Moduli vuoti da stampare e locandina dell'App Cittadino: si aprono dentro l'app come PDF A4, con anteprima,
+  «Condividi o stampa dal telefono», «Scarica il PDF» e, su PC, «Stampa». C'è sempre «Torna indietro»: l'app non resta
+  più bloccata come succedeva con la finestra di stampa. I PDF funzionano anche senza rete.
+- La locandina è quella della presentazione (Figma), con il QR dell'App Cittadino; corretto l'indirizzo e-mail.
+- Tavoli tematici: nuova pagina con tutti i Tavoli; «Chiedi di entrare» (decidono Referente o vice); logo del Tavolo;
+  schede progetto del Tavolo; il Referente e il vice possono scrivere dal telefono il resoconto (modulo VTA) e una nuova
+  scheda progetto, accogliere le richieste di ingresso e prendere in carico le pratiche inoltrate.
+- Segnalazione del Direttivo: si possono allegare documenti (PDF, Word, Excel) e usare lo scanner; con la spunta
+  «Inoltra anche ai Tavoli tematici» la segnalazione arriva ai Tavoli aperti scelti, «da valutare».
+- Menu laterale del PC più compatto (si vedono Tessera e Notifiche), con Panoramica del Direttivo, Tavoli e Tutte le funzioni;
+  griglia del menu riordinata su PC e tablet.
