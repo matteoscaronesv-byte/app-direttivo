@@ -146,3 +146,10 @@ NOVITÀ 1.8
   «Inoltra anche ai Tavoli tematici» la segnalazione arriva ai Tavoli aperti scelti, «da valutare».
 - Menu laterale del PC più compatto (si vedono Tessera e Notifiche), con Panoramica del Direttivo, Tavoli e Tutte le funzioni;
   griglia del menu riordinata su PC e tablet.
+
+NOVITÀ 1.8.1
+- Accesso da consigliere comunale (ospite): Home, «Affidate a me», «Invia una segnalazione», Mappa e Tavoli in sola lettura;
+  i dati personali dei cittadini non sono visibili; niente Direttivo, riunioni, messaggi, documenti interni né tessera.
+- Tavoli: «Proponi un nuovo Tavolo ai Coordinatori».
+- Resoconto e scheda progetto scritti dal telefono indicano sempre il Tavolo istituito.
+- Mappa: confini dei Comitati territoriali di Savona, confine comunale e sede del Comitato (pulsante «Confini dei comitati»).
