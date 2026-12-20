@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>App Direttivo – Comitato Lavagnola &amp; limitrofi</title>
-<meta name="description" content="App per i componenti del Consiglio Direttivo del Comitato Territoriale Lavagnola – Santuario – Montemoro – Cantagalletto – Marmorassi">
+<title>App Direttivo</title>
+<meta name="description" content="App per i componenti del Consiglio Direttivo di un Comitato di quartiere">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#14295A">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="leaflet.css">
 <style>
 
-/* Grafica: progetto Figma «App Cittadini – Comitato Lavagnola & limitrofi» (kit Si-Sehat) */
+/* Grafica: progetto Figma «App Cittadini» (kit Si-Sehat) */
 :root{
   --primary:#254EDB;--primary-soft:#EEF2FF;--text:#101623;--muted:#6B7280;--border:#E5E7EB;--surface:#fff;--bg:#F7F8FA;
   --danger:#DC2626;--danger-soft:#FEF2F2;--success:#16A34A;--success-soft:#ECFDF3;--warning:#EA580C;--warning-soft:#FFF4ED;
@@ -389,7 +389,7 @@ body{padding-top:calc(var(--fdir) + env(safe-area-inset-top))}
 .pqf{background:#000;min-height:100dvh}.pqf .cnt{gap:16px}.pqf-x{color:#0A84FF;font-size:16px;font-weight:600;text-decoration:none}
 .pqf-q{align-self:center;background:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px}.pqf-q svg{width:230px;height:230px;display:block}.pqf-q b{font-size:20px;letter-spacing:.1em}
 .pqf-l{margin:0;display:flex;align-items:center;justify-content:center;gap:6px;color:#D4D4D8;font-size:12.5px}.pqf-l .i{width:16px;height:16px}
-/* striscia dell'allerta come su Figma (DA1): titolo e Letimbro */
+/* striscia dell'allerta come su Figma (DA1): titolo e torrente */
 .strip>span>span:not(.fi){display:none}.strip .fi{font-size:13px;line-height:16px;margin:0;opacity:1;font-style:normal;font-weight:600}.strip.lv-giallo{background:#FFD40D;color:#101623}
 /* 1.3 riunioni e Tavoli */
 .odg{margin:0;padding:12px 16px 12px 34px;background:#fff;border:1px solid var(--border);border-radius:16px;display:flex;flex-direction:column;gap:6px;font-size:15px}
@@ -539,6 +539,32 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
 @media (min-width:1024px){.side-f{position:sticky;bottom:-10px;background:#fff;padding-bottom:6px;z-index:1}.side-v{display:none}}
 @media (min-width:1024px) and (max-height:860px){.side-logo{width:72px;margin-bottom:0}.side-n a{padding:6px 10px}.side-g{padding-top:6px}}
 .confini-btn{all:unset;cursor:pointer;background:#fff;border:2px solid rgba(0,0,0,.2);border-radius:8px;padding:6px 10px;font-weight:600;font-size:12.5px;color:#374151}.confini-btn.on{color:#B91C1C;border-color:#B91C1C}
+
+/* 1.9 Componenti e zone: righe pulite, nessuna sovrapposizione */
+.cmp-zl{display:grid;background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.cmp-zi{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px;border-top:1px solid var(--border)}.cmp-zi:first-child{border-top:0}
+.cmp-zn{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px}.cmp-zn b{font-size:15px;line-height:1.3}.cmp-zn small{color:var(--muted);font-size:12.5px;line-height:1.35}
+.cmp-zp{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;max-width:100%}
+.cmp-chip{display:inline-flex;align-items:center;gap:6px;background:var(--primary-soft,#eef2ff);border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cmp-chip.io{outline:2px solid var(--primary)}
+.cmp-av{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--primary);color:#fff;font-weight:700}.cmp-av.co{background:#a51d36}
+.cmp-lib{margin-top:10px;display:flex;flex-direction:column;gap:6px}.cmp-lib small{color:var(--muted);font-size:12.5px;font-weight:600}.cmp-lib div,.cmp-r div{display:flex;flex-wrap:wrap;gap:6px}
+.cmp-c{display:flex;flex-direction:column;gap:12px}.cmp-h{display:flex;align-items:center;gap:12px}.cmp-h span:last-child{display:flex;flex-direction:column;min-width:0}.cmp-h b{font-size:16px}
+.cmp-r{display:flex;flex-direction:column;gap:5px;min-width:0}.cmp-r>small{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}.cmp-r p{margin:0;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}
+.cmp-r .pl{white-space:normal;height:auto;line-height:16px;padding:4px 10px;text-decoration:none}
+.cmp-ct{flex-direction:row;flex-wrap:wrap;gap:8px 14px;font-size:13.5px}.cmp-ct a{display:inline-flex;align-items:center;gap:6px;color:var(--primary);overflow-wrap:anywhere}.cmp-ct svg{width:16px;height:16px}
+@media (min-width:1024px){.cmp-zl{grid-template-columns:1fr}.cmp-g{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
+
+/* 1.9 logo del Tavolo ingrandibile; intestazione Comitato (principale) + Tavolo (secondario) */
+.tvl-z{position:relative;border:0;background:none;padding:0;cursor:zoom-in;border-radius:16px;flex:none}.tvl-z:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.tvl-zi{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}.tvl-zi svg{width:13px;height:13px}
+.fview img{max-width:min(92vw,520px);max-height:70vh;object-fit:contain;background:#fff;border-radius:16px}
+.itv{display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden}
+.itv-c{display:flex;align-items:center;gap:14px;padding:16px}.itv-c img{width:72px;height:72px;object-fit:contain;flex:none}
+.itv-c span,.itv-t span{display:flex;flex-direction:column;min-width:0}.itv-c small,.itv-t small{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.itv-c b{font-size:17px;line-height:1.25}.itv-c em{font-style:normal;font-size:12.5px;color:var(--muted);line-height:1.35}
+.itv-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--primary-soft,#eef2ff);border-top:1px solid var(--border)}.itv-t .tvl{width:36px;height:36px}.itv-t b{font-size:14.5px}
+.itv-d{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--primary)}
 
 </style>
 </head>

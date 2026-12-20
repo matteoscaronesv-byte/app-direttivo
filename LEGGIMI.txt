@@ -1,158 +1,29 @@
-APP DIRETTIVO 1.2 – Comitato Territoriale Lavagnola & limitrofi
-Per i componenti del Consiglio Direttivo che non sono Coordinatori (i Coordinatori continuano a usare il Gestionale).
-Grafica: Figma «Gestionale Comitato», pagina «Proposte – Tessere, Portafoglio e Consultazioni», sezione 11 «App Direttivo».
+APP DIRETTIVO 1.9 – per il Consiglio Direttivo di un Comitato di quartiere
+=========================================================================
 
-COSA FA
-- Accesso con la chiave personale CT-… (la stessa del Gestionale). Al primo accesso, se ci sono istruzioni sui dati
-  personali in vigore, si leggono e si accettano nell'app.
-- Home: allerta, evento in corso, 6 riquadri, prossima riunione del Direttivo (dal campo «Prossima seduta» dell'ultimo
-  verbale), ultime pratiche assegnate, ricerca.
-- Assegnate: le comunicazioni dei cittadini che i Coordinatori assegnano al componente («Assegnato a» nel Gestionale)
-  e quelle inserite da lui. Sola lettura, con foto, mappa, allegati, storico.
-- Segnala: segnalazione del Direttivo (problema, proposta, rifiuti) con fino a 3 foto e punti sulla mappa; arriva nel
-  Gestionale come «Nuova», origine «Direttivo». Si può collegare a una pratica assegnata. Senza rete resta sul telefono
-  e parte da sola appena torna la connessione.
-- Criticità: durante un evento o un'esercitazione aperti dai Coordinatori, inserisce la criticità (domanda sul 112 prima).
-  Senza evento propone la segnalazione urgente.
-- Allerta: stessa pagina dell'App Cittadino, con il pulsante «Segnala una criticità» e le criticità dell'evento.
-- Documenti: verbali, resoconti, schede, patti e comunicazioni ufficiali in sola lettura, con il PDF.
-- Mappa: pratiche assegnate, segnalazioni del Direttivo, documenti con posizione e criticità dell'evento.
-- Profilo: tessera Direttivo e QR con i propri contatti (vCard), creati e salvati solo sul telefono; «Scollega questo
-  telefono» cancella chiave e dati.
+App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
+nome, logo, zone, confini, recapiti o documenti di alcun Comitato.
+Tutto questo arriva dall'archivio del Comitato (app web Apps Script) dopo l'accesso
+con la chiave personale, ed è importato dai Coordinatori nel Gestionale
+(Impostazioni › Dati del Comitato › file «marchio-comitato.json», che NON va pubblicato).
 
-IMPORTANTE SUI PERMESSI
-L'archivio (Code.gs) NON è stato modificato. Le limitazioni valgono solo in questa app: chi ha una chiave CT- può
-comunque aprire il Gestionale e vedere tutto come oggi. Sul telefono si salvano solo le pratiche assegnate o inserite
-dal componente, i documenti interni e le comunicazioni ufficiali; dei cittadini non si salva l'e-mail nell'elenco.
-Il codice della tessera Direttivo (COO / SEG / CON) è calcolato dall'app dal nome e dal ruolo: non è registrato
-nell'archivio.
+PUBBLICARE SU GITHUB PAGES (una volta)
+1. Crea un repository (es. «app-direttivo») e carica TUTTI i file di questa cartella.
+2. Settings › Pages › Branch «main», cartella «/ (root)» › Save.
+3. Dopo 1-2 minuti l'app è su https://<utente>.github.io/app-direttivo/
+   Per aggiornare: Add file › Upload files › trascina tutti i file › Commit.
 
-PUBBLICAZIONE SU GITHUB PAGES (repository separato, per esempio «app-direttivo»)
-1. Su github.com, in alto a destra «+» › «New repository». Nome: app-direttivo. Visibilità: Public. «Create repository».
-2. Nella pagina del repository: «uploading an existing file». Trascina TUTTI i file di questa cartella
-   (non la cartella, i file al suo interno). In fondo «Commit changes».
-3. «Settings» › «Pages». In «Build and deployment»: Source «Deploy from a branch», Branch «main», cartella «/ (root)».
-   «Save».
-4. Dopo 1-2 minuti in cima alla pagina Pages compare l'indirizzo, per esempio https://NOMEUTENTE.github.io/app-direttivo/
-5. Aprilo dal telefono, entra con la chiave CT-… e installa l'app (Android: «Installa app»; iPhone: Condividi ›
-   «Aggiungi alla schermata Home»).
-6. Facoltativo: in config.js scrivi in «gestionale» l'indirizzo del Gestionale, così i Coordinatori che aprono questa
-   app vedono il pulsante «Apri il Gestionale».
-Per aggiornare l'app: carica di nuovo i file cambiati nello stesso repository («Add file» › «Upload files»).
+PRIMO ACCESSO
+- Indirizzo dell'archivio (termina con /exec) e chiave personale CT-…, ricevuti dal Coordinatore.
+  In alternativa si può scrivere l'indirizzo in config.js («archivio»): allora l'app chiede solo la chiave.
+- iPhone: Safari › Condividi › Aggiungi alla schermata Home. Android: Chrome › Installa app.
+  PC: Chrome o Edge › icona «Installa» nella barra dell'indirizzo.
 
-FILE
-index.html, app.js (l'app), config.js (indirizzo dell'archivio e dell'allerta), leaflet.js/.css (mappa),
-sw.js (funzionamento senza rete), manifest.webmanifest e icone, logo.png, LEGGIMI.txt.
-Link diretti: ./#segnala/nuova  ./#criticita  ./#allerta  ./#documenti  ./#assegnate
-
-NOVITÀ 1.1 (con archivio 2.9.0)
-- Grafica distinta dall'App Cittadino (Figma, sezione 11): fascia blu notte «CONSIGLIO DIRETTIVO · USO RISERVATO»
-  in alto su ogni schermata, barra del telefono blu notte, fondo azzurrato.
-- Profilo: la tessera del Consiglio Direttivo è quella VERA rilasciata da un Coordinatore nel Gestionale
-  (pagina «Aderenti, Albo e Direttivo»), con codice e QR verificabile («Verifica una tessera» nel Gestionale).
-  Se non è ancora rilasciata l'app lo dice. Il QR di contatto (vCard) resta, salvato solo sul telefono.
-- Richiede l'archivio aggiornato al Code.gs 2.9.0 (azione «tessera_mia»).
-
-NOVITÀ 1.2
-- Profilo, «Tessera Direttivo» e «Il mio QR contatto» ridisegnati sul progetto Figma (DA11, G1, G3): tessera blu notte
-  con logo bianco e ruolo in oro, riquadro con il QR della tessera, «Schermo intero», dati della tessera.
-- Striscia dell'allerta in Home come su Figma (livello e Letimbro a Santuario).
-
-NOVITÀ 1.3 (richiede l'archivio Code.gs 2.9.5)
-- Riunioni del Direttivo (art. 7 del Regolamento interno rev. 1): in Home compare la prossima seduta convocata
-  dai Coordinatori, con giorno, ora, luogo e ordine del giorno. Si risponde «Ci sono», «In video» o «Non posso»
-  (con il motivo, che arriva al Segretario) e si può cambiare risposta fino alla seduta. Si vedono le risposte
-  degli altri componenti; dopo la seduta, le presenze registrate dai Coordinatori.
-- Richiesta di convocazione: «Chiedi la convocazione del Direttivo» con argomento e motivo; gli altri componenti
-  la firmano dall'app. Con un terzo delle firme i Coordinatori sono avvisati e convocano entro 20 giorni.
-- I miei Tavoli (artt. 23–27): i Tavoli tematici di cui si è Referente, vice o nel nucleo, con le pratiche assegnate
-  al Tavolo (ora scaricate anche sul telefono), le riunioni, i resoconti, le proposte al Direttivo e la scadenza
-  della relazione bimestrale. Referente e vice convocano la riunione del Tavolo dall'app; il resoconto (modulo VTA)
-  si scrive dal Gestionale.
-- Nuovi indirizzi diretti: ./#riunioni  ./#tavolo/TAV-01
-
-NOVITÀ 1.4 (richiede l'archivio Code.gs 2.9.6)
-- Profilo › Tessera Direttivo: in fondo c'è «Chiave di accesso». La chiave è nascosta e si vede solo qui, toccando
-  «Mostra la chiave di accesso»; si può copiare per entrare da un altro telefono. Se è persa su tutti i dispositivi,
-  un Coordinatore la inoltra per e-mail insieme al codice della tessera.
-
-NOVITÀ 1.5 (richiede l'archivio Code.gs 2.9.7)
-- Logo dell'App Direttivo (quello di Matteo): schermata di accesso, menu del PC e icone dell'app installata.
-- Condividi l'App Cittadino (Home, Profilo, menu del PC): QR code ingrandito anche a schermo intero, link da copiare,
-  invio con WhatsApp, SMS, e-mail o «Condividi» del telefono con un messaggio già pronto, locandina A4 con il QR da
-  stampare o salvare in PDF. L'indirizzo è in config.js («appCittadino»).
-- Modulo cartaceo (Home e Segnala): un componente trascrive un modulo compilato a mano (segnalazione, proposta, rifiuti,
-  adesione, Albo dei Volontari) e fotografa il foglio firmato, fronte e retro. Foto e controllo di firma e consenso sono
-  obbligatori. Arriva ai Coordinatori come pratica «Nuova» con origine «Cartaceo / punto di ascolto», con una nota nello
-  storico; l'originale va consegnato al Segretario. Senza rete resta in coda e parte da sola.
-- Notifiche: solo quelle importanti. Pratica assegnata a te o al tuo Tavolo, convocazioni, richieste di convocazione da
-  firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori (una sola notifica),
-  evento o esercitazione avviati. In cima c'è «Da fare» (riunione a cui rispondere, richiesta da firmare, relazione del
-  Tavolo in scadenza) e l'allerta arancione o rossa. Non arrivano più le singole firme dei Coordinatori né i passaggi
-  intermedi.
-- Versione PC: sopra i 1024 px di larghezza l'app mostra il menu laterale con il logo, il profilo e tutte le voci
-  (Home, Assegnate, Riunioni e Tavoli, Segnala, Modulo cartaceo, Mappa, Documenti, Allerta, Condividi l'App Cittadino,
-  Notifiche), le schede su quattro colonne e le pagine su due colonne. Stesso indirizzo e stessa chiave del telefono.
-
-NOVITÀ 1.6 (richiede l'archivio Code.gs 2.9.8)
-- Errore corretto: aprendo una foto allegata a una segnalazione o comunicazione, la mappa non copre più l'immagine.
-  La foto si apre a schermo intero; si chiude con la X, con il tasto Esc o toccando fuori.
-- «+ Collega una comunicazione» (nella pratica assegnata) al posto della vecchia segnalazione collegata:
-  - tipo: «Resoconto sopralluogo», «Nuovo evento» o «Proposta»;
-  - l'ambito resta quello della pratica (si può cambiare);
-  - la zona non si chiede più: è quella della comunicazione precedente;
-  - spunta «Aggiungi indirizzo o luogo» per scriverlo solo se serve;
-  - la mappa mostra in grigio il punto della comunicazione precedente; si possono aggiungere altri punti;
-  - foto e documenti (PDF, immagini) e «Scansiona con la fotocamera»: si fotografano una o più pagine, l'app le
-    raddrizza nei contrasti (bianco e nero o colori) e crea un unico PDF A4.
-- Componenti del Direttivo: elenco con ruolo, zone di cui ciascuno è referente, incarichi e Tavoli. Nel Profilo si
-  legge «Sei referente di zona: …».
-- «Dai Coordinatori»: comunicazioni che i Coordinatori scrivono al Direttivo (riunione, segnalazione, comunicazione,
-  promemoria). Arriva la notifica, compaiono in Home e in «Da fare» finché non si leggono.
-- Modulo cartaceo: in alto i 5 moduli vuoti da stampare (A4 o PDF), fatti per la compilazione a penna: riquadri ben
-  visibili, righe per scrivere le descrizioni lunghe, caselle da barrare, data a caselle, firma e spazio riservato al
-  Comitato.
-- PC: pagine più larghe (fino a 1040 px), tessera centrata, pratica su due colonne, mappa più alta.
-
-NOVITÀ 1.7 (stesso archivio Code.gs 2.9.8: non serve reinstallarlo)
-- Menu riorganizzato. Sul telefono cinque schede in basso: Home · Assegnate · Segnala · Direttivo · Menu.
-  - «Direttivo»: prossima riunione, Dai Coordinatori (con i messaggi da leggere), Riunioni e Tavoli, i miei Tavoli,
-    Componenti e zone, Documenti interni.
-  - «Menu»: tutte le voci divise per gruppi (Il mio lavoro, Consiglio Direttivo, Territorio e cittadini, Il mio
-    profilo), con i numeri da vedere. Da qui si aprono anche Mappa, Allerta meteo, Condividi, Tessera e Profilo.
-  - Ogni pagina accende la sua scheda (per esempio Riunioni e Documenti accendono «Direttivo») e il tasto Indietro
-    riporta alla scheda di partenza. Un puntino rosso sulle schede segnala pratiche nuove, messaggi o firme da fare e
-    notifiche nuove.
-- PC: il menu laterale è diviso negli stessi gruppi; in fondo «La mia tessera» e «Notifiche». Il menu laterale c'è
-  anche nelle pagine di invio (segnalazione, criticità inviata).
-- Tessera del Direttivo su PC: non è più deformata (angoli calcolati in pixel e non sulla larghezza della finestra).
-- Componenti e zone: elenco delle zone compatto; le etichette lunghe delle zone vanno a capo dentro la scheda;
-  il ruolo «Coordinatore» non è più ripetuto.
-- Profilo: «Scollega questo dispositivo»; su PC le istruzioni per installare l'app sul computer (Chrome o Edge).
-
-NOVITÀ 1.7.1
-- Componenti e zone: nelle schede dei componenti il nome della zona è abbreviato (per esempio «Valle Letimbro»);
-  il nome intero resta nell'elenco «Referenti di zona» e compare tenendo il dito o il mouse sull'etichetta.
-
-NOVITÀ 1.8
-- Moduli vuoti da stampare e locandina dell'App Cittadino: si aprono dentro l'app come PDF A4, con anteprima,
-  «Condividi o stampa dal telefono», «Scarica il PDF» e, su PC, «Stampa». C'è sempre «Torna indietro»: l'app non resta
-  più bloccata come succedeva con la finestra di stampa. I PDF funzionano anche senza rete.
-- La locandina è quella della presentazione (Figma), con il QR dell'App Cittadino; corretto l'indirizzo e-mail.
-- Tavoli tematici: nuova pagina con tutti i Tavoli; «Chiedi di entrare» (decidono Referente o vice); logo del Tavolo;
-  schede progetto del Tavolo; il Referente e il vice possono scrivere dal telefono il resoconto (modulo VTA) e una nuova
-  scheda progetto, accogliere le richieste di ingresso e prendere in carico le pratiche inoltrate.
-- Segnalazione del Direttivo: si possono allegare documenti (PDF, Word, Excel) e usare lo scanner; con la spunta
-  «Inoltra anche ai Tavoli tematici» la segnalazione arriva ai Tavoli aperti scelti, «da valutare».
-- Menu laterale del PC più compatto (si vedono Tessera e Notifiche), con Panoramica del Direttivo, Tavoli e Tutte le funzioni;
-  griglia del menu riordinata su PC e tablet.
-
-NOVITÀ 1.8.1
-- Accesso da consigliere comunale (ospite): Home, «Affidate a me», «Invia una segnalazione», Mappa e Tavoli in sola lettura;
-  i dati personali dei cittadini non sono visibili; niente Direttivo, riunioni, messaggi, documenti interni né tessera.
-- Tavoli: «Proponi un nuovo Tavolo ai Coordinatori».
-- Resoconto e scheda progetto scritti dal telefono indicano sempre il Tavolo istituito.
-- Mappa: confini dei Comitati territoriali di Savona, confine comunale e sede del Comitato (pulsante «Confini dei comitati»).
-
-NOVITÀ 1.8.2
-- Invitati al Consiglio: ruolo «Invitato», tessera INV; non firmano la richiesta di convocazione e non contano nel terzo richiesto.
+FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
+- Coordinatori (due) e Segretario: tutte le pratiche, stato e affidamento, note, messaggi al Direttivo.
+  Lettere ufficiali, tessere, chiavi e dati personali restano nel Gestionale.
+- Componenti eletti: vedono tutto, aggiornano lo stato con una nota; documenti solo con incarico
+  (Referente/vice di un Tavolo o autorizzazione per tipo); niente comunicazioni per conto del Comitato.
+- Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
+- Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
+  «Prendi in carico» e aggiornamenti dal Comune.
