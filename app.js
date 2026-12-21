@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.9.4";
+const VERSIONE = "1.9.5";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -163,8 +163,23 @@ async function cambiaArchivio(nuovo, chiave) {
   API = nuovo; ls.set("api", API); if (chiave) ls.set("chiavePronta", chiave);
   location.hash = ""; route(); toast("Archivio collegato: inserisci la tua chiave personale.");
 }
+/* 1.9.5 logo «App Direttivo» sulla pagina di accesso: arriva dall'archivio (basta il link, non la chiave), resta sul dispositivo
+   anche dopo l'uscita ed è disegnato su tela: niente «Salva immagine», trascinamento o copia (una schermata resta possibile) */
+const LOGO_ACC = "ctlogo_direttivo";
+const logoAcc = () => M.logoApp || (() => { try { return localStorage.getItem(LOGO_ACC); } catch (e) { return null; } })();
+function telaLogo(c, du) {
+  if (!c) return; ["contextmenu", "dragstart", "selectstart", "copy"].forEach(ev => c.addEventListener(ev, e => e.preventDefault()));
+  if (!du) return; const im = new Image(); im.onload = () => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height);
+    const r = Math.min(c.width / im.width, c.height / im.height), w = im.width * r, h = im.height * r; x.drawImage(im, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    const box = c.closest(".acc-logo"); if (box) box.classList.add("on"); }; im.src = du;
+}
+async function prendiLogoAcc(api) {
+  try { const r = await fetch(api + "?logo=direttivo", { cache: "no-store" }); const j = await r.json();
+    if (j && j.logo) { try { localStorage.setItem(LOGO_ACC, j.logo); } catch (e) { } telaLogo($("#acc-tela"), j.logo); } } catch (e) { }
+}
 function applicaMarchio(m) {
   if (m !== undefined) { M = Object.assign({}, M0, m || {}); try { localStorage.setItem("ctdir_marchio", JSON.stringify(m || {})); } catch (e) { } }
+  if (M.logoApp) try { localStorage.setItem(LOGO_ACC, M.logoApp); } catch (e) { }
   EMAIL = M.email || ""; ZONE.splice(0, ZONE.length, ...(M.zone || []));
   LOGO = M.crest || M.logo || "logo.png"; LOGO_APP = M.logoApp || M.logo || "logo-app.png";
   try { if (typeof CONFINI_SET === "function") CONFINI_SET(M.confini); } catch (e) { }
@@ -315,7 +330,7 @@ function legaInstalla(root) {
 /* ---------------- accesso con la chiave personale ---------------- */
 function scrAccesso() {
   app.innerHTML = `<main class="scr"><div class="cnt acc">
-    <div class="acc-logo"><img src="${LOGO_APP}" alt="${esc(M.ver ? M.nomeEsteso + " – " : "")}App Direttivo"></div>
+    <div class="acc-logo${logoAcc() ? " on" : ""}" id="acc-logo"><canvas class="logo-prot" id="acc-tela" width="420" height="420" role="img" aria-label="Logo App Direttivo"></canvas><img class="acc-neutro" src="logo-app.png" alt="App Direttivo"></div>
     <div style="text-align:center"><h2 class="h2">Accedi all'App Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
     ${CFG.archivio ? "" : `<div class="f" data-f="a"><label for="a">Link dell'archivio del Comitato</label>
       <div class="inw inw-b">${ic("doc")}<input class="in" id="a" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(API)}"><button type="button" class="btn t sm" id="a-inc">Incolla</button></div>
@@ -330,6 +345,8 @@ function scrAccesso() {
   </div></main>`;
   legaInstalla(app);
   const k = $("#k"), b = $("#entra");
+  telaLogo($("#acc-tela"), logoAcc()); if (API && !logoAcc()) prendiLogoAcc(API);
+  const ai0 = $("#a"); if (ai0) ai0.addEventListener("change", () => { const L = leggiLink(ai0.value); if (L && !L.errore) prendiLogoAcc(L.api); });
   const inc = $("#a-inc"); if (inc) inc.onclick = async () => { try { const t = await navigator.clipboard.readText(); const L = leggiLink(t);
       if (!L || L.errore) { toast("Negli appunti non c'è un link dell'archivio."); return; } $("#a").value = L.api; if (L.k && !k.value) k.value = L.k; toast("Link incollato."); }
     catch (e) { toast("Tieni premuto nel campo e scegli «Incolla»."); $("#a").focus(); } };
@@ -909,7 +926,7 @@ async function scrProfilo(giaAgg) {
   };
   const inv = $("#arch-inv"); if (inv) inv.onclick = async () => { const u = linkInvito();
     if (navigator.share) { try { await navigator.share({ title: "App Direttivo", text: "Apri questo link per collegare l'App Direttivo all'archivio del " + M.nome + ". La chiave personale te la consegno a parte.", url: u }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    try { await navigator.clipboard.writeText(u); toast("Link d'invito copiato: incollalo in un messaggio."); } catch (e) { modale(`<h2>Link d'invito</h2><p class="hint arch-u">${esc(u)}</p><button type="button" class="btn p" onclick="chiudiModale()">Chiudi</button>`); } };
+    try { await navigator.clipboard.writeText(u); toast("Link d'invito copiato: incollalo in un messaggio."); } catch (e) { const o = modale(`<h2>Link d'invito</h2><p class="hint arch-u">${esc(u)}</p><button type="button" class="btn p" id="inv-ok">Chiudi</button>`); o.querySelector("#inv-ok").onclick = () => chiudiModale(); } };
   $("#agg-p").onclick = async () => { toast("Aggiornamento in corso…"); await sincronizza(true); await eventoStato(); await tesseraAggiorna(); scrProfilo(true); };
   $("#istr").onclick = async () => { try { const j = await call("privacy_istruzioni"); const i = j.istruzioni; if (!i) { toast("Nessuna istruzione in vigore."); return; }
     const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(i.versione)}</p><div class="inf-t">${esc(i.testo || "")}</div><button type="button" class="btn p" id="i-ok">Chiudi</button>`); o.classList.add("full"); o.querySelector("#i-ok").onclick = chiudiModale; }
@@ -1706,7 +1723,7 @@ function laterale(on) {
   if (OSPITE()) { const G2 = [["", [["#home", "home", "Home"]]], ["Il mio lavoro", [["#assegnate", "list", "Affidate a me", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"]]],
       ["Comitato", [["#tavoli", "persone", "Tavoli tematici"], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]]]];
     const a2 = ([hh, i, l, b]) => `<a href="${hh}" class="${hh === att ? "on" : ""}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em>${b}</em>` : ""}</a>`;
-    return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo">
+    return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
       <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>Consigliere comunale · ospite</small></span></a>
       ${G2.map(([t, V]) => `${t ? `<div class="side-g">${esc(t)}</div>` : ""}<nav class="side-n">${V.map(a2).join("")}</nav>`).join("")}<span style="flex:1"></span>
       <nav class="side-n side-f">${a2(["#avvisi", "bell", "Notifiche", nn])}</nav></aside>`; }
@@ -1715,7 +1732,7 @@ function laterale(on) {
     ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
     ["Territorio", [["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
   const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
-  return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo">
+  return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
     <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
     ${G.map(([t, V]) => `${t ? `<div class="side-g">${esc(t)}</div>` : ""}<nav class="side-n">${V.map(v => a(v)).join("")}</nav>`).join("")}
     <span style="flex:1"></span>
