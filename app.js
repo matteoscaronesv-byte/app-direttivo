@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.9.5";
+const VERSIONE = "1.10.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -203,6 +203,7 @@ function filtra(items) {
 }
 let ITEMS = ls.get("items", []);
 let SYNC = ls.get("sync", { rev: "", t: 0 });
+let VOL = ls.get("volAtt", null);            // 1.10 attività dei volontari
 let sincronizzando = null;
 async function sincronizza(forza) {
   if (sincronizzando) return sincronizzando;
@@ -217,6 +218,7 @@ async function sincronizza(forza) {
         ls.set("notifiche", (j.notifiche || []).filter(importante).slice(0, 40)); }
       SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
       await riunione();
+      if (!OSPITE() && (!VOL || Date.now() - (VOL.t || 0) > 10 * 60000)) volScaricaDir();
       return true;
     } catch (e) { if (!(e instanceof ErrRete)) toast(e.message); return false; }
     finally { sincronizzando = null; }
@@ -266,7 +268,7 @@ function topbar(titolo, back, azione, sotto) {
 /* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
 const SEZ = { "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
   "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo",
-  "#allerta": "#menu", "#condividi": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
+  "#allerta": "#menu", "#condividi": "#menu", "#volontari": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
 const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
 const notifNuove = () => (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
 function nav(on) {
@@ -275,7 +277,9 @@ function nav(on) {
     return laterale(on) + `<nav class="nav" aria-label="Menu">${io.map(([i, l, h]) => `<a href="${h}" class="${h === at ? "on" : ""}" ${h === at ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}</span><span>${l}</span></a>`).join("")}</nav>`; }
   const it = [["home", "Home", "#home"], ["list", "Pratiche", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["direttivo", "Direttivo", "#direttivo"], ["griglia", "Menu", "#menu"]];
   const att = SEZ[on] || on, n = { "#assegnate": daVedere().length, "#direttivo": nonLetti() + daFare().filter(d => /^#riun/.test(d.h)).length, "#menu": notifNuove() };
-  return laterale(on) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === att ? "on" : ""}" ${h === att ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${n[h] && att !== h ? `<span class="dot" aria-label="${n[h]} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
+  // 1.10: il menu laterale del PC accende la voce della pagina aperta (prima seguiva la scheda in basso: «Dai Coordinatori»,
+  // «Riunioni» e «Componenti» accendevano «Panoramica»)
+  return laterale("#" + (location.hash.replace(/^#/, "").split("/")[0] || "home")) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === att ? "on" : ""}" ${h === att ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${n[h] && att !== h ? `<span class="dot" aria-label="${n[h]} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
 }
 function modale(html) {
   chiudiModale();
@@ -523,9 +527,9 @@ async function scrPratica(id) {
   b.innerHTML = `${prima && cit ? `<div class="card" style="background:var(--primary-soft);border:0"><span class="kick" style="color:var(--primary)">${esc(prima.chi || "")} · ${esc(dataIt(prima.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span><span style="font-size:14px">${esc(prima.testo)}</span></div>` : ""}
     ${it.type === "verbale_tavolo" || it.type === "scheda" ? intestaTavolo((TV && TV.tavoli || []).find(x => x.nome === (typeof v.tavolo === "string" ? v.tavolo : ((v.tavolo || {}).sel || [])[0] || (v.tavolo || {}).other)), it.type === "scheda" ? "Scheda progetto" : "Resoconto della riunione") : ""}
     <section class="card"><span class="kick">${cit ? "Cosa ha scritto il cittadino" : "Contenuto del documento"}</span><dl class="kvl">${campiHtml(it.type, v) || `<p class="hint">Nessun dato.</p>`}</dl></section>
-    ${foto.length ? `<section class="sec"><div class="lbl">Foto</div><div class="ph">${foto.map(a => `<button type="button" class="t fo" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "image/jpeg")}" aria-label="Apri la foto ${esc(a.title || a.name || "")}"></button>`).join("")}</div></section>` : ""}
+    ${foto.length ? `<section class="sec"><div class="lbl">Foto</div><div class="ph">${foto.map(a => `<button type="button" class="t fo ld" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "image/jpeg")}" aria-label="Apri la foto ${esc(a.title || a.name || "")}"></button>`).join("")}</div></section>` : ""}
     ${pp.length ? `<section class="sec"><div class="lbl">Dove</div><div class="map" id="pr-map"></div><a class="pos" href="#mappa/punto/${encodeURIComponent(it.id)}">${ic("map")}<span style="flex:1">Apri sulla mappa</span>${ic("next")}</a></section>` : ""}
-    ${file.length || it.pdf ? `<section class="card"><span class="kick">Allegati e PDF</span>${it.pdf ? `<button type="button" class="btn p" id="pdf">${ic("doc")} Apri il PDF</button>` : ""}${file.map(a => `<button type="button" class="rowl fl" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "")}" data-nome="${esc(a.name || "allegato")}"><span><b>${esc(a.title || a.name || "Allegato")}</b><small>${esc(a.mime || "")}</small></span>${ic("next")}</button>`).join("")}</section>` : ""}
+    ${file.length || it.pdf ? `<section class="card"><span class="kick">Allegati e PDF</span>${it.pdf ? `<button type="button" class="btn p" id="pdf">${ic("doc")} Apri il PDF</button>` : ""}${file.map(a => `<button type="button" class="rowl fl" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "")}" data-nome="${esc(a.name || "allegato")}"><span class="fl-ic" aria-hidden="true">${ic("doc")}</span><span style="flex:1;min-width:0"><b>${esc(a.title || a.name || "Allegato")}</b><small>${esc(a.mime || "")}</small></span>${ic("next")}</button>`).join("")}</section>` : ""}
     ${note.length ? `<section class="card"><span class="kick">Storico</span>${note.slice(0, 12).map(n => `<div class="sto"><small>${esc(dataIt(n.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(n.chi || "")}</small><span>${esc(n.testo || "")}</span></div>`).join("")}</section>` : ""}
     ${cit && OSPITE() ? `<div class="note w">${ic("shield")}<span>Accesso da consigliere comunale: i dati personali del cittadino non sono visibili. Per contattarlo passa dai Coordinatori del Comitato.</span></div>` : cit ? `<div class="note w">${ic("shield")}<span>Dati personali del cittadino: usali solo per gestire questa pratica e non condividerli fuori dal Direttivo.</span></div>
       <a class="btn p" href="#collega/${encodeURIComponent(it.id)}" id="pr-col">${ic("plus")} Collega una comunicazione</a>`
@@ -535,7 +539,7 @@ async function scrPratica(id) {
   if (pp.length && window.L) { const m = L.map("pr-map", { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false }); tessere(m);
     pp.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinIcon(pp.length > 1 ? i + 1 : ""), keyboard: false }).addTo(m));
     if (pp.length > 1) m.fitBounds(L.latLngBounds(pp.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 }); else m.setView([pp[0].lat, pp[0].lng], 17); }
-  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => vediFoto(`data:${f.mime};base64,${f.b64}`, x.getAttribute("aria-label").replace(/^Apri la foto ?/, "")); } else x.classList.add("ko"); }));
+  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { x.classList.remove("ld"); if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => vediFoto(`data:${f.mime};base64,${f.b64}`, x.getAttribute("aria-label").replace(/^Apri la foto ?/, "")); } else x.classList.add("ko"); }));
   $$(".fl", b).forEach(x => x.onclick = () => apriFile(x.dataset.fid, x.dataset.nome, x));
   const pb = $("#pdf"); if (pb) pb.onclick = () => apriFile(idDrive(it.pdf), it.id + ".pdf", pb, it.pdf);
 }
@@ -568,6 +572,14 @@ function legaAzioniPratica(it) {
     const d = { id: it.id, soloMeta: true }; if (st !== it.stato) d.stato = st; if (as && as.value !== String(it.assegnato || "")) d.assegnato = as.value; if (nota) d.nota = nota;
     if (!d.stato && d.assegnato === undefined && !d.nota) { toast("Non hai cambiato nulla."); return; }
     go(sv, () => call("update", d)); };
+}
+/* 1.10 caricamento degli allegati: una riga con la rotellina mentre l'app legge o riduce i file scelti */
+function allegaInCorso(box, tot) {
+  const r = document.createElement("div"); r.className = "cl-doc cl-load"; r.setAttribute("role", "status"); r.setAttribute("aria-live", "polite");
+  const scrivi = (i, nome) => { r.innerHTML = `<span class="spin sm" aria-hidden="true"></span><span><b>Carico ${tot > 1 ? "l'allegato " + i + " di " + tot : "l'allegato"}…</b><small>${esc(nome || "")}</small></span>`; };
+  scrivi(1, ""); if (box) box.append(r);
+  const lbl = box && box.parentElement ? box.parentElement.querySelectorAll("label.btn, button.btn") : []; lbl.forEach(b => b.classList.add("occ"));
+  return { passo: scrivi, fine: () => { r.remove(); lbl.forEach(b => b.classList.remove("occ")); } };
 }
 const memFile = new Map();
 function fileArchivio(fid) {
@@ -694,19 +706,20 @@ function scrNuova(collega, urgente) {
   </div><div class="foot"><button type="button" class="btn p" id="invia">Invia ai Coordinatori</button></div>${laterale("#segnala")}</main>`;
   const foto = () => { const box = $("#ph"); box.innerHTML = st.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (st.atts.length < MAX_FOTO ? `<label class="add">${ic("foto")}Aggiungi<input type="file" accept="image/*" multiple></label>` : "");
     $$("[data-x]", box).forEach(b => b.onclick = () => { st.atts.splice(+b.dataset.x, 1); foto(); });
-    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOTO - st.atts.length)) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); }; };
+    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { const FL = Array.from(inp.files).slice(0, MAX_FOTO - st.atts.length), ld = FL.length ? allegaInCorso($("#sn-docs"), FL.length) : null; let k = 0; for (const f of FL) { if (ld) ld.passo(++k, f.name); try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } if (ld) ld.fine(); foto(); }; };
   foto(); geo();
   const docs = () => { $("#sn-docs").innerHTML = st.docs.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-sdx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
     $$("[data-sdx]").forEach(b => b.onclick = () => { st.docs.splice(+b.dataset.sdx, 1); docs(); }); };
   docs();
   $("#sn-file").onchange = async (e) => {
-    for (const f of Array.from(e.target.files)) {
+    const FL = Array.from(e.target.files), ld = FL.length ? allegaInCorso($("#sn-docs"), FL.length) : null; let k = 0;
+    try { for (const f of FL) { ld.passo(++k, f.name);
       if (/^image\//.test(f.type) && st.atts.length < MAX_FOTO) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
       if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
       if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
       const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
       st.docs.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
-    }
+    } } finally { if (ld) ld.fine(); }
     e.target.value = ""; foto(); docs();
   };
   $("#sn-scan").onclick = () => scanner(pdf => { if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } st.docs.push(pdf); docs(); });
@@ -853,8 +866,8 @@ function scrAvvisi() {
     ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
     <div id="avv-al"></div>
     <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO" };
+      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI" };
       return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
@@ -1696,7 +1709,7 @@ async function inviaCartaceo() {
    No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
 function importante(n) {
   const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo"].includes(t)) return true;
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "volontari"].includes(t)) return true;
   if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
   if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
   return false;
@@ -1719,6 +1732,7 @@ function laterale(on) {
   const h = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
   const map = { "#collega": "#assegnate", "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#tavoli", "#qr": "#tessera", "#criticita": "#segnala", "#tessera-qr": "#tessera", "#condividi-qr": "#condividi" };
   if (h === "#stampa") map["#stampa"] = /locandina/.test(location.hash) ? "#condividi" : "#cartaceo";
+  if (h === "#pratica") { const it = ITEMS.find(i => i.id === decodeURIComponent(location.hash.split("/")[1] || "")); if (it && INTERNI.includes(it.type)) map["#pratica"] = "#documenti"; }
   const att = map[h] || h, nn = notifNuove() + daFare().length;
   if (OSPITE()) { const G2 = [["", [["#home", "home", "Home"]]], ["Il mio lavoro", [["#assegnate", "list", "Affidate a me", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"]]],
       ["Comitato", [["#tavoli", "persone", "Tavoli tematici"], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]]]];
@@ -1730,7 +1744,7 @@ function laterale(on) {
   const G = [["", [["#home", "home", "Home"]]],
     ["Il mio lavoro", [["#assegnate", "list", "Pratiche", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"]]],
     ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
-    ["Territorio", [["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
+    ["Territorio", [["#volontari", "volontari", "Attività dei volontari", volDaVedere()], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
   const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
   return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
     <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
@@ -1785,7 +1799,7 @@ function scrMenu() {
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
   const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
     ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
-    ["Territorio e cittadini", [["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
+    ["Territorio e cittadini", [["#volontari", "volontari", "c-ver", "Attività dei volontari", volSub(), volDaVedere()], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
   app.innerHTML = `<main class="scr"><div class="cnt">
     <a class="side-u menu-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span style="flex:1"><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")} · Consiglio Direttivo</small></span>${ic("next")}</a>
@@ -1794,6 +1808,59 @@ function scrMenu() {
   </div>${nav("#menu")}</main>`;
 }
 
+/* ---------------- 1.10 attività dei volontari (avvisi «Solo volontari» con una data) ----------------
+   Il componente vede le attività in programma, chi ne è referente (1 o 2 del Direttivo) e quanti volontari hanno risposto
+   dall'App Cittadino. Può aggiungersi come referente (fino a 2) o togliersi (se ne resta uno), e segnarsi tra i partecipanti.
+   Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività. */
+const volDaVedere = () => ((VOL && VOL.attivita) || []).filter(a => a.sonoRef && ((a.conta || {}).si + (a.conta || {}).forse + (a.conta || {}).msg) > ((ls.get("volVisti", {}) || {})[a.id] || 0)).length;
+function volSub() { const p = ((VOL && VOL.attivita) || []).filter(a => a.att && a.att.data).sort((x, y) => x.att.data.localeCompare(y.att.data))[0];
+  return p ? "Prossima: " + p.titolo : "Attività con i volontari e referenti"; }
+async function volScaricaDir() { try { const j = await call("vol_attivita", {}, 30000); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); return true; } catch (e) { if (!(e instanceof ErrRete)) toast(e.message); return false; } }
+const volQuandoD = (t) => { const g = new Date(t.data + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }); return g.replace(/^./, x => x.toUpperCase()) + (t.inizio ? ", dalle " + t.inizio + (t.fine ? " alle " + t.fine : "") : ""); };
+function volCardDir(a, aperta) {
+  const t = a.att || {}, d = t.data ? new Date(t.data + "T12:00") : null, c = a.conta || { si: 0, forse: 0, no: 0, msg: 0 }, R = a.risposte;
+  const righe = [["Quando", t.data ? volQuandoD(t) : ""], ["Ritrovo", t.ritrovo], ["Cosa portare", t.portare], ["Servono", +t.posti ? t.posti + " volontari" : ""], ["Ambito", t.ambito]].filter(x => x[1]);
+  const ref = a.referenti || [], P = VOL || {};
+  const azRef = !t.data || !P.puoiRef ? "" : a.sonoRef ? (ref.length > 1 ? `<button type="button" class="btn t" data-vref="0" data-id="${esc(a.id)}">Non sono più referente</button>` : `<p class="hint" style="margin:0">Sei l'unico referente: per toglierti deve prima aggiungersi un altro componente.</p>`)
+    : ref.length < 2 ? `<button type="button" class="btn s2" data-vref="1" data-id="${esc(a.id)}">${ic("plus")} Diventa referente</button>` : "";
+  const azPar = t.data && P.puoiPartecipare ? `<button type="button" class="btn ${a.partecipo ? "t" : "p"}" data-vpar="${a.partecipo ? 0 : 1}" data-id="${esc(a.id)}">${a.partecipo ? "Non partecipo più" : ic("check") + " Partecipo anch'io"}</button>` : "";
+  const DP = { Partecipo: "pv", Forse: "pa", "Non posso": "pr2" };
+  return `<article class="vat${a.evidenza ? " ev" : ""}" id="va-${esc(a.id)}">
+    <div class="vat-h">${d ? `<div class="vat-d" aria-hidden="true"><small>${d.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", "").toUpperCase()}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString("it-IT", { month: "short" }).replace(".", "").toUpperCase()}</small></div>` : `<span class="ic c-ver">${ic("volontari")}</span>`}
+      <div style="flex:1;min-width:0"><small class="vat-k">${esc((t.ambito || (t.data ? "Attività" : "Comunicazione")).toUpperCase())}${a.sonoRef ? " · SEI REFERENTE" : a.partecipo ? " · PARTECIPI" : ""}</small><b>${esc(a.titolo)}</b></div></div>
+    ${righe.length ? `<dl class="vat-dl">${righe.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+    ${a.testo ? `<p class="vat-t">${esc(a.testo)}</p>` : ""}
+    ${t.data ? `<div class="vat-ref"><span>Referenti</span>${ref.length ? ref.map(n => `<span class="cmp-chip${OP && n === OP.nome ? " io" : ""}">${esc(n)}</span>`).join("") : `<em>nessuno</em>`}</div>` : ""}
+    <div class="vat-n">${t.data ? `<span class="pl pv">${c.si} partecipano</span><span class="pl pa">${c.forse} forse</span><span class="pl pg">${c.no} non possono</span>` : ""}${c.msg ? `<span class="pl pb">${c.msg} messaggi</span>` : ""}${(a.direttivo || []).length ? `<span class="pl pb">Direttivo: ${esc(a.direttivo.join(", "))}</span>` : ""}</div>
+    ${R ? (R.length ? `<details class="vat-r"${aperta ? " open" : ""}><summary>Risposte dei volontari (${R.length})</summary>${R.map(r => `<div class="vat-ri"><div><b>${esc(r.nome)}</b>${r.disp ? `<span class="pl ${DP[r.disp] || "pg"}">${esc(r.disp)}</span>` : ""}</div>${r.testo ? `<p>${esc(r.testo)}</p>` : ""}<small>${esc(r.tessera)} · ${esc(r.agg)}</small></div>`).join("")}</details>` : `<p class="hint" style="margin:0">Nessun volontario ha ancora risposto dall'app.</p>`)
+      : t.data ? `<p class="hint" style="margin:0">Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività.</p>` : ""}
+    ${azRef || azPar ? `<div class="vat-az">${azPar}${azRef}</div>` : ""}
+  </article>`;
+}
+async function scrVolontariDir(id) {
+  const disegna = () => {
+    const L = (VOL && VOL.attivita) || [], att = L.filter(a => a.att && a.att.data).sort((x, y) => (x.att.data + (x.att.inizio || "")).localeCompare(y.att.data + (y.att.inizio || ""))), com = L.filter(a => !(a.att && a.att.data));
+    app.innerHTML = `<main class="scr">${topbar("Attività dei volontari", "#menu", `<button type="button" class="ib" id="va-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
+      <p class="sub" style="margin:0">Le attività che i Coordinatori pubblicano per i volontari dell'Albo. Ogni attività ha 1 o 2 referenti del Direttivo; i volontari con la tessera rispondono dall'App Cittadino.</p>
+      ${!VOL ? `<p class="hint">Caricamento…</p>` : ""}
+      <section class="sec"><div class="lbl">In programma</div>${att.length ? att.map(a => volCardDir(a, a.id === id)).join("") : VOL ? `<p class="hint">Nessuna attività dei volontari in programma.</p>` : ""}</section>
+      ${com.length ? `<section class="sec"><div class="lbl">Comunicazioni ai volontari</div>${com.map(a => volCardDir(a, a.id === id)).join("")}</section>` : ""}
+      ${VOL && VOL.t ? `<p class="hint">Aggiornato alle ${esc(new Date(VOL.t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }))}. Le attività le pubblicano i Coordinatori dal Gestionale.</p>` : ""}
+    </div>${nav("#menu")}</main>`;
+    $("#va-agg").onclick = async () => { toast("Aggiornamento…"); if (await volScaricaDir()) disegna(); };
+    $$("[data-vref]").forEach(b => b.onclick = async () => { const on = b.dataset.vref === "1";
+      if (!on && !(await conferma("Non essere più referente?", "Resta l'altro referente dell'attività.", "Sì, toglimi"))) return;
+      b.disabled = true; try { const j = await call("vol_referente", { id: b.dataset.id, on }); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); toast(on ? "Sei referente dell'attività." : "Non sei più referente."); disegna(); }
+      catch (e) { toast(e.message); b.disabled = false; } });
+    $$("[data-vpar]").forEach(b => b.onclick = async () => { const on = b.dataset.vpar === "1"; b.disabled = true;
+      try { const j = await call("vol_partecipo", { id: b.dataset.id, on }); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); toast(on ? "Ti sei segnato tra i partecipanti." : "Non risulti più tra i partecipanti."); disegna(); }
+      catch (e) { toast(e.message); b.disabled = false; } });
+    const vis = ls.get("volVisti", {}) || {}; L.forEach(a => { if (a.sonoRef) vis[a.id] = (a.conta || {}).si + (a.conta || {}).forse + (a.conta || {}).msg; }); ls.set("volVisti", vis);
+    if (id) { const e = $("#va-" + CSS.escape(id)); if (e) e.scrollIntoView({ block: "start" }); }
+  };
+  disegna();
+  if (await volScaricaDir() && /^#volontari/.test(location.hash)) disegna();
+}
 /* 2.10.1 – confini dei Comitati territoriali, confine comunale e sede (dalle mappe Google My Maps del Comitato, via marchio).
    Si disegnano sulle mappe come strato attivabile: il nostro Comitato in rosso, gli altri in grigio tratteggiato, con il nome. */
 let CONFINI = null;                              // 2.11: arrivano dall'archivio con il marchio del Comitato
@@ -1960,19 +2027,20 @@ async function scrCollegata(id) {
   const fotoDoc = () => {
     const ph = $("#cl-ph"); ph.innerHTML = cl.foto.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-fx="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cl.foto.length < MAX_FOTO ? `<label class="add">${ic("foto")}Foto<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
     $$("[data-fx]", ph).forEach(b => b.onclick = () => { cl.foto.splice(+b.dataset.fx, 1); fotoDoc(); });
-    const inp = $("input[type=file]", ph); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOTO - cl.foto.length)) { try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } fotoDoc(); };
+    const inp = $("input[type=file]", ph); if (inp) inp.onchange = async () => { const FL = Array.from(inp.files).slice(0, MAX_FOTO - cl.foto.length), ld = FL.length ? allegaInCorso($("#cl-docs"), FL.length) : null; let k = 0; for (const f of FL) { if (ld) ld.passo(++k, f.name); try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } if (ld) ld.fine(); fotoDoc(); };
     $("#cl-docs").innerHTML = cl.doc.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-dx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
     $$("[data-dx]").forEach(b => b.onclick = () => { cl.doc.splice(+b.dataset.dx, 1); fotoDoc(); });
   };
   fotoDoc();
   $("#cl-file").onchange = async (e) => {
-    for (const f of Array.from(e.target.files)) {
+    const FL = Array.from(e.target.files), ld = FL.length ? allegaInCorso($("#cl-docs"), FL.length) : null; let k = 0;
+    try { for (const f of FL) { ld.passo(++k, f.name);
       if (/^image\//.test(f.type) && cl.foto.length < MAX_FOTO) { try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
       if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
       if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
       const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
       cl.doc.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
-    }
+    } } finally { if (ld) ld.fine(); }
     e.target.value = ""; fotoDoc();
   };
   $("#cl-scan").onclick = () => scanner(pdf => { if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } cl.doc.push(pdf); fotoDoc(); });
@@ -2146,7 +2214,7 @@ function scrComponenti() {
       ${(c.tavoli || []).length ? `<div class="cmp-r"><small>Tavoli tematici</small><div>${c.tavoli.map(t => `<a class="pl pb" href="#tavolo/${encodeURIComponent(t.id)}">${esc(t.nome)} · ${esc(t.ruolo)}</a>`).join("")}</div></div>` : ""}
       ${perc && (c.email || c.telefono) ? `<div class="cmp-r cmp-ct">${c.telefono ? `<a href="tel:${esc(c.telefono)}">${ic("tel")} ${esc(c.telefono)}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}">${ic("mail")} ${esc(c.email)}</a>` : ""}</div>` : ""}</div>`).join("")}</div></section>
     <div class="note">${ic("info")}<span>Zone e incarichi li assegnano i Coordinatori nel Gestionale. Le segnalazioni di una zona possono essere affidate al suo referente.</span></div>
-  </div>${nav("#profilo")}</main>`;
+  </div>${nav("#componenti")}</main>`;
   $("#cp-agg").onclick = async () => { await scaricaDirettivo(); scrComponenti(); };
 }
 function scrMessaggi() {
@@ -2398,7 +2466,7 @@ function route() {
   const h = location.hash.replace(/^#/, "");
   const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
   window.scrollTo(0, 0);
-  if (OSPITE() && (["direttivo", "riunioni", "riunione", "messaggi", "componenti", "documenti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
+  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "componenti", "documenti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
   if (OSPITE() && (!a || a === "home")) { scrHomeOspite(); return; }
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
@@ -2431,6 +2499,7 @@ function route() {
   else if (a === "qr") scrQr();
   else if (a === "tessera") scrTessera();
   else if (a === "tessera-qr") scrTesseraQr();
+  else if (a === "volontari") scrVolontariDir(b ? decodeURIComponent(b) : "");
   else scrHome();
 }
 window.addEventListener("hashchange", route);

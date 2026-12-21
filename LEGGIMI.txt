@@ -1,4 +1,4 @@
-APP DIRETTIVO 1.9.1 – per il Consiglio Direttivo di un Comitato di quartiere
+APP DIRETTIVO 1.10.0 – per il Consiglio Direttivo di un Comitato di quartiere
 =========================================================================
 
 App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
@@ -27,3 +27,12 @@ FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
 - Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
 - Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
   «Prendi in carico» e aggiornamenti dal Comune.
+
+NOVITÀ 1.10
+- Menu › «Attività dei volontari»: le attività che i Coordinatori pubblicano per i volontari dell'Albo,
+  con i referenti (1 o 2 componenti del Direttivo) e il numero di volontari che hanno risposto dall'App Cittadino.
+  Puoi aggiungerti come referente (fino a 2) o toglierti se resta un altro referente, e segnarti tra i partecipanti.
+  Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività.
+- Corretto il menu laterale su PC: la voce della pagina aperta resta accesa (prima «Dai Coordinatori», «Riunioni»
+  e «Componenti e zone» accendevano «Panoramica»; i documenti interni accendevano «Pratiche»).
+- Serve l'archivio 2.12.0 (Code.gs aggiornato e nuova versione del deployment).
