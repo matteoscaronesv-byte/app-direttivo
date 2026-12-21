@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.9.2";
+const VERSIONE = "1.9.4";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -1568,7 +1568,7 @@ function scrCondividi() {
 function scrCondividiQr() {
   app.innerHTML = `<main class="scr qrfull"><div class="qf">
     <a class="qf-x" href="#condividi" aria-label="Chiudi">${ic("close")}</a>
-    <h2>Scarica l'App Cittadino</h2><p class="qf-s">${esc(M.nome)}</p>
+    ${M.logoAppCittadino ? `<img class="qf-logo" src="${esc(M.logoAppCittadino)}" alt="App Cittadino">` : ""}<h2>Scarica l'App Cittadino</h2><p class="qf-s">${esc(M.nome)}</p>
     <div class="qf-q">${QR.svg(APP_CIT_(), 10)}</div>
     <b>Inquadra con la fotocamera del telefono</b><span>${esc(APP_CIT_().replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
     <small>Tieni la luminosità al massimo. Tocca × per tornare.</small></div></main>`;
@@ -2089,9 +2089,10 @@ function scanner(fatto) {
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-logo-zoom]"); if (!b) return; e.preventDefault();
   const t = (TV && TV.tavoli || []).find(x => x.id === b.dataset.logoZoom); if (t && t.logo) vediFoto(t.logo, "Logo del Tavolo «" + t.nome + "»"); });
 /* 1.9 intestazione dei documenti di un Tavolo: prima il Comitato (logo principale), poi il Tavolo */
-function intestaTavolo(t, titolo) {
-  return `<div class="card itv" role="banner"><div class="itv-c">${M.logo ? `<img src="${esc(M.logo)}" alt="Logo del ${esc(M.nome)}">` : ""}<span><small>${esc(M.etichetta || "Comitato")}</small><b>${esc(M.nome || "Comitato")}</b>${M.territorio ? `<em>${esc(M.territorio)}</em>` : ""}</span></div>
-    <div class="itv-t">${t ? (t.logo ? `<button type="button" class="tvl-z" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t)}</button>` : logoTav(t)) : ""}<span><small>Tavolo tematico</small><b>${esc(t ? t.nome : "")}</b></span>${titolo ? `<span class="itv-d">${esc(titolo)}</span>` : ""}</div></div>`;
+function intestaTavolo(t, titolo) {   // 1.9.3 solo i due loghi affiancati: Comitato e Tavolo
+  return `<div class="card itv" role="banner" aria-label="${esc((M.nome || "Comitato") + (t ? " – Tavolo " + t.nome : "") + (titolo ? " – " + titolo : ""))}">
+    ${M.logo ? `<img class="itv-lc" src="${esc(M.logo)}" alt="Logo del ${esc(M.nome)}">` : ""}
+    ${t ? (t.logo ? `<button type="button" class="tvl-z itv-lt" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t, "l")}</button>` : `<span class="itv-lt">${logoTav(t, "l")}</span>`) : ""}</div>`;
 }
 function vediFoto(src, titolo) {
   const o = document.createElement("div"); o.className = "fview"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", titolo || "Foto");

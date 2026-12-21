@@ -580,6 +580,18 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
 .inw-b{display:flex;align-items:center;gap:8px}.inw-b .in{flex:1;min-width:0}.inw-b .btn.sm{flex:none;height:36px;padding:0 12px;font-size:13px;width:auto}
 .arch-u{word-break:break-all;background:var(--bg,#f4f6fb);border-radius:10px;padding:8px 10px;font-size:12.5px}
 
+/* 1.9.3 intestazione resoconto / scheda: solo loghi del Comitato e del Tavolo affiancati */
+.itv{flex-direction:row!important;align-items:center;justify-content:center;gap:28px;padding:12px 16px!important}
+.itv .itv-lc{height:76px;width:auto;max-width:46%;object-fit:contain}
+.itv .itv-lt{display:flex;flex:none}.itv .itv-lt .tvl{width:60px;height:60px}
+@media (max-width:640px){.itv{gap:18px;padding:8px 12px!important}.itv .itv-lc{height:54px}.itv .itv-lt .tvl{width:44px;height:44px}}
+
+/* 1.9.4 logo App Cittadino sulla pagina del QR */
+.qf-logo{width:120px;height:120px;object-fit:contain;margin:0 auto 6px;display:block}
+/* 1.9.4 logo «App Direttivo» più leggibile nel menu laterale */
+@media (min-width:1024px){.side .side-logo{width:132px;margin:0 auto 6px}}
+@media (min-width:1024px) and (max-height:860px){.side .side-logo{width:104px;margin:0 auto 2px}}
+
 </style>
 </head>
 <body>
