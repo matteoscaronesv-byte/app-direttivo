@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.9.0";
+const VERSIONE = "1.9.2";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -141,6 +141,28 @@ const PUO_DOC = (t) => !!((PERM().interni || {})[t]);
 const RUOLO_TXT = { coordinatore: "Coordinatore: accesso completo", segretario: "Segretario/a: accesso completo", eletto: "Componente eletto: leggi tutto, lavori sugli incarichi",
   invitato: "Invitato senza voto: sola lettura, segnali e registri moduli cartacei", consigliere: "Consigliere comunale: sola lettura, prendi in carico le segnalazioni per il Comune" };
 /* 1.9 marchio: si applica a zone, confini, loghi e testi; arriva con l'accesso e si aggiorna quando l'archivio ne ha uno nuovo */
+/* 1.9.2 collegamento all'archivio con un link: indirizzo /exec oppure link d'invito «…#collega?a=<indirizzo>&k=<chiave>» */
+function leggiLink(t) {
+  t = String(t || "").trim(); if (!t) return null;
+  let a = "", k = "";
+  const h = t.match(/#collega\??(.*)$/);
+  if (h) { const q = new URLSearchParams(h[1]); a = q.get("a") || ""; k = q.get("k") || ""; }
+  else { const mk = t.match(/[#?&]k(?:ey)?=(CT-[A-Za-z0-9-]+)/); if (mk) k = mk[1]; a = t.replace(/[#?].*$/, ""); }
+  a = a.trim(); if (!/^https:\/\/\S+\/exec$/.test(a) && !/^http:\/\/localhost[:\/]\S*\/exec$/.test(a)) return { errore: true };
+  return { api: a, k: /^CT-/.test(k) ? k : "" };
+}
+const linkInvito = () => location.origin + location.pathname + "#collega?a=" + encodeURIComponent(API);
+async function provaArchivio(a) {
+  const r = await fetch(a + (a.indexOf("?") < 0 ? "?" : "&") + "ping=1", { cache: "no-store" }); const j = await r.json();
+  if (!j || !j.ok) throw new Error("L'indirizzo risponde ma non è l'archivio di un Comitato."); return j;
+}
+async function cambiaArchivio(nuovo, chiave) {
+  if (nuovo === API) { toast("Sei già collegato a questo archivio."); return; }
+  if (KEY && !await conferma("Collegare un altro archivio?", "Questo dispositivo viene scollegato dall'archivio attuale: per entrare nel nuovo serve la chiave personale di quel Comitato. Le segnalazioni non ancora inviate vanno perse.", "Collega il nuovo archivio")) return;
+  if (KEY) await esci(true);
+  API = nuovo; ls.set("api", API); if (chiave) ls.set("chiavePronta", chiave);
+  location.hash = ""; route(); toast("Archivio collegato: inserisci la tua chiave personale.");
+}
 function applicaMarchio(m) {
   if (m !== undefined) { M = Object.assign({}, M0, m || {}); try { localStorage.setItem("ctdir_marchio", JSON.stringify(m || {})); } catch (e) { } }
   EMAIL = M.email || ""; ZONE.splice(0, ZONE.length, ...(M.zone || []));
@@ -295,11 +317,11 @@ function scrAccesso() {
   app.innerHTML = `<main class="scr"><div class="cnt acc">
     <div class="acc-logo"><img src="${LOGO_APP}" alt="${esc(M.ver ? M.nomeEsteso + " – " : "")}App Direttivo"></div>
     <div style="text-align:center"><h2 class="h2">Accedi all'App Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
-    ${CFG.archivio ? "" : `<div class="f" data-f="a"><label for="a">Indirizzo dell'archivio del Comitato</label>
-      <div class="inw">${ic("doc")}<input class="in" id="a" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(API)}"></div>
-      <span class="hint">Lo trovi nel messaggio con la chiave o te lo dà un Coordinatore. Puoi incollare anche il link d'invito completo.</span></div>`}
+    ${CFG.archivio ? "" : `<div class="f" data-f="a"><label for="a">Link dell'archivio del Comitato</label>
+      <div class="inw inw-b">${ic("doc")}<input class="in" id="a" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(API)}"><button type="button" class="btn t sm" id="a-inc">Incolla</button></div>
+      <span class="hint">${API ? "Archivio già collegato: controlla e inserisci la chiave." : "Incolla il link che ti ha mandato un Coordinatore (o l'indirizzo che termina con /exec). Se hai aperto il link d'invito, è già scritto qui."}</span></div>`}
     <div class="f" data-f="k"><label for="k">Chiave personale</label>
-      <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value=""></div>
+      <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value="${esc(ls.get("chiavePronta", "") || "")}"></div>
       <span class="hint">Te l'ha consegnata un Coordinatore. Vale solo per te: non condividerla.</span></div>
     <button type="button" class="btn p" id="entra">Entra</button>
     <div class="note">${ic("info")}<span>Leggi i documenti interni, vedi le comunicazioni dei cittadini che ti assegnano i Coordinatori, la mappa e l'allerta, e invia segnalazioni e criticità.</span></div>
@@ -308,12 +330,15 @@ function scrAccesso() {
   </div></main>`;
   legaInstalla(app);
   const k = $("#k"), b = $("#entra");
+  const inc = $("#a-inc"); if (inc) inc.onclick = async () => { try { const t = await navigator.clipboard.readText(); const L = leggiLink(t);
+      if (!L || L.errore) { toast("Negli appunti non c'è un link dell'archivio."); return; } $("#a").value = L.api; if (L.k && !k.value) k.value = L.k; toast("Link incollato."); }
+    catch (e) { toast("Tieni premuto nel campo e scegli «Incolla»."); $("#a").focus(); } };
   k.onkeydown = (e) => { if (e.key === "Enter") b.click(); };
   b.onclick = async () => {
     const ai = $("#a"); let v = k.value.trim(); const f = k.closest(".f"); f.classList.remove("err"); $$(".em", app).forEach(x => x.remove()); $$(".f.err", app).forEach(x => x.classList.remove("err"));
-    if (ai) { let u = ai.value.trim(); const mk = u.match(/[#?&]k(?:ey)?=(CT-[A-Za-z0-9-]+)/); if (mk && !v) { v = mk[1]; k.value = v; } u = u.replace(/[#?].*$/, "");
-      if (!/^https:\/\/\S+\/exec$/.test(u) && !/^http:\/\/localhost[:\/]/.test(u)) { const fa = ai.closest(".f"); fa.classList.add("err"); fa.insertAdjacentHTML("beforeend", `<span class="em">Scrivi l'indirizzo completo: inizia con https:// e termina con /exec.</span>`); ai.focus(); return; }
-      API = u; }
+    if (ai) { const L = leggiLink(ai.value); if (L && L.k && !v) { v = L.k; k.value = v; }
+      if (!L || L.errore) { const fa = ai.closest(".f"); fa.classList.add("err"); fa.insertAdjacentHTML("beforeend", `<span class="em">Il link non è giusto: deve iniziare con https:// e contenere l'indirizzo dell'archivio che termina con /exec.</span>`); ai.focus(); return; }
+      API = L.api; ai.value = API; }
     if (!/^CT-[A-Za-z0-9-]{6,}$/.test(v)) { f.classList.add("err"); f.insertAdjacentHTML("beforeend", `<span class="em">Scrivi la chiave completa: inizia con CT-.</span>`); k.focus(); return; }
     b.disabled = true; b.textContent = "Verifica in corso…";
     KEY = v;
@@ -321,7 +346,7 @@ function scrAccesso() {
       const j = await call("whoami");
       const p = (j.operatore || {}).permessi || {};
       if (p.ente || p.comune) { KEY = ""; throw new Error("Questa è una chiave per gli uffici o per l'ente: l'App Direttivo è per i componenti del Consiglio Direttivo."); }
-      OP = j.operatore; ls.set("chiave", KEY); ls.set("operatore", OP); ls.set("api", API);
+      OP = j.operatore; ls.set("chiave", KEY); ls.set("operatore", OP); ls.set("api", API); ls.del("chiavePronta");
       await aggiornaMarchio();
       if (j.istruzioni) { mostraIstruzioni(j.istruzioni, () => dopoAccesso()); return; }
       dopoAccesso();
@@ -390,7 +415,7 @@ function scrHome() {
     ${prossimaSeduta() ? bannerSeduta(prossimaSeduta()) : ""}
     ${(MDIR || []).filter(m => !m.letto).length ? `<a class="li pr msg-h" href="#messaggi" id="home-msg"><span class="ic c-blu">${ic("mail")}</span><span style="flex:1;min-width:0"><small>DAI COORDINATORI · ${(MDIR || []).filter(m => !m.letto).length} DA LEGGERE</small><b>${esc((MDIR || []).filter(m => !m.letto)[0].oggetto)}</b></span>${ic("next")}</a>` : ""}
     <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
-      <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Assegnate a me</b><small>${nuove.length ? nuove.length + " da vedere · " : ""}${aperte.length} in corso</small></span></a>
+      <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Pratiche</b><small>${nuove.length ? nuove.length + " affidate a te da vedere · " : ""}${aperte.length} affidate in corso</small></span></a>
       <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Segnala come Direttivo</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
       <a class="mc c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span><b>Criticità sul territorio</b><small>Allagamenti, frane, alberi</small></span></a>
       <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e criticità</small></span></a>
@@ -857,6 +882,8 @@ async function scrProfilo(giaAgg) {
       ${rigaP("#condividi", "share", "Condividi l'App Cittadino", "QR code ingrandito e link")}
       <button type="button" class="prr" id="istr">${ic("shield")}<span><b>Istruzioni privacy</b><small>Accettate al primo accesso: rileggile</small></span>${ic("next")}</button>
       ${rigaP("", "shield", "Chiave collegata", KEY.slice(0, 7) + "…–" + KEY.slice(-4) + " · su questo dispositivo")}
+      <button type="button" class="prr" id="arch">${ic("doc")}<span><b>Archivio del Comitato</b><small>${esc((API.match(/\/s\/([^/]{6})/) || [])[1] ? "Collegato · …/s/" + API.match(/\/s\/([^/]{6})/)[1] + "…/exec" : API ? "Collegato" : "Non collegato")} · tocca per incollare un altro link</small></span>${ic("next")}</button>
+      ${GUIDA() && !CFG.archivio ? `<button type="button" class="prr" id="arch-inv">${ic("share")}<span><b>Link d'invito per un componente</b><small>Apre l'app già collegata all'archivio: la chiave la consegni a parte</small></span>${ic("next")}</button>` : ""}
       <button type="button" class="prr" id="agg-p">${ic("refresh")}<span><b>Aggiorna ora</b><small>${SYNC.t ? "Ultimo aggiornamento " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai"}</small></span></button>
     </div>
     <button type="button" class="btn s" id="esci">Scollega questo dispositivo</button>
@@ -867,6 +894,22 @@ async function scrProfilo(giaAgg) {
   legaInstalla(app);
   if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#profilo") scrProfilo(true); });
   $("#esci").onclick = () => esci();
+  $("#arch").onclick = () => {
+    const o = modale(`<h2>Archivio del Comitato</h2><p>Indirizzo attuale:</p><p class="hint arch-u">${esc(API || "nessuno")}</p>
+      <div class="f"><label for="ar-l">Nuovo link o indirizzo dell'archivio</label><input class="in" id="ar-l" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></div>
+      <button type="button" class="btn t" id="ar-inc">Incolla dagli appunti</button>
+      <button type="button" class="btn p" id="ar-ok">Collega</button><button type="button" class="btn t" id="ar-no">Annulla</button>`);
+    o.querySelector("#ar-no").onclick = () => chiudiModale();
+    o.querySelector("#ar-inc").onclick = async () => { try { o.querySelector("#ar-l").value = (await navigator.clipboard.readText()).trim(); } catch (e) { toast("Tieni premuto nel campo e scegli «Incolla»."); } };
+    o.querySelector("#ar-ok").onclick = async (e) => { const L = leggiLink(o.querySelector("#ar-l").value);
+      if (!L || L.errore) { toast("Il link non è giusto: deve contenere l'indirizzo che termina con /exec."); return; }
+      e.target.disabled = true; e.target.innerHTML = `<span class="spin sm"></span> Controllo…`;
+      try { await provaArchivio(L.api); chiudiModale(); await cambiaArchivio(L.api, L.k); }
+      catch (x) { e.target.disabled = false; e.target.textContent = "Collega"; toast(x instanceof TypeError ? "Non riesco a raggiungere questo indirizzo: controlla il link e la connessione." : x.message); } };
+  };
+  const inv = $("#arch-inv"); if (inv) inv.onclick = async () => { const u = linkInvito();
+    if (navigator.share) { try { await navigator.share({ title: "App Direttivo", text: "Apri questo link per collegare l'App Direttivo all'archivio del " + M.nome + ". La chiave personale te la consegno a parte.", url: u }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    try { await navigator.clipboard.writeText(u); toast("Link d'invito copiato: incollalo in un messaggio."); } catch (e) { modale(`<h2>Link d'invito</h2><p class="hint arch-u">${esc(u)}</p><button type="button" class="btn p" onclick="chiudiModale()">Chiudi</button>`); } };
   $("#agg-p").onclick = async () => { toast("Aggiornamento in corso…"); await sincronizza(true); await eventoStato(); await tesseraAggiorna(); scrProfilo(true); };
   $("#istr").onclick = async () => { try { const j = await call("privacy_istruzioni"); const i = j.istruzioni; if (!i) { toast("Nessuna istruzione in vigore."); return; }
     const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(i.versione)}</p><div class="inf-t">${esc(i.testo || "")}</div><button type="button" class="btn p" id="i-ok">Chiudi</button>`); o.classList.add("full"); o.querySelector("#i-ok").onclick = chiudiModale; }
@@ -1723,7 +1766,7 @@ function scrMenu() {
     <section class="sec"><div class="lbl">Funzioni</div><div class="mgr">${[["#assegnate", "list", "c-blu", "Affidate a me", "Segnalazioni da portare al Comune"], ["#segnala/nuova", "segnala", "c-ver", "Invia una segnalazione", "Come i cittadini"], ["#mappa", "map", "c-vio", "Mappa", "Pratiche e confini"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Sola lettura"], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR e link"], ["#avvisi", "bell", "c-ara", "Notifiche", "Incarichi e aggiornamenti"], ["#profilo", "key", "c-vio", "Profilo", "Chiave e dispositivo"]].map(([h, i, c, l, d]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${ic(i)}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>
     <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · accesso ospite</p></div>${nav("#menu")}</main>`; return; }
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
-  const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Pratiche affidate a te o al tuo Tavolo", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
+  const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
     ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
     ["Territorio e cittadini", [["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
@@ -2047,7 +2090,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest && e.targ
   const t = (TV && TV.tavoli || []).find(x => x.id === b.dataset.logoZoom); if (t && t.logo) vediFoto(t.logo, "Logo del Tavolo «" + t.nome + "»"); });
 /* 1.9 intestazione dei documenti di un Tavolo: prima il Comitato (logo principale), poi il Tavolo */
 function intestaTavolo(t, titolo) {
-  return `<div class="card itv"><div class="itv-c">${M.logo ? `<img src="${esc(M.logo)}" alt="Logo del ${esc(M.nome)}">` : ""}<span><small>${esc(M.etichetta || "Comitato")}</small><b>${esc(M.nome || "Comitato")}</b>${M.territorio ? `<em>${esc(M.territorio)}</em>` : ""}</span></div>
+  return `<div class="card itv" role="banner"><div class="itv-c">${M.logo ? `<img src="${esc(M.logo)}" alt="Logo del ${esc(M.nome)}">` : ""}<span><small>${esc(M.etichetta || "Comitato")}</small><b>${esc(M.nome || "Comitato")}</b>${M.territorio ? `<em>${esc(M.territorio)}</em>` : ""}</span></div>
     <div class="itv-t">${t ? (t.logo ? `<button type="button" class="tvl-z" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t)}</button>` : logoTav(t)) : ""}<span><small>Tavolo tematico</small><b>${esc(t ? t.nome : "")}</b></span>${titolo ? `<span class="itv-d">${esc(titolo)}</span>` : ""}</div></div>`;
 }
 function vediFoto(src, titolo) {
@@ -2157,7 +2200,7 @@ function scrStampa(k) {
     try { const f = await stampaFile(k, "pdf"); const fr = $(".stp-if"); if (fr) fr.src = f.url + "#view=FitH";
       const im = $(".stp-img"); if (im) { try { im.src = (await stampaFile(k, "jpg")).url; } catch (e) { im.replaceWith(Object.assign(document.createElement("p"), { className: "hint", textContent: "Anteprima non disponibile: usa «Scarica il PDF»." })); } }
       if (att) att.remove(); }
-    catch (e) { if (att) att.innerHTML = esc(e instanceof ErrRete ? "Serve la connessione per il primo uso di questo file." : e.message + " Un Coordinatore lo aggiunge importando il marchio del Comitato dal Gestionale."); }
+    catch (e) { if (att) att.innerHTML = esc(e instanceof ErrRete ? "Serve la connessione per il primo uso di questo file." : e.message + " Va aggiunto ai dati del Comitato nel progetto Apps Script dell'archivio (Marchio_stampa.html)."); }
   })();
   const pr = $("#stp-print");
   if (pr) pr.onclick = () => { const f = $(".stp-if"); try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;width:0;height:0;border:0"; fr.src = (stampaMem.get(k + ".pdf") || {}).url || ""; document.body.append(fr); fr.onload = () => { try { fr.contentWindow.print(); } catch (x) { toast("Usa «Scarica il PDF» e stampalo."); } }; } };
@@ -2302,6 +2345,7 @@ function scrSchedaTavolo(tid) {
   if (!dz || dz.tipo !== "sch" || dz.tid !== tid) dz = ls.get(kb, null) || { tipo: "sch", tid, token: token(), v: { resp_nome: t.referente || "", vice_nome: t.vice || "", zona: [], sic_lavori: "No" } };
   const salva = () => ls.set(kb, dz);
   app.innerHTML = `<main class="scr">${topbar("Nuova scheda progetto", "#tavolo/" + encodeURIComponent(tid), "", t.nome)}<div class="cnt dzf" id="frm">
+    ${intestaTavolo(t, "Scheda progetto")}
     <div class="note">${ic("info")}<span>La scheda descrive l'intervento che il Tavolo propone. La approva il Direttivo (sezione 8, a cura del Segretario); fasi, sicurezza dettagliata e firme si completano dal Gestionale.</span></div>
     <section class="sec"><div class="lbl">Dati generali</div>${fI("titolo", "Titolo del progetto", true, "text", "es. Aiuole di via Torcello")}${fChips("zona", "Zona interessata", true, SCH_ZONE, true)}${fI("luogo", "Luogo dell'intervento", true, "area", "Via, piazza, area verde…")}</section>
     <section class="sec"><div class="lbl">Descrizione</div>${fI("problema", "Problema o bisogno", true, "area")}${fI("obiettivo", "Obiettivo", true, "area")}${fI("interventi", "Interventi previsti", true, "area")}${fI("beneficiari", "Chi ne beneficia", false, "area")}${fI("risultato_atteso", "Risultato atteso", false, "area")}</section>
@@ -2328,6 +2372,10 @@ function scrSchedaTavolo(tid) {
 /* ---------------- percorsi ---------------- */
 function route() {
   chiudiModale();
+  if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
+    if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
+    else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
+    else { cambiaArchivio(L.api, L.k); return; } }
   if (!KEY || !OP) { scrAccesso(); return; }
   const h = location.hash.replace(/^#/, "");
   const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));

@@ -1,11 +1,11 @@
-APP DIRETTIVO 1.9 – per il Consiglio Direttivo di un Comitato di quartiere
+APP DIRETTIVO 1.9.1 – per il Consiglio Direttivo di un Comitato di quartiere
 =========================================================================
 
 App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
 nome, logo, zone, confini, recapiti o documenti di alcun Comitato.
 Tutto questo arriva dall'archivio del Comitato (app web Apps Script) dopo l'accesso
-con la chiave personale, ed è importato dai Coordinatori nel Gestionale
-(Impostazioni › Dati del Comitato › file «marchio-comitato.json», che NON va pubblicato).
+con la chiave personale. I dati stanno nel progetto Apps Script dell'archivio
+(file riservati Marchio.gs e Marchio_*.html, accanto a Code.gs): nessuno deve importarli.
 
 PUBBLICARE SU GITHUB PAGES (una volta)
 1. Crea un repository (es. «app-direttivo») e carica TUTTI i file di questa cartella.

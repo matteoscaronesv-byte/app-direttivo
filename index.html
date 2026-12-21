@@ -566,6 +566,20 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
 .itv-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--primary-soft,#eef2ff);border-top:1px solid var(--border)}.itv-t .tvl{width:36px;height:36px}.itv-t b{font-size:14.5px}
 .itv-d{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--primary)}
 
+/* 1.9.1 l'intestazione Comitato + Tavolo resta in cima mentre si compila (sotto la barra del titolo) */
+#frm>.itv{position:sticky;top:calc(var(--fdir) + env(safe-area-inset-top) + 57px);z-index:4;box-shadow:0 8px 18px -14px rgba(16,22,35,.45)}
+#frm>.itv .itv-c{padding:10px 14px}#frm>.itv .itv-c img{width:52px;height:52px}
+@media (max-width:640px){#frm>.itv .itv-c em{display:none}#frm>.itv .itv-c b{font-size:15px}#frm>.itv .itv-t{padding:8px 14px}#frm>.itv .itv-d{margin-left:0;width:100%}}
+@media (min-width:1024px){#frm>.itv{top:calc(var(--fdir) + 65px)}}
+
+/* 1.9.1 i filtri vanno a capo invece di uscire dallo schermo */
+.scr .tabs{flex-wrap:wrap;overflow:visible}
+@media (max-width:640px){#frm>.itv .itv-c{padding:7px 12px;gap:10px}#frm>.itv .itv-c img{width:38px;height:38px}#frm>.itv .itv-c b{font-size:13.5px}#frm>.itv .itv-t{padding:6px 12px}#frm>.itv .itv-t .tvl{width:30px;height:30px}#frm>.itv .itv-d{display:none}}
+
+/* 1.9.2 collegamento all'archivio con un link */
+.inw-b{display:flex;align-items:center;gap:8px}.inw-b .in{flex:1;min-width:0}.inw-b .btn.sm{flex:none;height:36px;padding:0 12px;font-size:13px;width:auto}
+.arch-u{word-break:break-all;background:var(--bg,#f4f6fb);border-radius:10px;padding:8px 10px;font-size:12.5px}
+
 </style>
 </head>
 <body>
