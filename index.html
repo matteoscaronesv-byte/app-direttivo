@@ -616,6 +616,13 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
 .ph .t.fo.ld{position:relative}.ph .t.fo.ld::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;border-top-color:var(--primary);animation:gira 1s linear infinite}
 .rowl.fl .fl-ic{flex:none;width:34px;height:34px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center}.rowl.fl .fl-ic svg{width:18px;height:18px}
 .cnt.apn-cnt{max-width:1120px}
+
+/* 1.12 tabella dei referenti di zona */
+.rz-w{background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden}.rz{width:100%;border-collapse:collapse;font-size:14.5px}.rz th{text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);padding:10px 16px;background:#F6F7F9}.rz td{padding:11px 16px;border-top:1px solid var(--border);vertical-align:middle}.rz tr.seg td{border-top:0;padding-top:0}
+.rz b,.rz small{display:block;line-height:1.3}.rz small{font-size:12.5px;color:var(--muted);font-weight:400}.rz-z{width:42%}.rz-z b{font-weight:700}.rz-r>span{display:flex;align-items:center;gap:10px}.rz-r b{font-weight:600}.rz-r .io b{color:var(--primary)}
+.rz-c{width:1%;white-space:nowrap;text-align:right}.rz-c a{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--primary-soft,#eef2ff);color:var(--primary);margin-left:8px}.rz-c svg{width:19px;height:19px}.rz .lib td{background:#FCFCFD;color:var(--muted)}.rz .lib .rz-z b{font-weight:600}.rz .lib em{font-style:normal;font-size:13.5px}
+@media(max-width:699px){.rz thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rz,.rz tbody{display:block}.rz tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:13px 14px;border-top:1px solid var(--border)}.rz tr:first-child,.rz tr.seg{border-top:0}.rz tr.seg{padding-top:0}.rz td,.rz tr.seg td{padding:0;border:0;width:auto}.rz .rz-z{grid-column:1/-1}.rz tr.seg .rz-z{display:none}.rz .rz-c{align-self:center}.rz .lib{gap:1px}.rz .lib td{background:none}}
+.tv-ck{margin:6px 0 0;min-height:44px;align-items:center}.lb2{display:block;font-weight:600;font-size:14px;margin-bottom:2px}
 /* Appunti (2.13): stile Notion. Colore d'accento dal programma ospite: --apn-a / --apn-as */
 .apn{--apn-a:#8b1e1e;--apn-as:#fbeeee;--apn-l:#e9e7e3;--apn-m:#6f6e69;font-size:14.5px;color:#2b2a27}
 .apn *{box-sizing:border-box}.apn button,.apn input,.apn textarea{font:inherit;color:inherit}.apn-i{display:inline-flex;flex:none}
@@ -672,6 +679,11 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
   .apn.apn-ov{place-items:end center;padding:0}.apn-dl{border-radius:20px 20px 0 0;width:100%;padding-bottom:calc(22px + env(safe-area-inset-bottom))}.apn-az .apn-b{flex:1;min-height:48px}
 }
 @media (prefers-reduced-motion:reduce){.apn-sp{animation-duration:3s}}
+
+/* 2.15 riunioni */
+.apn-od{font-style:normal;font-size:13px;color:var(--apn-a);font-weight:600}.apn-sed{margin:16px 0}.apn-sed>h3{font-size:16px;margin:0 0 8px}.apn-sd{border:1px solid var(--apn-l);border-radius:12px;background:#fff;padding:12px 14px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.apn-sh{flex:1 1 240px;min-width:0;display:flex;gap:10px;align-items:flex-start}.apn-sh b,.apn-sh small{display:block;overflow-wrap:anywhere}.apn-sf{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.apn-sf .apn-b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.apn-pt .apn-b{min-width:0}.apn-pt .apn-b span:last-child{white-space:normal;line-height:1.2;text-align:left}
 .apn{--apn-a:var(--primary);--apn-as:var(--primary-soft)}
 
 </style>
