@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.13.0";
+const VERSIONE = "1.14.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -263,6 +263,9 @@ async function eventoStato() {
 
 /* ---------------- interfaccia comune ---------------- */
 const app = $("#app");
+/* 1.14 loghi di Consiglio Direttivo e Tavoli tematici dal marchio dell'archivio; senza loghi restano le icone */
+const icL = (i) => { const l = i === "@dir" ? M.logoDirettivo : i === "@tav" ? M.logoTavoli : ""; return l ? `<img class="lg-o" src="${esc(l)}" alt="">` : ic(i === "@dir" || i === "@tav" ? "persone" : i); };
+const lgTop = (k) => M[k] ? `<img class="lg-top" src="${esc(M[k])}" alt="${k === "logoTavoli" ? "Logo dei Tavoli tematici" : "Logo del Consiglio Direttivo"}">` : "";
 function topbar(titolo, back, azione, sotto) {
   return `<header class="top">${back ? `<a class="ib" href="${back}" aria-label="Indietro">${ic("back")}</a>` : `<span class="ib"></span>`}<div class="tt"><h1>${esc(titolo)}</h1>${sotto ? `<small>${esc(sotto)}</small>` : ""}</div>${azione || '<span class="ib"></span>'}</header>`;
 }
@@ -1469,6 +1472,7 @@ function scrRiunioni() {
   const rigaS = (s) => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Seduta n. ${esc(s.numero)}${s.tipo === "Urgente" ? " · urgente" : ""}</small><b>${esc(quandoSed(s))}</b>
     <span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : /Convocata/.test(s.stato) ? `<span class="pl pr2">Da rispondere</span>` : ""}</span></span>${ic("next")}</a>`;
   app.innerHTML = `<main class="scr">${topbar("Riunioni del Direttivo", "#direttivo", `<button type="button" class="ib" id="rn-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
+    ${lgTop("logoDirettivo")}
     ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare le convocazioni.</p>` : ""}
     <section class="sec"><div class="lbl">Prossime sedute</div>${prossime.length ? prossime.map(rigaS).join("") : `<p class="hint">Nessuna seduta convocata. Il Direttivo si riunisce di norma una volta al mese e comunque almeno ogni due mesi.</p>`}</section>
     ${mieiTavoli().length ? bloccoTavoli() : ""}
@@ -1769,23 +1773,23 @@ function laterale(on) {
 
 /* ---------------- 1.7 scheda «Direttivo» e scheda «Menu» ---------------- */
 function vce(h, i, c, t, d, b) {
-  return `<a class="li pr vce" href="${h}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1;min-width:0"><b>${esc(t)}</b><em>${esc(d)}</em></span>${b ? `<span class="vce-n">${b}</span>` : ""}${ic("next")}</a>`;
+  return `<a class="li pr vce" href="${h}"><span class="ic ${c}">${icL(i)}</span><span style="flex:1;min-width:0"><b>${esc(t)}</b><em>${esc(d)}</em></span>${b ? `<span class="vce-n">${b}</span>` : ""}${ic("next")}</a>`;
 }
 function scrDirettivo() {
   const ps = prossimaSeduta(), nDoc = ITEMS.filter(i => INTERNI.includes(i.type)).length, M = mieiTavoli(), z = mieZone(), nl = nonLetti();
   const firme = daFare().filter(d => /^#riun/.test(d.h)).length;
   app.innerHTML = `<main class="scr"><div class="cnt">
-    <div><h2 class="h2">Consiglio Direttivo</h2><p class="sub">Messaggi, riunioni, Tavoli, componenti e documenti</p></div>
+    <div class="lg-h">${lgTop("logoDirettivo")}<div><h2 class="h2">Consiglio Direttivo</h2><p class="sub">Messaggi, riunioni, Tavoli, componenti e documenti</p></div></div>
     ${ps ? bannerSeduta(ps) : ""}
     <section class="sec"><div class="lbl">Comunicazioni e riunioni</div>
       ${vce("#messaggi", "mail", "c-blu", "Dai Coordinatori", nl ? nl + (nl === 1 ? " messaggio da leggere" : " messaggi da leggere") : "Comunicazioni interne al Direttivo", nl)}
       ${vce("#riunioni", "cal", "c-vio", "Riunioni del Direttivo", ps ? "Prossima: " + quandoSed(ps) : firme ? firme + " richieste da firmare" : "Convocazioni, presenze e richieste di convocazione", firme)}
-      ${vce("#tavoli", "persone", "c-ver", "Tavoli tematici", M.length ? "I tuoi Tavoli: " + M.map(t => t.nome).join(", ") : "Chiedi di entrare in un Tavolo", (TV && TV.tavoli || []).filter(t => t.ruolo).reduce((n, t) => n + (t.richieste || []).length + (t.inoltri || []).length, 0))}
+      ${vce("#tavoli", "@tav", "c-ver", "Tavoli tematici", M.length ? "I tuoi Tavoli: " + M.map(t => t.nome).join(", ") : "Chiedi di entrare in un Tavolo", (TV && TV.tavoli || []).filter(t => t.ruolo).reduce((n, t) => n + (t.richieste || []).length + (t.inoltri || []).length, 0))}
     </section>
     ${M.length ? bloccoTavoli() : ""}
     <section class="sec"><div class="lbl">Persone e documenti</div>
       ${vce("#appunti", "nota", "c-ara", "Appunti", "Idee, problemi e cose da fare: personali o del Direttivo")}
-      ${vce("#componenti", "persone", "c-ver", "Componenti e zone", z.length ? "Sei referente di zona: " + z.join(", ") : "Referenti di zona e incarichi")}
+      ${vce("#componenti", "@dir", "c-ver", "Componenti e zone", z.length ? "Sei referente di zona: " + z.join(", ") : "Referenti di zona e incarichi")}
       ${vce("#documenti", "doc", "c-ros", "Documenti interni", (nDoc ? nDoc + " documenti · " : "") + "verbali, resoconti, schede, patti")}
     </section>
   </div>${nav("#direttivo")}</main>`;
@@ -1801,23 +1805,23 @@ function scrHomeOspite() {
       <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Affidate a me</b><small>${aperte.length} in corso</small></span></a>
       <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Invia una segnalazione</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
       <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e confini dei comitati</small></span></a>
-      <a class="mc c-ara" href="#tavoli"><span class="ic">${ic("persone")}</span><span><b>Tavoli tematici</b><small>Lavori e proposte del Comitato</small></span></a>
+      <a class="mc c-ara" href="#tavoli"><span class="ic">${icL("@tav")}</span><span><b>Tavoli tematici</b><small>Lavori e proposte del Comitato</small></span></a>
     </div></section>
     ${ass.length ? `<section class="sec"><div class="lbl">Affidate a me</div>${ass.sort((x, y) => tms(y.aggiornato || y.ricevuto) - tms(x.aggiornato || x.ricevuto)).slice(0, 6).map(i => riga(i)).join("")}</section>` : ""}
   </div>${nav("#home")}</main>`;
 }
 function scrMenu() {
   if (OSPITE()) { app.innerHTML = `<main class="scr"><div class="cnt"><a class="side-u menu-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span style="flex:1"><b>${esc(OP ? OP.nome : "")}</b><small>Consigliere comunale · ospite</small></span>${ic("next")}</a>
-    <section class="sec"><div class="lbl">Funzioni</div><div class="mgr">${[["#assegnate", "list", "c-blu", "Affidate a me", "Segnalazioni da portare al Comune"], ["#segnala/nuova", "segnala", "c-ver", "Invia una segnalazione", "Come i cittadini"], ["#mappa", "map", "c-vio", "Mappa", "Pratiche e confini"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Sola lettura"], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR e link"], ["#avvisi", "bell", "c-ara", "Notifiche", "Incarichi e aggiornamenti"], ["#profilo", "key", "c-vio", "Profilo", "Chiave e dispositivo"]].map(([h, i, c, l, d]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${ic(i)}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>
+    <section class="sec"><div class="lbl">Funzioni</div><div class="mgr">${[["#assegnate", "list", "c-blu", "Affidate a me", "Segnalazioni da portare al Comune"], ["#segnala/nuova", "segnala", "c-ver", "Invia una segnalazione", "Come i cittadini"], ["#mappa", "map", "c-vio", "Mappa", "Pratiche e confini"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Sola lettura"], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR e link"], ["#avvisi", "bell", "c-ara", "Notifiche", "Incarichi e aggiornamenti"], ["#profilo", "key", "c-vio", "Profilo", "Chiave e dispositivo"]].map(([h, i, c, l, d]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${icL(i)}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>
     <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · accesso ospite</p></div>${nav("#menu")}</main>`; return; }
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
   const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
+    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "@dir", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
     ["Territorio e cittadini", [["#volontari", "volontari", "c-ver", "Attività dei volontari", volSub(), volDaVedere()], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
   app.innerHTML = `<main class="scr"><div class="cnt">
     <a class="side-u menu-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span style="flex:1"><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")} · Consiglio Direttivo</small></span>${ic("next")}</a>
-    ${G.map(([t, V]) => `<section class="sec"><div class="lbl">${esc(t)}</div><div class="mgr">${V.map(([h, i, c, l, d, b]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${ic(i)}${b ? `<span class="mvo-n">${b}</span>` : ""}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>`).join("")}
+    ${G.map(([t, V]) => `<section class="sec"><div class="lbl">${esc(t)}</div><div class="mgr">${V.map(([h, i, c, l, d, b]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${icL(i)}${b ? `<span class="mvo-n">${b}</span>` : ""}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>`).join("")}
     <p class="hint" style="text-align:center">App Direttivo ${VERSIONE}</p>
   </div>${nav("#menu")}</main>`;
 }
@@ -2123,8 +2127,8 @@ const APPUNTI = (function () {
     /* 2.15 si può inoltrare di nuovo dopo la riunione che l'ha discusso, o se il Tavolo l'ha già chiuso */
     const gia = new Map((a.inoltri || []).filter(i => i.seduta ? i.seduta.data >= oggi() : ["Da valutare", "Presa in carico"].includes(i.stato)).map(i => [i.tavolo, i]));
     const nota = h("textarea", { rows: "2", maxlength: "300", id: "apn-nota", placeholder: "Cosa chiedi (facoltativo)" }), ok = h("button", { type: "button", class: "apn-b pri", id: "apn-inv", disabled: true }, "Inoltra");
-    const dove = [{ id: "Direttivo", nome: "Consiglio Direttivo", materia: "Lo leggono tutti i componenti", logo: "" }, ...T];
-    const L = h("div", { class: "apn-tv" }, dove.map(t => { const g = gia.get(t.id), c = h("input", { type: "checkbox", value: t.id, disabled: !!g, onchange: () => { ok.disabled = !L.querySelector("input:checked"); } }); return h("label", { class: g ? "gia" : "" }, c, t.logo ? h("img", { src: t.logo, alt: "" }) : h("span", { class: "apn-lg" }, t.id === "Direttivo" ? "CD" : t.nome.slice(0, 1)), h("span", {}, h("b", {}, t.nome), h("small", {}, g ? "Già inoltrato. " + riunione(g) : t.materia))); }));
+    const dove = [{ id: "Direttivo", nome: "Consiglio Direttivo", materia: "Lo leggono tutti i componenti", logo: lgM("logoDirettivo") }, ...T];
+    const L = h("div", { class: "apn-tv" }, dove.map(t => { const g = gia.get(t.id), c = h("input", { type: "checkbox", value: t.id, disabled: !!g, onchange: () => { ok.disabled = !L.querySelector("input:checked"); } }); return h("label", { class: g ? "gia" : "" }, c, t.logo || (t.id !== "Direttivo" && lgM("logoTavoli")) ? h("img", { src: t.logo || lgM("logoTavoli"), alt: "" }) : h("span", { class: "apn-lg" }, t.id === "Direttivo" ? "CD" : t.nome.slice(0, 1)), h("span", {}, h("b", {}, t.nome), h("small", {}, g ? "Già inoltrato. " + riunione(g) : t.materia))); }));
     const o = finestra("Inoltra l'appunto", h("p", {}, "Chi lo riceve lo legge subito, con i suoi allegati. Entra da solo nell'ordine del giorno della prossima convocazione, che lo allega in PDF."), L,
       h("p", { class: "apn-nota" }, "Se lo inoltri a un Tavolo lo leggono anche aderenti, volontari ed esterni che vi partecipano, dall'App Cittadino. L'appunto diventa visibile a tutto il Direttivo: togli prima i dati personali dei cittadini."), h("label", { class: "apn-lb" }, "Messaggio", nota), h("div", { class: "apn-az" }, ok, h("button", { type: "button", class: "apn-b", onclick: () => o.remove() }, "Annulla")));
     ok.onclick = async () => { ok.disabled = true; ok.textContent = "Inoltro…"; try { const id = await conId(), r = await H.call("appunto_inoltra", { id, tavoli: [...L.querySelectorAll("input:checked")].map(x => x.value), nota: nota.value.trim() }); o.remove(); H.toast("Inoltrato: " + r.tavoli.join(", ") + ".", "ok"); if (H.inoltrato) H.inoltrato(); if (P !== p) return; a.inoltri = r.appunto.inoltri; a.pubblicato = r.appunto.pubblicato; pagina(); } catch (e) { ok.disabled = false; ok.textContent = "Inoltra"; err(e); } };
@@ -2134,6 +2138,7 @@ const APPUNTI = (function () {
     try { clearTimeout(p.t); p.camp = {}; if (p.corso) await p.corso; p.camp = {}; if (a.id) await H.call("appunto_elimina", { id: a.id }); bz.set(a.id, null); P = null; D = null; H.toast("Pagina eliminata.", "ok"); vaiA(null); } catch (e) { err(e); }
   }
 
+  const lgM = (k) => { try { return (typeof MARCHIO !== "undefined" ? MARCHIO : M)[k] || ""; } catch (e) { return ""; } };      // 2.16 loghi dal marchio dell'archivio
   /* 2.15 dove si discute l'appunto: riunione già convocata o prossima convocazione */
   const riunione = (i) => i.seduta ? (i.seduta.data < oggi() ? "Discusso nella riunione n. " : "All'ordine del giorno della riunione n. ") + i.seduta.numero + " del " + dIt(i.seduta.data) + "." : ["Da valutare", "Presa in carico"].includes(i.stato) ? "Entra nella prossima convocazione." : "";
   /* appunti allegati a una convocazione: copia PDF e file, come sono stati inviati. Usato nelle pagine delle riunioni delle due app. */
@@ -2476,6 +2481,7 @@ function scrComponenti() {
   const zon = [...ZONE.filter(x => z[x] || !/^fuori dal/i.test(x)), ...Object.keys(z).filter(x => !ZONE.includes(x))], conRef = zon.filter(x => z[x]), libere = zon.filter(x => !z[x]);
   const io = OP && OP.nome, perc = GUIDA();
   app.innerHTML = `<main class="scr">${topbar("Componenti del Direttivo", "#direttivo", `<button type="button" class="ib" id="cp-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Referenti di zona e incarichi")}<div class="cnt cmp">
+    ${lgTop("logoDirettivo")}
     ${!C.length ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i componenti.</p>` : ""}
     <section class="sec"><div class="lbl">Referenti di zona · ${conRef.length} su ${zon.length}</div>
       <div class="rz-w"><table class="rz${perc ? " cc" : ""}"><thead><tr><th scope="col">Zona</th><th scope="col">Referente</th>${perc ? `<th scope="col">Contatti</th>` : ""}</tr></thead><tbody>
@@ -2580,7 +2586,7 @@ function scrStampa(k) {
 
 /* ---------------- 1.8 Tavoli tematici: elenco, richiesta di entrare, logo, schede progetto, resoconto e scheda dal telefono ---------------- */
 const inizT = (n) => String(n || "").split(/[\s,]+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "T";
-const logoTav = (t, cls) => t.logo ? `<img class="tvl ${cls || ""}" src="${esc(t.logo)}" alt="">` : `<span class="tvl v ${cls || ""}" aria-hidden="true">${esc(inizT(t.nome))}</span>`;
+const logoTav = (t, cls) => t.logo || M.logoTavoli ? `<img class="tvl ${cls || ""}" src="${esc(t.logo || M.logoTavoli)}" alt="">` : `<span class="tvl v ${cls || ""}" aria-hidden="true">${esc(inizT(t.nome))}</span>`;
 const sonoNelTavolo = (t) => !!(t.ruolo || t.membro || (OP && String(t.nucleo || "").includes(OP.nome)));
 function scrTavoli() {
   const T = (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso"), M = T.filter(sonoNelTavolo), A = T.filter(t => !sonoNelTavolo(t));
@@ -2589,6 +2595,7 @@ function scrTavoli() {
       <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"} · ${(t.schede || []).length} ${(t.schede || []).length === 1 ? "scheda" : "schede"}</em>${t.stato !== "Attivo" ? plx(t.stato) : ""}${(t.richieste || []).length && t.ruolo ? plx((t.richieste.length) + " da decidere", "pa") : ""}</span></span>${ic("next")}</a>
       ${!OSPITE() && !sonoNelTavolo(t) && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<span class="tvc-r">${plx("Richiesta inviata il " + String(mr.t || "").slice(0, 10), "pa")}</span>` : `<button type="button" class="btn s2 tvc-b" data-entra="${esc(t.id)}">${ic("persone")} Chiedi di entrare</button>`) : ""}</div>`; };
   app.innerHTML = `<main class="scr">${topbar("Tavoli tematici", "#direttivo", `<button type="button" class="ib" id="tv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Studiano e propongono: decide il Direttivo")}<div class="cnt">
+    ${lgTop("logoTavoli")}
     ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i Tavoli.</p>` : ""}
     <section class="sec"><div class="lbl">I miei Tavoli</div><div class="tvg">${M.length ? M.map(card).join("") : `<p class="hint">Non fai ancora parte di un Tavolo.</p>`}</div></section>
     ${A.length ? `<section class="sec"><div class="lbl">Altri Tavoli del Comitato</div><div class="tvg">${A.map(card).join("")}</div>
