@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.10.0";
+const VERSIONE = "1.11.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -55,6 +55,7 @@ const P = {
   meteo: '<path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>',
   user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   segnala: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  nota: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   proposta: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
   rifiuti: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   adesione: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -267,7 +268,7 @@ function topbar(titolo, back, azione, sotto) {
 }
 /* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
 const SEZ = { "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
-  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo",
+  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo", "#appunti": "#direttivo",
   "#allerta": "#menu", "#condividi": "#menu", "#volontari": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
 const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
 const notifNuove = () => (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
@@ -866,8 +867,8 @@ function scrAvvisi() {
     ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
     <div id="avv-al"></div>
     <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI" };
+      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI" };
       return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
@@ -1533,8 +1534,8 @@ function scrTavolo(id) {
       <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
     ${!OSPITE() && !dentro && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<div class="note">${ic("clock")}<span>Hai chiesto di entrare il ${esc(String(mr.t || "").slice(0, 10))}: decidono il Referente o il vice.</span></div>` : `<button type="button" class="btn p" id="tv-entra">${ic("persone")} Chiedi di entrare nel Tavolo</button>${mr && mr.stato === "Non accolta" ? `<span class="hint">La richiesta precedente non è stata accolta${mr.nota ? ": " + esc(mr.nota) : ""}.</span>` : ""}`) : ""}
     ${t.guida && t.stato === "Attivo" ? `<div class="tva"><button type="button" class="btn p" id="tv-conv">${ic("cal")} Convoca una riunione</button><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/resoconto">${ic("doc")} Scrivi il resoconto</a><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/scheda">${ic("proposta")} Nuova scheda progetto</a></div>` : ""}
-    ${t.guida && RQ.length ? `<section class="sec"><div class="lbl">Chiedono di entrare · ${RQ.length}</div>${RQ.map(r => `<div class="li" style="display:block"><b>${esc(r.nome)}</b><span class="meta"><em>${esc(r.ruolo || "Nucleo stabile")} · ${esc(String(r.t || "").slice(0, 10))}</em></span>${r.motivo ? `<p style="margin:6px 0 0;font-size:13.5px">${esc(r.motivo)}</p>` : ""}
-      <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
+    ${t.guida && RQ.length ? `<section class="sec"><div class="lbl">Chiedono di entrare · ${RQ.length}</div>${RQ.map(r => `<div class="li" style="display:block"><b>${esc(r.nome)}</b><span class="meta"><em>${esc({ Aderente: "Aderente", Volontario: "Volontario dell'Albo", Esterno: "Partecipante esterno" + (r.ente ? " (" + r.ente + ")" : "") }[r.tipo] || r.ruolo || "Nucleo stabile")} · ${esc(String(r.t || "").slice(0, 10))}</em></span>${r.motivo ? `<p style="margin:6px 0 0;font-size:13.5px">${esc(r.motivo)}</p>` : ""}
+      <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
     ${t.guida && INO.length ? `<section class="sec"><div class="lbl">Inoltrate dai componenti · da valutare</div>${INO.map(x => `<div class="li" style="display:block"><a href="#pratica/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit"><small>${esc(x.id)} · da ${esc(x.da)}</small><b style="display:block">${esc(x.oggetto || "(senza oggetto)")}</b></a>
       ${t.stato === "Attivo" ? `<button type="button" class="btn s2" style="margin-top:8px" data-prendi="${esc(x.id)}">Assegna al Tavolo</button>` : ""}</div>`).join("")}</section>` : ""}
     <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
@@ -1542,12 +1543,14 @@ function scrTavolo(id) {
     <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
       ${t.guida ? `<span class="hint">Le proposte scritte nel resoconto vanno da sole al Direttivo. Firma e trasmissione al Segretario dal Gestionale.</span>` : ""}</section>
     <section class="sec"><div class="lbl">Schede progetto · ${SC.length}</div>${SC.length ? SC.map(x => `<a class="li pr" href="#pratica/${encodeURIComponent(x.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><small>${esc(x.id)}${x.zona ? " · " + esc(x.zona) : ""}</small><b>${esc(x.titolo)}</b><span class="meta">${plx(x.esito || (x.chiusa ? "Chiusa" : x.stato || "In preparazione"), /approv/i.test(x.esito || "") ? "pv" : "pa")}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna scheda progetto.${t.guida ? " Il Tavolo prepara le schede: «Nuova scheda progetto»." : ""}</p>`}</section>
+    ${OSPITE() ? "" : `<div id="tv-app"></div>`}
     <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune (art. 23).</p>`}</section>
   </div>${nav("")}</main>`;
+  const ta = $("#tv-app"); if (ta) ta.append(APPUNTI.perTavolo(t, t.guida && t.stato === "Attivo", async () => { await tavoliScarica(); scrTavolo(t.id); }));
   const b = $("#tv-conv"); if (b) b.onclick = () => convocaTavolo(t);
   const be = $("#tv-entra"); if (be) be.onclick = () => chiediIngresso(t, () => scrTavolo(t.id));
-  $$("[data-acc]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.acc, true));
-  $$("[data-rif]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.rif, false));
+  $$("[data-acc]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.acc, true, x.dataset.tp));
+  $$("[data-rif]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.rif, false, x.dataset.tp));
   $$("[data-prendi]").forEach(x => x.onclick = () => { x.disabled = true; prendiInoltro(t, x.dataset.prendi); });
 }
 function convocaTavolo(t) {
@@ -1709,7 +1712,7 @@ async function inviaCartaceo() {
    No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
 function importante(n) {
   const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "volontari"].includes(t)) return true;
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "volontari", "appunto"].includes(t)) return true;
   if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
   if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
   return false;
@@ -1743,7 +1746,7 @@ function laterale(on) {
       <nav class="side-n side-f">${a2(["#avvisi", "bell", "Notifiche", nn])}</nav></aside>`; }
   const G = [["", [["#home", "home", "Home"]]],
     ["Il mio lavoro", [["#assegnate", "list", "Pratiche", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"]]],
-    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
+    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#appunti", "nota", "Appunti"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
     ["Territorio", [["#volontari", "volontari", "Attività dei volontari", volDaVedere()], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
   const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
   return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
@@ -1771,6 +1774,7 @@ function scrDirettivo() {
     </section>
     ${M.length ? bloccoTavoli() : ""}
     <section class="sec"><div class="lbl">Persone e documenti</div>
+      ${vce("#appunti", "nota", "c-ara", "Appunti", "Idee, problemi e cose da fare: personali o del Direttivo")}
       ${vce("#componenti", "persone", "c-ver", "Componenti e zone", z.length ? "Sei referente di zona: " + z.join(", ") : "Referenti di zona e incarichi")}
       ${vce("#documenti", "doc", "c-ros", "Documenti interni", (nDoc ? nDoc + " documenti · " : "") + "verbali, resoconti, schede, patti")}
     </section>
@@ -1798,7 +1802,7 @@ function scrMenu() {
     <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · accesso ospite</p></div>${nav("#menu")}</main>`; return; }
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
   const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
+    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "persone", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "persone", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
     ["Territorio e cittadini", [["#volontari", "volontari", "c-ver", "Attività dei volontari", volSub(), volDaVedere()], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
   app.innerHTML = `<main class="scr"><div class="cnt">
@@ -1892,6 +1896,242 @@ function confiniSu(map, opz) {
   return g;
 }
 function confineNostro() { if (!CONFINI) return null; const f = CONFINI.features.find(x => x.properties.nostro); return f ? f.geometry.coordinates.map(c => [c[1], c[0]]) : null; }
+
+/* 2.13 – Appunti: database personale in stile Notion, uguale nel Gestionale e nell'App Direttivo (stesso file, stile in appunti.css).
+   Elenco a colonne (Status, Data inizio, Data fine, Priorità, Categoria) e pagina aperta con le proprietà in alto e il testo libero sotto.
+   Una pagina resta personale finché non si pubblica al Direttivo o si inoltra a un Tavolo tematico come «Proposta Direttivo».
+   Il programma ospite passa: call(azione, dati), toast(testo), vai(id|null), fissa(id), riduci(file) facoltativo. */
+"use strict";
+const APPUNTI = (function () {
+  let H = {}, D = null, vista = "miei", cat = "", stato = "", q = "", ord = { k: "", v: 1 }, P = null, box = null;
+  const STATI = [["Nuovo", "gr"], ["In progress", "bl"], ["Fatto", "vd"]], PRIO = [["Alto", "ro"], ["Medio", "gi"], ["Basso", "vd"]], CAT = [["Idee/Proposte", "vi"], ["Problemi", "ar"], ["Altro", "gr"]];
+  const TONO = { stato: Object.fromEntries(STATI), priorita: Object.fromEntries(PRIO), categoria: Object.fromEntries(CAT), esito: { "Da valutare": "gi", "Presa in carico": "bl", "Conclusa": "vd", "Non accolta": "ro" } };
+  const h = (tag, a, ...k) => { const e = document.createElement(tag); for (const [n, v] of Object.entries(a || {})) { if (v == null || v === false) continue; if (n.startsWith("on")) e[n] = v; else if (n === "class") e.className = v; else if (n === "html") e.innerHTML = v; else e.setAttribute(n, v === true ? "" : v); }
+    k.flat(Infinity).forEach(x => { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x))); }); return e; };
+  const IC = { pag: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', piu: '<path d="M12 5v14M5 12h14"/>', cerca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', back: '<path d="m15 6-6 6 6 6"/>',
+    stato: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="3"/>', data: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', prio: '<path d="M5 21V4h13l-3 4.5L18 13H5"/>', cat: '<path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    pub: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 14v5h14v-5"/>', inoltra: '<path d="m21 3-9.5 9.5M21 3l-6 18-3.5-8.5L3 9z"/>', cest: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>', file: '<path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/>',
+    punti: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>', ck: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', agg: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>', next: '<path d="m9 6 6 6-6 6"/>', num: '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14h2.5L4 18h2.5"/>' };
+  const ic = (n, s) => { const e = document.createElement("span"); e.className = "apn-i"; e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 24 24" width="${s || 18}" height="${s || 18}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ""}</svg>`; return e; };
+  const tag = (v, tono) => v ? h("span", { class: "apn-t " + (tono || "gr") }, v) : h("span", { class: "apn-vuoto" }, "Vuoto");
+  const dIt = (d) => { const m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? `${+m[3]} ${["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][+m[2] - 1]} ${m[1]}` : ""; };
+  const oggi = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const err = (e) => H.toast(e && e.message || String(e), "warn");
+  const bz = { get(id) { try { return JSON.parse(localStorage.getItem("apn_" + id) || "null"); } catch (e) { return null; } }, set(id, v) { try { v ? localStorage.setItem("apn_" + id, JSON.stringify(v)) : localStorage.removeItem("apn_" + id); } catch (e) { } } };
+
+  /* ---------------- testo della pagina: HTML semplice, sempre ricostruito da un elenco chiuso di elementi (niente codice da altri) */
+  const OKT = { P: "p", DIV: "p", BR: "br", H1: "h2", H2: "h2", H3: "h3", B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", UL: "ul", OL: "ol", LI: "li", BLOCKQUOTE: "blockquote", A: "a", FIGURE: "figure" };
+  function pulisci(html) {
+    const src = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html").body, out = document.createElement("div");
+    const giro = (da, a) => da.childNodes.forEach(n => {
+      if (n.nodeType === 3) { a.append(document.createTextNode(n.nodeValue)); return; }
+      if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|MATH)$/i.test(n.nodeName)) return;
+      const t = OKT[n.nodeName]; if (!t) { giro(n, a); return; }
+      const e = document.createElement(t);
+      if (t === "figure") { const id = n.getAttribute("data-f") || ""; if (!/^[\w-]{4,80}$/.test(id)) return; e.setAttribute("data-f", id); a.append(e); return; }
+      if (t === "ul" && n.classList.contains("apn-ck")) e.className = "apn-ck";
+      if (t === "li" && n.getAttribute("data-c") === "1") e.setAttribute("data-c", "1");
+      if (t === "a") { const u = n.getAttribute("href") || ""; if (/^(https?:|mailto:|tel:)/i.test(u)) { e.href = u; e.target = "_blank"; e.rel = "noopener noreferrer"; } }
+      a.append(e); giro(n, e);
+    });
+    giro(src, out);
+    for (let x; (x = out.querySelector("p ul,p ol,p p,p h2,p h3,p figure,p blockquote"));) { const g = x.closest("p") === x ? x.parentNode.closest("p") : x.closest("p"); g.replaceWith(...g.childNodes); }   // il browser a volte annida elenchi e paragrafi
+    while (out.lastChild && out.lastChild.nodeName === "P" && !out.lastChild.textContent && out.childNodes.length > 1 && !out.lastChild.querySelector("br")) out.lastChild.remove();
+    return out;
+  }
+  const serie = (ed) => { const c = pulisci(ed.innerHTML), t = c.textContent.trim(); return t || c.querySelector("figure") ? c.innerHTML : ""; };
+  const FC = new Map();
+  async function fileDi(id) { if (!FC.has(id)) FC.set(id, H.call("file", { fileId: id }).then(r => { const b = atob(r.file.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { nome: r.file.name, mime: r.file.mime, url: URL.createObjectURL(new Blob([u], { type: r.file.mime })) }; }).catch(e => { FC.delete(id); throw e; })); return FC.get(id); }
+  const peso = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " kB";
+  async function scarica(a) { try { H.toast("Apro «" + a.nome + "»…"); const f = await fileDi(a.id), l = h("a", { href: f.url, target: "_blank", rel: "noopener" }); if (!/^(image|application\/pdf|text\/plain)/.test(f.mime)) l.download = a.nome; document.body.append(l); l.click(); l.remove(); } catch (e) { err(e); } }
+  function figure(ed) {                                     // foto e file dentro il testo
+    ed.querySelectorAll("figure[data-f]").forEach(f => {
+      if (f.dataset.ok) return; const a = (P.a.allegati || []).find(x => x.id === f.dataset.f);
+      f.contentEditable = "false"; f.dataset.ok = "1"; f.innerHTML = "";
+      if (!a) { f.remove(); return; }
+      if (/^image\//.test(a.mime)) { const im = h("img", { alt: a.nome }); f.className = "apn-fo"; f.append(h("span", { class: "apn-sp" }), im); fileDi(a.id).then(x => { im.src = x.url; f.querySelector(".apn-sp")?.remove(); }).catch(() => { f.textContent = "Foto non disponibile senza connessione"; }); im.onclick = () => scarica(a); }
+      else { f.className = "apn-fi"; f.append(ic("file"), h("b", {}, a.nome), h("small", {}, peso(a.dim))); f.onclick = () => scarica(a); }
+    });
+  }
+
+  /* ---------------- finestra */
+  function finestra(titolo, ...k) { const o = h("div", { class: "apn-ov", role: "dialog", "aria-modal": "true", "aria-label": titolo, onclick: e => { if (e.target === o) o.remove(); } }, h("div", { class: "apn-dl" }, h("div", { class: "apn-dh" }, h("h2", {}, titolo), h("button", { type: "button", class: "apn-x", "aria-label": "Chiudi", onclick: () => o.remove() }, ic("x"))), ...k)); o.classList.add("apn"); document.body.append(o); const f = o.querySelector(".apn-dl input,.apn-dl .apn-b"); if (f) f.focus(); return o; }
+  function chiedi(titolo, testo, si, rosso) { return new Promise(ok => { let r = false; const o = finestra(titolo, h("p", {}, testo), h("div", { class: "apn-az" }, h("button", { type: "button", class: "apn-b " + (rosso ? "ros" : "pri"), onclick: () => { r = true; o.remove(); } }, si), h("button", { type: "button", class: "apn-b", onclick: () => o.remove() }, "Annulla")));
+    const ob = new MutationObserver(() => { if (!o.isConnected) { ob.disconnect(); ok(r); } }); ob.observe(document.body, { childList: true }); }); }
+  /* menu a scelta come le proprietà di Notion */
+  function scegli(anc, voci, val, fn, vuoto) {
+    document.querySelectorAll(".apn-mn").forEach(x => x.remove());
+    const m = h("div", { class: "apn apn-mn", role: "menu" }, voci.map(([v, t]) => h("button", { type: "button", role: "menuitemradio", "aria-checked": v === val ? "true" : "false", onclick: () => { via(); fn(v); } }, tag(v, t))), vuoto && val ? h("button", { type: "button", class: "apn-mv", onclick: () => { via(); fn(""); } }, "Togli il valore") : null);
+    document.body.append(m); const r = anc.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - m.offsetHeight - 4) : r.bottom + 4) + "px";
+    const fuori = (e) => { if (!m.contains(e.target)) via(); }, tasto = (e) => { if (e.key === "Escape") { via(); anc.focus(); } }, via = () => { m.remove(); document.removeEventListener("pointerdown", fuori, true); document.removeEventListener("keydown", tasto); };
+    setTimeout(() => document.addEventListener("pointerdown", fuori, true), 0); document.addEventListener("keydown", tasto); m.querySelector("button")?.focus();
+  }
+
+  /* ================= elenco ================= */
+  async function carica(forza) { if (!D || forza) D = await H.call("appunti_list"); return D; }
+  async function render(b, id) {
+    box = b; await chiudiPagina();
+    b.innerHTML = ""; b.classList.add("apn");
+    if (id) { apri(id); return; }
+    if (D) elenco(); else b.append(h("p", { class: "apn-att" }, h("span", { class: "apn-sp" }), "Apro gli appunti…"));
+    try { const prima = JSON.stringify(D); await carica(true); if (box === b && !P && b.isConnected && JSON.stringify(D) !== prima) elenco(); } catch (e) { if (!D) { b.innerHTML = ""; b.append(h("p", { class: "apn-att" }, e.message)); } }
+  }
+  const lista = () => { const v = q.toLowerCase(); let L = (vista === "miei" ? D.miei : D.direttivo).filter(x => (!cat || x.categoria === cat) && (!stato || x.stato === stato) && (!v || (x.titolo + " " + x.estratto + " " + x.autore).toLowerCase().includes(v)));
+    if (ord.k) { const pr = { Alto: 1, Medio: 2, Basso: 3, "": 4 }, st = { Nuovo: 1, "In progress": 2, Fatto: 3 }, val = (x) => ord.k === "priorita" ? pr[x.priorita] : ord.k === "stato" ? st[x.stato] : String(x[ord.k] || (ord.v > 0 ? "￿" : "")).toLowerCase(); L = L.slice().sort((a, c) => (val(a) > val(c) ? 1 : val(a) < val(c) ? -1 : 0) * ord.v); } return L; };
+  function elenco() {
+    const b = box; b.innerHTML = "";
+    const cerca = h("input", { type: "search", class: "apn-q", placeholder: "Cerca", value: q, "aria-label": "Cerca negli appunti" }); cerca.oninput = () => { q = cerca.value.trim(); corpo(); };
+    const tb = h("div", { class: "apn-lista" }), conta = (k) => (vista === "miei" ? D.miei : D.direttivo).filter(x => !k || x.categoria === k).length;
+    const st = h("button", { type: "button", class: "apn-f" + (stato ? " on" : ""), onclick: () => scegli(st, STATI, stato, v => { stato = v; elenco(); }, true) }, ic("stato", 15), stato || "Status");
+    b.append(h("div", { class: "apn-testa" },
+        h("div", { class: "apn-seg", role: "tablist" }, [["miei", "I miei appunti", D.miei.length], ["direttivo", "Direttivo", D.direttivo.length]].map(([k, l, n]) => h("button", { type: "button", role: "tab", "aria-selected": vista === k ? "true" : "false", "data-v": k, onclick: () => { vista = k; elenco(); } }, l, h("em", {}, n)))),
+        h("button", { type: "button", class: "apn-b pri", id: "apn-nuovo", onclick: () => vaiA("nuovo") }, ic("piu"), "Nuovo appunto")),
+      h("div", { class: "apn-filtri" }, h("div", { class: "apn-ch", role: "group", "aria-label": "Categoria" }, [["", "Tutti"], ...CAT.map(c => [c[0], c[0]])].map(([k, l]) => h("button", { type: "button", class: "apn-c", "aria-pressed": cat === k ? "true" : "false", "data-c": k, onclick: () => { cat = k; elenco(); } }, l, h("em", {}, conta(k))))),
+        st, h("label", { class: "apn-ql" }, ic("cerca", 16), cerca)), tb);
+    const corpo = () => {
+      tb.innerHTML = ""; const L = lista(), dir = vista === "direttivo";
+      if (!L.length) { tb.append(h("div", { class: "apn-nulla" }, ic("pag", 30), h("b", {}, q || cat || stato ? "Nessun appunto con questi filtri" : dir ? "Nessun appunto pubblicato" : "Il tuo spazio è vuoto"), h("p", {}, q || cat || stato ? "Cambia i filtri o la ricerca." : dir ? "Qui compaiono le pagine che i componenti pubblicano al Direttivo." : "Segna idee, problemi e cose da fare. Le pagine le vedi solo tu finché non le pubblichi."))); return; }
+      const cl = [["titolo", "Nome", "pag"], ["stato", "Status", "stato"], ["inizio", "Data inizio", "data"], ["fine", "Data fine", "data"], ["priorita", "Priorità", "prio"], ["categoria", "Categoria", "cat"]].concat(dir ? [["autore", "Autore", "user"]] : []);
+      tb.append(h("div", { class: "apn-tw" }, h("table", { class: "apn-tb" + (dir ? " dir" : "") }, h("thead", {}, h("tr", {}, cl.map(([k, l, i]) => h("th", { "aria-sort": ord.k === k ? (ord.v > 0 ? "ascending" : "descending") : null }, h("button", { type: "button", onclick: () => { ord = ord.k === k ? (ord.v > 0 ? { k, v: -1 } : { k: "", v: 1 }) : { k, v: 1 }; corpo(); } }, ic(i, 15), l, ord.k === k ? h("i", {}, ord.v > 0 ? "↑" : "↓") : null))))),
+        h("tbody", {}, L.map(x => {
+          const cel = (k, voci, vuoto) => { const td = h("td", { class: "c-" + k, "data-l": { stato: "Status", priorita: "Priorità", categoria: "Categoria" }[k] }), p = () => { td.innerHTML = ""; const t = x[k] ? tag(x[k], TONO[k][x[k]]) : h("span", { class: "apn-vuoto" }, "—");
+              td.append(x.mio ? h("button", { type: "button", class: "apn-ce", "aria-label": td.dataset.l + ": " + (x[k] || "vuoto") + ". Cambia", onclick: e => { e.stopPropagation(); scegli(e.currentTarget, voci, x[k], async v => { const old = x[k]; x[k] = v; p(); try { const r = await H.call("appunto_salva", { id: x.id, campi: { [k]: v } }); x.ver = r.appunto.ver; } catch (e2) { x[k] = old; p(); err(e2); } }, vuoto); } }, t) : t); }; p(); return td; };
+          const scad = x.fine && x.stato !== "Fatto" && x.fine < oggi();
+          return h("tr", { "data-id": x.id, onclick: () => vaiA(x.id) }, h("td", { class: "c-nome" }, h("button", { type: "button", class: "apn-nm" }, ic("pag", 17), h("span", {}, h("b", {}, x.titolo || "Senza titolo"), x.pubblicato && !dir ? h("em", { class: "apn-se" }, "Direttivo") : null, (x.inoltri || []).length ? h("em", { class: "apn-se" }, x.inoltri.length === 1 ? "Tavolo " + x.inoltri[0].nome : x.inoltri.length + " Tavoli") : null))),
+            cel("stato", STATI), h("td", { class: "c-inizio", "data-l": "Inizio" }, dIt(x.inizio) || "—"), h("td", { class: "c-fine" + (scad ? " scad" : ""), "data-l": "Fine" }, dIt(x.fine) || "—"), cel("priorita", PRIO, true), cel("categoria", CAT), dir ? h("td", { class: "c-autore", "data-l": "Autore" }, x.mio ? "Tu" : x.autore) : null); })))));
+      if (!dir) tb.append(h("button", { type: "button", class: "apn-agg", onclick: () => vaiA("nuovo") }, ic("piu", 16), "Nuova pagina"));
+    };
+    corpo();
+    b.append(h("p", { class: "apn-nota" }, vista === "miei" ? "Le pagine sono personali. Nelle app le vedi solo tu finché non le pubblichi al Direttivo o le inoltri a un Tavolo; restano nell'archivio Google del Comitato, quindi non scriverci dati riservati." : "Pagine pubblicate dai componenti. Le modifica solo chi le ha scritte."));
+  }
+  function vaiA(id) { if (H.vai) H.vai(id); else render(box, id); }
+
+  /* ================= pagina ================= */
+  async function apri(id) {
+    const b = box, nuovo = id === "nuovo"; b.innerHTML = "";
+    let a;
+    if (nuovo) a = { id: "", mio: true, titolo: "", stato: "Nuovo", inizio: oggi(), fine: "", priorita: "", categoria: cat || "Idee/Proposte", testo: "", allegati: [], inoltri: [], pubblicato: "", ver: 0 };
+    else { b.append(h("p", { class: "apn-att" }, h("span", { class: "apn-sp" }), "Apro la pagina…")); try { a = (await H.call("appunto_leggi", { id })).appunto; } catch (e) { b.innerHTML = ""; b.append(torna(), h("p", { class: "apn-att" }, e.message)); return; } if (box !== b || !b.isConnected) return; }
+    P = { a, camp: {}, t: 0, corso: null, token: Math.random().toString(36).slice(2) + Date.now().toString(36), stato: "" };
+    const z = !nuovo && bz.get(id); if (z && a.mio) { if (z.ver === a.ver) { Object.assign(a, z.campi); P.camp = z.campi; } else H.toast("C'era una modifica non inviata, ma la pagina è cambiata nel frattempo: vedi l'ultima versione salvata.", "warn"); bz.set(id, null); }
+    pagina(); if (Object.keys(P.camp).length) salvaTra(300);
+  }
+  const torna = () => h("button", { type: "button", class: "apn-b tr", id: "apn-torna", onclick: () => vaiA(null) }, ic("back"), "Appunti");
+  function segna(k, v) { P.a[k] = v; P.camp[k] = v; salvaTra(900); }
+  function salvaTra(ms) { clearTimeout(P.t); indica("Modifiche da salvare…"); const p = P; P.t = setTimeout(() => salva(p), ms); }
+  function indica(t, ko) { const s = box && box.querySelector(".apn-sv"); if (s) { s.textContent = t; s.classList.toggle("ko", !!ko); } }
+  async function salva(p) {
+    clearTimeout(p.t); if (p.corso) { await p.corso; }
+    if (!Object.keys(p.camp).length) return true;
+    const campi = p.camp; p.camp = {};
+    if (!p.a.id) Object.assign(campi, { stato: p.a.stato, inizio: p.a.inizio, categoria: p.a.categoria }, campi);
+    if (P === p) indica("Salvataggio…");
+    let ok = false;
+    p.corso = (async () => { try {
+      const r = await H.call("appunto_salva", p.a.id ? { id: p.a.id, ver: p.a.ver, campi } : { campi, token: p.token }); const nuovo = !p.a.id;
+      p.a.ver = r.appunto.ver; p.a.id = r.appunto.id; p.a.aggiornato = r.appunto.aggiornato; p.err = null; bz.set(p.a.id, null); ok = true; if (nuovo && P === p && H.fissa) H.fissa(p.a.id);
+      if (P === p) indica(Object.keys(p.camp).length ? "Modifiche da salvare…" : "Salvato");
+    } catch (e) { p.camp = Object.assign(campi, p.camp); p.err = e; if (p.a.id) bz.set(p.a.id, { ver: p.a.ver, campi: p.camp }); if (P === p) { indica("Non salvato: " + e.message, true); if (!/modificato da un altro|dopo|troppo lungo|prima della data|non valid/.test(e.message)) { p.t = setTimeout(() => salva(p), 15000); } } } })();
+    await p.corso; p.corso = null; return ok;
+  }
+  async function chiudiPagina() { const p = P; if (!p) return; P = null; clearTimeout(p.t); document.querySelectorAll(".apn-mn,.apn-ov").forEach(x => x.remove()); if (Object.keys(p.camp).length || p.corso) { const ok = await salva(p); if (!ok && p.err) err(p.err); D = null; } else D = null; }
+  async function conId() { if (!P.a.id && !Object.keys(P.camp).length) P.camp.titolo = P.a.titolo; const ok = await salva(P); if (!ok || !P.a.id) throw P.err || new Error("Pagina non ancora salvata: controlla la connessione."); return P.a.id; }
+  function pagina() {
+    const a = P.a, b = box, mio = a.mio; b.innerHTML = "";
+    const tit = h("textarea", { class: "apn-tit", rows: "1", placeholder: "Senza titolo", maxlength: "200", "aria-label": "Titolo", readonly: !mio }); tit.value = a.titolo;
+    const alt = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
+    tit.oninput = () => { tit.value = tit.value.replace(/\n/g, " "); alt(); segna("titolo", tit.value); }; tit.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ed.focus(); } };
+    const prop = (i, l, v) => h("div", { class: "apn-pr" }, h("span", { class: "apn-pl" }, ic(i, 16), l), h("div", { class: "apn-pv" }, v));
+    const sel = (k, voci, vuoto) => { const s = h("div", {}), p = () => { s.innerHTML = ""; s.append(mio ? h("button", { type: "button", class: "apn-ce", "data-p": k, onclick: e => scegli(e.currentTarget, voci, a[k], v => { segna(k, v); p(); }, vuoto) }, tag(a[k], TONO[k][a[k]])) : tag(a[k], TONO[k][a[k]])); }; p(); return s; };
+    const dt = (k) => mio ? h("input", { type: "date", class: "apn-da", value: a[k] || "", "data-p": k, "aria-label": k === "inizio" ? "Data inizio" : "Data fine", onchange: e => { const v = e.target.value; if (k === "fine" && v && a.inizio && v < a.inizio || k === "inizio" && v && a.fine && v > a.fine) { H.toast("La data di fine non può essere prima dell'inizio.", "warn"); e.target.value = a[k] || ""; return; } segna(k, v); } }) : h("span", {}, dIt(a[k]) || h("span", { class: "apn-vuoto" }, "Vuoto"));
+    const ed = h("div", { class: "apn-ed", id: "apn-testo", contenteditable: mio ? "true" : "false", role: "textbox", "aria-multiline": "true", "aria-label": "Testo della pagina", "data-ph": mio ? "Scrivi qui. Con «#» fai un titolo, con «-» un elenco, con «[]» una lista di cose da fare." : "Pagina senza testo" });
+    ed.append(...pulisci(a.testo).childNodes);
+    const input = h("input", { type: "file", multiple: true, hidden: true }), carica = (acc) => { input.accept = acc; input.value = ""; ricordaPunto(); input.click(); };
+    input.onchange = () => aggiungi([...input.files], ed);
+    let punto = null; const ricordaPunto = () => { const s = getSelection(); punto = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null; };
+    ed.addEventListener("blur", ricordaPunto); P.punto = () => punto;
+    const cmd = (c, v) => { ed.focus(); document.execCommand(c, false, v); cambia(); };
+    const barra = mio ? h("div", { class: "apn-ba", role: "toolbar", "aria-label": "Formato del testo" }, [["T", "Titolo", () => blocco("h2")], ["t", "Sottotitolo", () => blocco("h3")], ["B", "Grassetto", () => cmd("bold")], ["I", "Corsivo", () => cmd("italic")]].map(([l, t, f]) => h("button", { type: "button", title: t, "aria-label": t, class: "f-" + l, onmousedown: e => e.preventDefault(), onclick: f }, l)),
+      [["punti", "Elenco", () => cmd("insertUnorderedList")], ["num", "Elenco numerato", () => cmd("insertOrderedList")], ["ck", "Cose da fare", () => { cmd("insertUnorderedList"); const u = suSel("ul"); if (u) { u.classList.toggle("apn-ck"); cambia(); } }]].map(([i, t, f]) => h("button", { type: "button", title: t, "aria-label": t, onmousedown: e => e.preventDefault(), onclick: f }, ic(i, 17))),
+      h("i"), h("button", { type: "button", class: "l", id: "apn-foto", onmousedown: e => e.preventDefault(), onclick: () => carica("image/*") }, ic("foto", 17), "Foto"), h("button", { type: "button", class: "l", id: "apn-file", onmousedown: e => e.preventDefault(), onclick: () => carica("") }, ic("file", 17), "File o documento")) : null;
+    const suSel = (s) => { let n = getSelection().anchorNode; if (n && n.nodeType === 3) n = n.parentNode; const x = n && n.closest && n.closest(s); return x && ed.contains(x) ? x : null; };
+    const blocco = (t) => { ed.focus(); const x = suSel(t); document.execCommand("formatBlock", false, x ? "p" : t); cambia(); };
+    const cambia = () => { P.a.testo = P.camp.testo = serie(ed); ed.classList.toggle("vuoto", !P.a.testo); salvaTra(1000); };
+    if (mio) {
+      try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { }
+      ed.onfocus = () => { if (!ed.firstChild) { const v = h("p", {}, h("br")); ed.append(v); const g = document.createRange(); g.setStart(v, 0); const z = getSelection(); z.removeAllRanges(); z.addRange(g); } };
+      ed.oninput = (e) => {
+        if (e.inputType === "insertText" && e.data === " ") {           // scorciatoie come Notion, all'inizio della riga
+          const s = getSelection(), n = s.anchorNode; if (n && n.nodeType === 3 && !suSel("li")) { const pre = n.nodeValue.slice(0, s.anchorOffset).replace(/\u00a0/g, " "), m = { "# ": "h2", "## ": "h3", "### ": "h3", "- ": "ul", "* ": "ul", "1. ": "ol", "[] ": "ck", "[ ] ": "ck", "> ": "blockquote" }[pre];
+            if (m && !n.previousSibling) { n.nodeValue = n.nodeValue.slice(pre.length); if (!n.nodeValue && n.parentNode !== ed && !n.parentNode.querySelector("br")) n.parentNode.append(document.createElement("br")); if (m === "ul" || m === "ck") { document.execCommand("insertUnorderedList"); if (m === "ck") { const u = suSel("ul"); if (u) u.className = "apn-ck"; } } else if (m === "ol") document.execCommand("insertOrderedList"); else document.execCommand("formatBlock", false, m); } } }
+        if (e.inputType === "insertParagraph") { const li = suSel("ul.apn-ck > li"); if (li && li.dataset.c && !li.textContent.trim()) li.removeAttribute("data-c"); if (!suSel("li") && suSel("h2,h3,blockquote") && !suSel("h2,h3,blockquote").textContent.trim()) document.execCommand("formatBlock", false, "p"); }
+        cambia(); };
+      ed.onpaste = (e) => { const f = [...(e.clipboardData.files || [])]; e.preventDefault(); if (f.length) { ricordaPunto(); aggiungi(f, ed); return; } const ht = e.clipboardData.getData("text/html"), tx = e.clipboardData.getData("text/plain"); if (ht) { const c = pulisci(ht); c.querySelectorAll("figure").forEach(x => x.remove()); document.execCommand("insertHTML", false, c.innerHTML); } else document.execCommand("insertText", false, tx); };
+      ed.ondragover = (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); }; ed.ondrop = (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); punto = null; aggiungi([...e.dataTransfer.files], ed); } };
+    }
+    ed.addEventListener("click", (e) => { const li = e.target.closest("ul.apn-ck > li"); if (mio && li && e.clientX < li.getBoundingClientRect().left + 24) { if (li.dataset.c) li.removeAttribute("data-c"); else li.dataset.c = "1"; cambia(); return; } const l = e.target.closest("a[href]"); if (l) { e.preventDefault(); window.open(l.href, "_blank", "noopener"); } });
+    ed.classList.toggle("vuoto", !a.testo); P.ed = ed; P.cambia = cambia;
+    const coord = H.puoInoltrare && H.puoInoltrare(), inol = h("div", { class: "apn-in" }); (a.inoltri || []).forEach(i => inol.append(h("div", {}, ic("inoltra", 15), h("span", {}, "Tavolo ", h("b", {}, i.nome), " · ", String(i.t || "").slice(0, 10)), tag(i.stato, TONO.esito[i.stato]), i.risposta ? h("p", {}, i.risposta) : null)));
+    const sch = h("div", { class: "apn-al" });
+    P.allegati = () => { sch.innerHTML = ""; const L = P.a.allegati || []; if (!L.length) return; sch.append(h("h3", {}, "Allegati · " + L.length), h("div", { class: "apn-all" }, L.map(x => h("div", {}, h("button", { type: "button", class: "apn-an", onclick: () => scarica(x) }, ic(/^image/.test(x.mime) ? "foto" : "file"), h("span", {}, h("b", {}, x.nome), h("small", {}, peso(x.dim)))), mio ? h("button", { type: "button", class: "apn-x", "aria-label": "Togli " + x.nome, onclick: async () => { if (!await chiedi("Togliere l'allegato?", "«" + x.nome + "» si elimina dalla pagina e dall'archivio.", "Togli", true)) return; try { const r = await H.call("appunto_togli", { id: a.id, file: x.id }); P.a.allegati = r.appunto.allegati; ed.querySelectorAll('figure[data-f="' + x.id + '"]').forEach(f => f.remove()); P.allegati(); cambia(); } catch (e) { err(e); } } }, ic("x", 16)) : null)))); };
+    b.append(h("div", { class: "apn-pt" }, torna(), h("span", { class: "apn-sv", role: "status" }, a.id ? (mio ? "Salvato" : "Sola lettura") : ""), h("span", { class: "apn-sx" }),
+        mio ? h("button", { type: "button", class: "apn-b" + (a.pubblicato ? " att" : ""), id: "apn-pub", onclick: pubblica }, ic("pub"), h("span", {}, a.pubblicato ? "Pubblicato al Direttivo" : "Pubblica al Direttivo")) : null,
+        mio || coord ? h("button", { type: "button", class: "apn-b pri", id: "apn-ino", onclick: inoltra }, ic("inoltra"), h("span", {}, "Inoltra a un Tavolo")) : null,
+        mio ? h("button", { type: "button", class: "apn-b q", id: "apn-del", "aria-label": "Elimina la pagina", title: "Elimina la pagina", onclick: elimina }, ic("cest")) : null),
+      h("article", { class: "apn-pg" }, tit, h("div", { class: "apn-prs" }, mio ? null : prop("user", "Autore", a.autore), prop("stato", "Status", sel("stato", STATI)), prop("data", "Data inizio", dt("inizio")), prop("data", "Data fine", dt("fine")), prop("prio", "Priorità", sel("priorita", PRIO, true)), prop("cat", "Categoria", sel("categoria", CAT))),
+        (a.inoltri || []).length ? inol : null, barra, ed, sch, input));
+    figure(ed); P.allegati(); requestAnimationFrame(alt); if (!a.id) tit.focus();
+  }
+  /* foto (ridotte) e file: vanno nell'archivio e compaiono nel punto del testo in cui si stava scrivendo */
+  async function aggiungi(files, ed) {
+    if (!files.length) return; const p = P, att = h("div", { class: "apn-up", role: "status" }, h("span", { class: "apn-sp" }), h("span", {}, "")); ed.after(att);
+    try { for (let i = 0; i < files.length; i++) {
+      let f = files[i]; att.lastChild.textContent = "Carico «" + f.name + "»" + (files.length > 1 ? " (" + (i + 1) + " di " + files.length + ")" : "") + "…";
+      const id = await conId(); if (P !== p) return;
+      let x = { name: f.name, mime: f.type || "application/octet-stream", blob: f };
+      if (/^image\/(jpeg|png|webp|heic|heif)/.test(f.type)) { try { x = await riduci(f); } catch (e) { } }
+      if (x.blob.size > 15 * 1048576) { H.toast("«" + f.name + "» supera i 15 MB.", "warn"); continue; }
+      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(x.blob); });
+      const r = await H.call("appunto_allega", { id, file: { name: x.name, mime: x.mime, b64 } }, 240000); p.a.allegati = r.appunto.allegati; if (P !== p) return;
+      const fg = h("figure", { "data-f": r.allegato.id }), dopo = h("p", {}, h("br")), pt = p.punto && p.punto(); let blk = null;
+      if (pt && ed.contains(pt.startContainer)) { blk = pt.startContainer; while (blk && blk.parentNode !== ed) blk = blk.parentNode; }
+      if (blk) blk.after(fg, dopo); else ed.append(fg, dopo);
+      figure(ed); p.cambia(); p.allegati();
+    } } catch (e) { err(e); } finally { att.remove(); }
+  }
+  async function riduci(f) { const u = URL.createObjectURL(f); try { const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = u; }), k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)); if (k === 1 && f.size < 700000) return { name: f.name, mime: f.type, blob: f };
+    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .85)); return { name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", blob: bl }; } finally { URL.revokeObjectURL(u); } }
+  async function pubblica() {
+    const p = P, a = p.a, si = !a.pubblicato;
+    if (!a.titolo.trim()) { H.toast("Scrivi il titolo prima di pubblicare.", "warn"); return; }
+    if (!await chiedi(si ? "Pubblicare al Direttivo?" : "Togliere dal Direttivo?", si ? "La pagina, con testo e allegati, diventa visibile a tutti i componenti nella scheda «Direttivo» degli Appunti. La modifichi solo tu." : "La pagina torna visibile solo a te.", si ? "Pubblica" : "Rendi personale")) return;
+    try { const id = await conId(), r = await H.call("appunto_pubblica", { id, pubblica: si }); if (P !== p) return; a.pubblicato = r.appunto.pubblicato; H.toast(si ? "Pubblicato al Direttivo." : "La pagina è di nuovo personale.", "ok"); pagina(); } catch (e) { err(e); }
+  }
+  async function inoltra() {
+    const p = P, a = p.a; if (!a.titolo.trim()) { H.toast("Scrivi il titolo prima di inoltrare.", "warn"); return; }
+    let T; try { T = (await carica(true)).tavoli; } catch (e) { err(e); return; } if (P !== p) return;
+    const gia = new Set((a.inoltri || []).map(i => i.tavolo)), nota = h("textarea", { rows: "2", maxlength: "300", id: "apn-nota", placeholder: "Cosa chiedi al Tavolo (facoltativo)" }), ok = h("button", { type: "button", class: "apn-b pri", id: "apn-inv", disabled: true }, "Inoltra");
+    const L = h("div", { class: "apn-tv" }, T.length ? T.map(t => { const c = h("input", { type: "checkbox", value: t.id, disabled: gia.has(t.id), onchange: () => { ok.disabled = !L.querySelector("input:checked"); } }); return h("label", { class: gia.has(t.id) ? "gia" : "" }, c, t.logo ? h("img", { src: t.logo, alt: "" }) : h("span", { class: "apn-lg" }, t.nome.slice(0, 1)), h("span", {}, h("b", {}, t.nome), h("small", {}, gia.has(t.id) ? "Già inoltrato" : t.materia))); }) : h("p", {}, "Non ci sono Tavoli tematici attivi."));
+    const o = finestra("Inoltra come «Proposta Direttivo»", h("p", {}, a.pubblicato ? "La pagina arriva al Referente e al vice del Tavolo, che la valutano." : "La pagina arriva al Referente e al vice del Tavolo e diventa visibile a tutto il Direttivo."), L, h("label", { class: "apn-lb" }, "Messaggio per il Tavolo", nota), h("div", { class: "apn-az" }, ok, h("button", { type: "button", class: "apn-b", onclick: () => o.remove() }, "Annulla")));
+    ok.onclick = async () => { ok.disabled = true; ok.textContent = "Inoltro…"; try { const id = await conId(), r = await H.call("appunto_inoltra", { id, tavoli: [...L.querySelectorAll("input:checked")].map(x => x.value), nota: nota.value.trim() }); o.remove(); H.toast("Inoltrato: " + r.tavoli.join(", ") + ".", "ok"); if (H.inoltrato) H.inoltrato(); if (P !== p) return; a.inoltri = r.appunto.inoltri; a.pubblicato = r.appunto.pubblicato; pagina(); } catch (e) { ok.disabled = false; ok.textContent = "Inoltra"; err(e); } };
+  }
+  async function elimina() {
+    const p = P, a = p.a; if (!await chiedi("Eliminare la pagina?", "Si eliminano anche gli allegati" + ((a.inoltri || []).length ? " e la proposta sparisce dai Tavoli che l'hanno ricevuta" : "") + ". Non si può annullare.", "Elimina", true)) return;
+    try { clearTimeout(p.t); p.camp = {}; if (p.corso) await p.corso; p.camp = {}; if (a.id) await H.call("appunto_elimina", { id: a.id }); bz.set(a.id, null); P = null; D = null; H.toast("Pagina eliminata.", "ok"); vaiA(null); } catch (e) { err(e); }
+  }
+
+  /* ================= «Proposte Direttivo» nella pagina del Tavolo ================= */
+  function perTavolo(t, guida, dopo) {
+    const L = t.appunti || [], S = h("section", { class: "apn apn-tvs", id: "tv-appunti" }, h("h3", {}, "Proposte Direttivo · " + L.length));
+    if (!L.length) S.append(h("p", { class: "apn-nota" }, "Nessuna proposta. I componenti le inoltrano dagli Appunti con «Inoltra a un Tavolo»."));
+    const esito = async (x, stato) => { let nota = ""; if (stato === "Non accolta") { nota = prompt("Motivo (lo riceve " + x.autore + "):", ""); if (nota === null) return; } try { await H.call("appunto_esito", { tavolo: t.id, id: x.id, stato, nota }); H.toast("Proposta: " + stato.toLowerCase() + ".", "ok"); dopo(); } catch (e) { err(e); } };
+    L.forEach(x => S.append(h("div", { class: "apn-prp" }, h("button", { type: "button", class: "apn-po", "data-app": x.id, onclick: () => vaiA(x.id) }, ic("pag"), h("span", {}, h("b", {}, x.titolo), h("small", {}, x.autore + (x.da !== x.autore ? ", inoltrata da " + x.da : "") + " · " + String(x.t || "").slice(0, 10)), x.nota ? h("small", { class: "n" }, "«" + x.nota + "»") : null, x.risposta ? h("small", { class: "n" }, "Risposta: " + x.risposta) : null)),
+      h("div", { class: "apn-pa" }, tag(x.categoria, TONO.categoria[x.categoria]), tag(x.stato, TONO.esito[x.stato]), guida && x.stato === "Da valutare" ? [h("button", { type: "button", class: "apn-b pri s", "data-prendi-app": x.id, onclick: () => esito(x, "Presa in carico") }, "Prendi in carico"), h("button", { type: "button", class: "apn-b s", onclick: () => esito(x, "Non accolta") }, "Non accogliere")] : guida && x.stato === "Presa in carico" ? h("button", { type: "button", class: "apn-b s", onclick: () => esito(x, "Conclusa") }, "Segna conclusa") : null))));
+    return S;
+  }
+  window.addEventListener("pagehide", () => { if (P && P.a.id && Object.keys(P.camp).length) bz.set(P.a.id, { ver: P.a.ver, campi: P.camp }); });
+  return { init: (o) => { H = o; }, render, perTavolo, chiudi: chiudiPagina, aperta: () => !!(P && box && box.isConnected), mostra: () => !!(box && box.isConnected), scorda: () => { D = null; } };
+})();
 
 /* 2.9.8 – moduli cartacei VUOTI da stampare e compilare a mano (Gestionale e App Direttivo).
    Stessi contenuti dei moduli digitali (src/moduli-carta.json, generato da schema.js con tools/moduli_carta.js), ma impaginati per
@@ -2334,6 +2574,13 @@ function scrTavoli() {
       catch (x) { e.target.disabled = false; toast(x.message); } };
   };
 }
+/* ---------------- 1.11 Appunti (modulo comune con il Gestionale) ---------------- */
+APPUNTI.init({ call: (a, d, ms) => call(a, d, ms), toast: (t) => toast(t), puoInoltrare: () => GUIDA(), inoltrato: () => { tavoliScarica(); },
+  vai: (id) => { const h = id ? "#appunti/" + encodeURIComponent(id) : "#appunti"; if (location.hash === h) route(); else location.hash = h; }, fissa: (id) => history.replaceState(null, "", "#appunti/" + encodeURIComponent(id)) });
+function scrAppunti(id) {
+  app.innerHTML = `<main class="scr">${topbar("Appunti", id ? "#appunti" : "#direttivo", "", id ? "" : "Personali e del Direttivo")}<div class="cnt apn-cnt"><div id="apn-box"></div></div>${nav("#direttivo")}</main>`;
+  APPUNTI.render($("#apn-box"), id || null);
+}
 function chiediIngresso(t, poi) {
   if (!t) return;
   const o = modale(`<h2>Chiedi di entrare nel Tavolo</h2><p class="sub">${esc(t.nome)} · Referente ${esc(t.referente || "—")}${t.vice ? " e vice " + esc(t.vice) : ""}</p>
@@ -2347,9 +2594,9 @@ function chiediIngresso(t, poi) {
     try { await call("tavolo_richiesta", { id: t.id, motivo: $("#ci-m").value.trim(), ruolo: ru }); chiudiModale(); toast("Richiesta inviata al Referente del Tavolo."); await tavoliScarica(); poi(); }
     catch (x) { e.target.disabled = false; toast(x.message); } };
 }
-async function decidiIngresso(t, nome, accetta) {
+async function decidiIngresso(t, nome, accetta, tipo) {
   const nota = accetta ? "" : (prompt("Motivo (facoltativo, lo riceve " + nome + "):") || "");
-  try { await call("tavolo_richiesta_esito", { id: t.id, nome, accetta, nota }); toast(accetta ? nome + " è entrato nel Tavolo." : "Richiesta non accolta."); await tavoliScarica(); scrTavolo(t.id); }
+  try { await call("tavolo_richiesta_esito", { id: t.id, nome, tipo, accetta, nota }); toast(accetta ? nome + " è entrato nel Tavolo." : "Richiesta non accolta."); await tavoliScarica(); scrTavolo(t.id); }
   catch (x) { toast(x.message); }
 }
 async function prendiInoltro(t, id) {
@@ -2457,7 +2704,7 @@ function scrSchedaTavolo(tid) {
 
 /* ---------------- percorsi ---------------- */
 function route() {
-  chiudiModale();
+  chiudiModale(); if (APPUNTI.aperta()) APPUNTI.chiudi();
   if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
     if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
     else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
@@ -2466,7 +2713,7 @@ function route() {
   const h = location.hash.replace(/^#/, "");
   const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
   window.scrollTo(0, 0);
-  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "componenti", "documenti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
+  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "componenti", "documenti", "appunti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
   if (OSPITE() && (!a || a === "home")) { scrHomeOspite(); return; }
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
@@ -2485,6 +2732,7 @@ function route() {
   else if (a === "tavolo" && c === "scheda") scrSchedaTavolo(b);
   else if (a === "tavolo") scrTavolo(b);
   else if (a === "tavoli") scrTavoli();
+  else if (a === "appunti") scrAppunti(b);
   else if (a === "stampa") scrStampa(b);
   else if (a === "pratica") scrPratica(b);
   else if (a === "documenti") scrDocumenti();

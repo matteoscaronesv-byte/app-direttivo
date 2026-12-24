@@ -1,6 +1,6 @@
 /* App Direttivo – service worker: sempre aggiornata quando c'è rete, funziona anche senza.
    Non tocca mai le richieste all'archivio né i dati meteo (richieste verso altri indirizzi). */
-const CACHE = "ctdir-1.10.0";
+const CACHE = "ctdir-1.11.0";
 const FILES = ["./", "index.html", "app.js", "config.js", "leaflet.js", "leaflet.css", "logo.png", "logo-app.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "logo-bianco.png"];
 /* 1.9 i moduli e la locandina del Comitato arrivano dall'archivio e restano nella cache «ctdir-stampa» (non si cancella con gli aggiornamenti) */
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
