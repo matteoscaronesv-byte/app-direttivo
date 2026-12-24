@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.14.0";
+const VERSIONE = "1.15.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -85,6 +85,8 @@ const P = {
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
   pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   copia: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+  cestino: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>',
   mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/>',
   direttivo: '<rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   griglia: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
@@ -270,7 +272,7 @@ function topbar(titolo, back, azione, sotto) {
   return `<header class="top">${back ? `<a class="ib" href="${back}" aria-label="Indietro">${ic("back")}</a>` : `<span class="ib"></span>`}<div class="tt"><h1>${esc(titolo)}</h1>${sotto ? `<small>${esc(sotto)}</small>` : ""}</div>${azione || '<span class="ib"></span>'}</header>`;
 }
 /* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
-const SEZ = { "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
+const SEZ = { "#cittadini": "#direttivo", "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
   "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo", "#appunti": "#direttivo",
   "#allerta": "#menu", "#condividi": "#menu", "#volontari": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
 const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
@@ -280,7 +282,7 @@ function nav(on) {
   if (OSPITE()) { const io = [["home", "Home", "#home"], ["list", "Affidate", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["persone", "Tavoli", "#tavoli"], ["griglia", "Menu", "#menu"]], at = SEZ[on] || on;
     return laterale(on) + `<nav class="nav" aria-label="Menu">${io.map(([i, l, h]) => `<a href="${h}" class="${h === at ? "on" : ""}" ${h === at ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}</span><span>${l}</span></a>`).join("")}</nav>`; }
   const it = [["home", "Home", "#home"], ["list", "Pratiche", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["direttivo", "Direttivo", "#direttivo"], ["griglia", "Menu", "#menu"]];
-  const att = SEZ[on] || on, n = { "#assegnate": daVedere().length, "#direttivo": nonLetti() + daFare().filter(d => /^#riun/.test(d.h)).length, "#menu": notifNuove() };
+  const att = SEZ[on] || on, n = { "#assegnate": daVedere().length, "#direttivo": nonLetti() + mctNuovi() + daFare().filter(d => /^#riun/.test(d.h)).length, "#menu": notifNuove() };
   // 1.10: il menu laterale del PC accende la voce della pagina aperta (prima seguiva la scheda in basso: «Dai Coordinatori»,
   // «Riunioni» e «Componenti» accendevano «Panoramica»)
   return laterale("#" + (location.hash.replace(/^#/, "").split("/")[0] || "home")) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === att ? "on" : ""}" ${h === att ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${n[h] && att !== h ? `<span class="dot" aria-label="${n[h]} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
@@ -870,8 +872,8 @@ function scrAvvisi() {
     ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
     <div id="avv-al"></div>
     <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI" };
+      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI" };
       return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
@@ -1726,7 +1728,7 @@ async function inviaCartaceo() {
    No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
 function importante(n) {
   const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "volontari", "appunto", "esterno"].includes(t)) return true;
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "esterno"].includes(t)) return true;
   if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
   if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
   return false;
@@ -1737,6 +1739,7 @@ function daFare() {
   if (s && !s.mia) out.push({ h: "#riunione/" + encodeURIComponent(s.id), k: "DA RISPONDERE", t: "Ci sei alla riunione del Direttivo?", s: "Seduta n. " + s.numero + " · " + quandoSed(s) });
   ((TV && TV.richieste) || []).filter(r => r.stato === "Richiesta in firma" && !(r.rich_firme || []).some(f => OP && f.nome === OP.nome))
     .forEach(r => out.push({ h: "#riunioni", k: "DA FIRMARE", t: "Richiesta di convocazione del Direttivo", s: "«" + r.rich_arg + "» · " + (r.rich_firme || []).length + " firme su " + r.soglia }));
+  ((MCT && MCT.c) || []).filter(c => c.nuovi).slice(0, 3).forEach(c => out.push({ h: "#cittadini/" + encodeURIComponent(c.id), k: "DA UN CITTADINO", t: "Messaggio da " + c.nome, s: c.tipo }));
   (MDIR || []).filter(m => !m.letto).slice(0, 3).forEach(m => out.push({ h: "#messaggi", k: "DAI COORDINATORI · " + String(m.tipo || "").toUpperCase(), t: m.oggetto, s: m.da }));
   mieiTavoli().filter(t => t.guida && t.relazione && (t.relazione.scaduta || (t.relazione.mancano != null && t.relazione.mancano <= 7)))
     .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto dal Gestionale" : "Entro " + t.relazione.mancano + " giorni" }));
@@ -1760,7 +1763,7 @@ function laterale(on) {
       <nav class="side-n side-f">${a2(["#avvisi", "bell", "Notifiche", nn])}</nav></aside>`; }
   const G = [["", [["#home", "home", "Home"]]],
     ["Il mio lavoro", [["#assegnate", "list", "Pratiche", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"]]],
-    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#riunioni", "cal", "Riunioni"], ["#appunti", "nota", "Appunti"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
+    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#cittadini", "chat", "Messaggi dai cittadini", mctNuovi()], ["#riunioni", "cal", "Riunioni"], ["#appunti", "nota", "Appunti"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
     ["Territorio", [["#volontari", "volontari", "Attività dei volontari", volDaVedere()], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
   const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
   return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
@@ -1783,6 +1786,7 @@ function scrDirettivo() {
     ${ps ? bannerSeduta(ps) : ""}
     <section class="sec"><div class="lbl">Comunicazioni e riunioni</div>
       ${vce("#messaggi", "mail", "c-blu", "Dai Coordinatori", nl ? nl + (nl === 1 ? " messaggio da leggere" : " messaggi da leggere") : "Comunicazioni interne al Direttivo", nl)}
+      ${vce("#cittadini", "chat", "c-ver", "Messaggi dai cittadini", mctNuovi() ? mctNuovi() + (mctNuovi() === 1 ? " conversazione da leggere" : " conversazioni da leggere") : "Scritti a te dall'App Cittadino", mctNuovi())}
       ${vce("#riunioni", "cal", "c-vio", "Riunioni del Direttivo", ps ? "Prossima: " + quandoSed(ps) : firme ? firme + " richieste da firmare" : "Convocazioni, presenze e richieste di convocazione", firme)}
       ${vce("#tavoli", "@tav", "c-ver", "Tavoli tematici", M.length ? "I tuoi Tavoli: " + M.map(t => t.nome).join(", ") : "Chiedi di entrare in un Tavolo", (TV && TV.tavoli || []).filter(t => t.ruolo).reduce((n, t) => n + (t.richieste || []).length + (t.inoltri || []).length, 0))}
     </section>
@@ -1816,7 +1820,7 @@ function scrMenu() {
     <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · accesso ospite</p></div>${nav("#menu")}</main>`; return; }
   const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
   const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "@dir", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
+    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#cittadini", "chat", "c-ver", "Messaggi dai cittadini", "Scritti a te dall'App Cittadino", mctNuovi()], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Progetti, resoconti, richieste"], ["#componenti", "@dir", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
     ["Territorio e cittadini", [["#volontari", "volontari", "c-ver", "Attività dei volontari", volSub(), volDaVedere()], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
     ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
   app.innerHTML = `<main class="scr"><div class="cnt">
@@ -2470,6 +2474,43 @@ let DCOMP = ls.get("dcomp", null), MDIR = ls.get("mdir", null);
 async function scaricaDirettivo() {
   try { const j = await call("dir_componenti", {}); DCOMP = j.componenti || []; ls.set("dcomp", DCOMP); } catch (e) { }
   try { const j = await call("mdir_list", {}); MDIR = j.messaggi || []; ls.set("mdir", MDIR); } catch (e) { }
+  await scaricaMct();
+}
+/* ---------- 1.15 messaggi dei cittadini (App Cittadino › Consiglio Direttivo): ognuno vede solo quelli indirizzati a sé ---------- */
+let MCT = ls.get("mct", null);
+async function scaricaMct() { try { const j = await call("msg_citt_list", {}); MCT = { c: j.conversazioni || [], k: j.contatti || {} }; ls.set("mct", MCT); return true; } catch (e) { return false; } }
+const mctNuovi = () => ((MCT && MCT.c) || []).reduce((n, c) => n + (c.nuovi ? 1 : 0), 0);
+const mctQ = (t) => { const m = String(t || "").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})/); if (!m) return ""; const o = new Date(), oggi = +m[1] === o.getDate() && +m[2] === o.getMonth() + 1 && +m[3] === o.getFullYear(); return oggi ? "oggi, " + m[4] : m[1] + "/" + m[2] + (+m[3] === o.getFullYear() ? "" : "/" + m[3]) + ", " + m[4]; };
+function scrCittadini(id, letto) {
+  const C = (MCT && MCT.c) || [], k = (MCT && MCT.k) || {};
+  if (id) {
+    const c = C.find(x => x.id === id);
+    app.innerHTML = `<main class="scr">${topbar(c ? c.nome : "Messaggio", "#cittadini", c ? `<button type="button" class="ib" id="mc-del" aria-label="Elimina la conversazione">${ic("cestino")}</button>` : "", c ? c.tipo + " · messaggio personale" : "")}<div class="cnt mct">
+      ${!c ? `<p class="hint">${letto ? "Conversazione non trovata: forse è stata eliminata." : "Carico la conversazione…"}</p>` : `<div class="mct-f" id="mct-f">${c.scambi.map(m => `<div class="mct-b ${m.da === "d" ? "io" : ""}"><p>${esc(m.x)}</p><small>${m.da === "d" ? "Tu" : esc(c.nome)} · ${esc(mctQ(m.t))}</small></div>`).join("")}${c.scambi.length && c.scambi[c.scambi.length - 1].da === "d" ? `<small class="mct-v">${c.letto ? "Letto" : "Inviato"}</small>` : ""}</div>
+      <div class="f"><label for="mct-x">La tua risposta</label><textarea class="in" id="mct-x" rows="4" maxlength="1000"></textarea></div><button type="button" class="btn p" id="mct-ok">${ic("invio")} Rispondi</button>
+      <div class="note">${ic("info")}<span>Rispondi a titolo di referente: non è una comunicazione ufficiale del Comitato. Se è un problema da seguire, inseriscilo come segnalazione.</span></div><a class="btn s" href="#segnala/nuova">${ic("segnala")} Crea una segnalazione</a>`}
+    </div>${nav("")}</main>`;
+    if (!c) { if (!letto) scaricaMct().then(() => { if (location.hash === "#cittadini/" + encodeURIComponent(id)) scrCittadini(id, true); }); return; }
+    if (c.nuovi) call("msg_citt_letto", { id: c.id, n: c.scambi.length }).then(() => { MCT.c.filter(y => y.id === c.id && y.scambi.length === c.scambi.length).forEach(y => { y.nuovi = 0; }); ls.set("mct", MCT); }).catch(() => { });
+    $("#mct-ok").onclick = async (e) => { const b = e.currentTarget, x = $("#mct-x").value.trim(); if (x.length < 2) { toast("Scrivi la risposta."); return; } b.disabled = true;
+      try { const r = await call("msg_citt_rispondi", { id: c.id, testo: x }); MCT.c = [r.conversazione, ...MCT.c.filter(y => y.id !== c.id)]; ls.set("mct", MCT); toast("Risposta inviata."); if (location.hash === "#cittadini/" + encodeURIComponent(id)) scrCittadini(id, true); } catch (y) { b.disabled = false; toast(y.message); } };
+    $("#mc-del").onclick = () => { const o = modale(`<h2>Eliminare la conversazione?</h2><p>I messaggi con ${esc(c.nome)} si cancellano dall'archivio, anche per il cittadino. Non si possono recuperare.</p><button type="button" class="btn d" id="md-si">Elimina</button><button type="button" class="btn t" id="md-no">Annulla</button>`);
+      o.querySelector("#md-no").onclick = chiudiModale; o.querySelector("#md-si").onclick = async (e) => { e.target.disabled = true; try { await call("msg_citt_elimina", { id: c.id }); MCT.c = MCT.c.filter(y => y.id !== c.id); ls.set("mct", MCT); chiudiModale(); location.hash = "#cittadini"; } catch (y) { e.target.disabled = false; toast(y.message); } }; };
+    if (!letto) { const n = c.scambi.length; scaricaMct().then(ok => { const y = ok && MCT.c.find(z => z.id === id); if (location.hash === "#cittadini/" + encodeURIComponent(id) && !$("#ov") && !$("#mct-x").value && (!y || y.scambi.length !== n || y.letto !== c.letto)) scrCittadini(id, true); }); }
+    return;
+  }
+  app.innerHTML = `<main class="scr">${topbar("Messaggi dai cittadini", "#direttivo", `<button type="button" class="ib" id="mct-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Scritti a te dall'App Cittadino")}<div class="cnt mct">
+    ${C.length ? `<div class="sec">${C.map(c => { const u = c.scambi[c.scambi.length - 1] || {}; return `<a class="li pr vce" href="#cittadini/${encodeURIComponent(c.id)}"><span class="av cmp-av" style="width:44px;height:44px;font-size:16px">${esc(iniziali(c.nome))}</span><span class="mct-r"><b>${esc(c.nome)}</b><em>${u.da === "d" ? "Tu: " : ""}${esc(u.x)}</em><small>${esc(c.tipo)} · ${esc(mctQ(u.t))}</small></span>${c.nuovi ? `<span class="vce-n" aria-label="${c.nuovi} da leggere">${c.nuovi}</span>` : ""}${ic("next")}</a>`; }).join("")}</div>`
+      : `<p class="hint">${MCT ? "Nessun messaggio. Chi ha una tessera del Comitato può scriverti dall'App Cittadino, nella pagina «Consiglio Direttivo»." : letto ? "Messaggi non disponibili: controlla la connessione e tocca Aggiorna." : "Carico i messaggi…"}</p>`}
+    <section class="sec"><div class="lbl">I miei contatti nell'App Cittadino</div><div class="card"><p style="margin:0">Scegli se chi ha una tessera del Comitato può anche chiamarti o scriverti un'e-mail.</p>
+      <label class="chk"><input type="checkbox" id="mk-t" ${k.mostraTel && k.telefono ? "checked" : ""} ${k.telefono ? "" : "disabled"}> <span>Mostra il telefono<small>${esc(k.telefono || "Numero mancante: chiedi a un Coordinatore di inserirlo")}</small></span></label>
+      <label class="chk"><input type="checkbox" id="mk-e" ${k.mostraEmail && k.email ? "checked" : ""} ${k.email ? "" : "disabled"}> <span>Mostra l'e-mail<small>${esc(k.email || "E-mail mancante: chiedi a un Coordinatore di inserirla")}</small></span></label>
+      <button type="button" class="btn s" id="mk-ok">Salva la scelta</button></div></section>
+    <div class="note">${ic("shield")}<span>Nell'app i messaggi li vedi solo tu; sono conservati nell'archivio del Comitato finché non li elimini. Il telefono e l'e-mail compaiono solo se lo scegli e puoi toglierli quando vuoi.</span></div>
+  </div>${nav("")}</main>`;
+  $("#mct-agg").onclick = async () => { if (!await scaricaMct()) toast("Messaggi non aggiornati: controlla la connessione."); scrCittadini("", true); };
+  $("#mk-ok").onclick = async (e) => { e.target.disabled = true; try { const t = $("#mk-t").checked, m = $("#mk-e").checked; await call("dir_contatti_miei", { telefono: t, email: m }); if (MCT) { MCT.k.mostraTel = t; MCT.k.mostraEmail = m; ls.set("mct", MCT); } toast("Scelta salvata."); } catch (x) { toast(x.message); } e.target.disabled = false; };
+  if (!letto) { const p = JSON.stringify(MCT); scaricaMct().then(() => { if (location.hash === "#cittadini" && !$("#ov") && (JSON.stringify(MCT) !== p || !MCT)) scrCittadini("", true); }); }
 }
 const mieZone = () => ((DCOMP || []).find(c => OP && c.nome === OP.nome) || {}).zone || [];
 function scrComponenti() {
@@ -2762,7 +2803,7 @@ function route() {
   const h = location.hash.replace(/^#/, "");
   const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
   window.scrollTo(0, 0);
-  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "componenti", "documenti", "appunti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
+  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "cittadini", "componenti", "documenti", "appunti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
   if (OSPITE() && (!a || a === "home")) { scrHomeOspite(); return; }
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
@@ -2772,6 +2813,7 @@ function route() {
   else if (a === "collega" && b) scrCollegata(b);
   else if (a === "componenti") scrComponenti();
   else if (a === "messaggi") scrMessaggi();
+  else if (a === "cittadini") scrCittadini(b || "");
   else if (a === "cartaceo" && b) scrCartaceoForm(b);
   else if (a === "cartaceo") scrCartaceo();
   else if (a === "condividi") scrCondividi();
