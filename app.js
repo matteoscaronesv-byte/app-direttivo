@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.15.0";
+const VERSIONE = "1.16.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -250,7 +250,7 @@ async function svuotaCoda() {
     try { const r = await call("create", { payload: q.payload, origine: q.origine || "Direttivo" }, 90000);
       if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
       if ((q.tavoli || []).length && r.id) { try { await call("inoltra_tavoli", { id: r.id, tavoli: q.tavoli }); } catch (e) { } }
-      await IDB.del(q.token); toast("Segnalazione inviata dalla coda: " + r.id);
+      await IDB.del(q.token); toast("Inviato dalla coda: " + r.id);
     } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
   }
   return leggiCoda();
@@ -783,8 +783,8 @@ async function inviaDirettivo() {
 function esito(ok, id, nota) {
   app.innerHTML = `<main class="scr"><div class="cnt ok" style="justify-content:center">
     <div class="ring"><div>${ic(ok ? "check" : "clock")}</div></div>
-    <h2 class="h2">${ok ? (/^EST-/.test(id || "") ? "Modulo inviato" : "Segnalazione inviata") : "Salvata sul telefono"}</h2>
-    ${ok ? `<div class="code"><span class="hint">Numero della pratica</span><b>${esc(id)}</b></div><p class="sub">${/^EST-/.test(id || "") ? "I Coordinatori lo esaminano con il Referente del Tavolo e, se accolto, rilasciano la tessera. Consegna il foglio originale al Segretario." : `Arriva ai Coordinatori come «Nuova»${esc(nota || "")}. La trovi in «Assegnate» › «Inserite da me».`}</p>`
+    <h2 class="h2">${ok ? (/^(EST|ADE|ALB)-/.test(id || "") ? "Modulo inviato" : "Segnalazione inviata") : "Salvata sul telefono"}</h2>
+    ${ok ? `<div class="code"><span class="hint">Numero della pratica</span><b>${esc(id)}</b></div><p class="sub">${/^EST-/.test(id || "") ? "I Coordinatori lo esaminano con il Referente del Tavolo e, se accolto, rilasciano la tessera. Consegna il foglio originale al Segretario." : `Arriva ai Coordinatori come «Nuova»${esc(nota || "")}. La trovi in «Pratiche» › «Inserite da me».`}</p>`
       : `<p class="sub">Manca la connessione: la segnalazione parte da sola appena torna la rete (all'apertura dell'app o con «Aggiorna»).</p>`}
     <a class="btn p" href="#segnala">Fatto</a><a class="btn t" href="#home">Torna alla Home</a></div>${laterale("#segnala")}</main>`;
 }
@@ -1457,10 +1457,10 @@ function bannerSeduta(s) {
     <div><b style="font-size:18px;line-height:24px;display:block">${esc(d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">${s.ora ? "Ore " + esc(s.ora) + " · " : ""}seduta n. ${esc(s.numero)} · ${s.odg.length} ${s.odg.length === 1 ? "punto" : "punti"} all'ordine del giorno</span></div></div>
     <div class="ft"><span>${mia ? "Hai risposto: " + esc(mia.r) : "Rispondi: ci sei?"}</span><span>${ic("next")}</span></div></a>`;
 }
-function bloccoTavoli() {
+function bloccoTavoli(senza) {
   const M = mieiTavoli();
   if (!M.length) return "";
-  return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli <a href="#riunioni" style="font-size:13px">Riunioni</a></div>${M.map(t => {
+  return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli ${senza ? "" : `<a class="lbl-a" href="#riunioni">Riunioni</a>`}</div>${M.map(t => {
     const r = t.relazione || {}, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
     return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
       <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"}</em>${t.stato !== "Attivo" ? plx(t.stato) : r.scaduta ? plx("Relazione scaduta", "pr2") : r.giorni == null ? plx("Nessun resoconto", "pa") : plx("Relazione entro " + r.mancano + " gg", r.mancano <= 7 ? "pa" : "pv")}</span></span>${ic("next")}</a>`; }).join("")}</section>`;
@@ -1477,7 +1477,7 @@ function scrRiunioni() {
     ${lgTop("logoDirettivo")}
     ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare le convocazioni.</p>` : ""}
     <section class="sec"><div class="lbl">Prossime sedute</div>${prossime.length ? prossime.map(rigaS).join("") : `<p class="hint">Nessuna seduta convocata. Il Direttivo si riunisce di norma una volta al mese e comunque almeno ogni due mesi.</p>`}</section>
-    ${mieiTavoli().length ? bloccoTavoli() : ""}
+    ${mieiTavoli().length ? bloccoTavoli(true) : ""}
     <section class="sec"><div class="lbl">Richieste di convocazione</div>${R.map(r => { const f = (r.rich_firme || []).some(x => OP && x.nome === OP.nome);
       return `<div class="li" style="display:block"><small>${plx(r.stato, PL_SED[r.stato])} ${(r.rich_firme || []).length} ${(r.rich_firme || []).length === 1 ? "firma" : "firme"} su ${esc(r.soglia)}${r.entro ? " · da convocare entro il " + esc(r.entro) : ""}</small><b style="display:block;margin:4px 0">${esc(r.rich_arg)}</b>${r.motivo ? `<p class="sub" style="margin:0 0 6px">${esc(r.motivo)}</p>` : ""}
         ${r.stato === "Richiesta in firma" ? (f ? `<span class="hint">Hai già firmato.</span>` : `<button type="button" class="btn s2" data-firma="${esc(r.id)}">Firma anch'io</button>`) : ""}</div>`; }).join("")}
@@ -1671,7 +1671,7 @@ function scrCartaceoForm(tipo) {
     <label class="ck cart-ck" id="ck-l"><input type="checkbox" id="c_ok" ${cs.ok ? "checked" : ""}> <span><b>Ho controllato il foglio</b>: è firmato dal cittadino${tipo === "adesione" ? ", con le dichiarazioni spuntate," : ""} e c'è il consenso al trattamento dei dati.</span></label>
     <div id="frm-e" class="note d" hidden></div>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("shield")}<span>I dati del cittadino restano sul telefono solo fino all'invio. Dopo li vedono i Coordinatori e, se la pratica ti viene assegnata, anche tu.</span></div>
-  </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${nav("#cartaceo")}</main>`;
+  </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${laterale("#cartaceo")}</main>`;
   const foto = () => { const box = $("#ph"); box.innerHTML = cs.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cs.atts.length < MAX_FOGLI ? `<label class="add">${ic("foto")}${cs.atts.length ? "Retro / altra" : "Fronte"}<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
     $$("[data-x]", box).forEach(b => b.onclick = () => { cs.atts.splice(+b.dataset.x, 1); foto(); });
     const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOGLI - cs.atts.length)) { try { cs.atts.push({ data: await riduci(f), name: "modulo_" + (cs.atts.length + 1) + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); $(".cart-f").classList.remove("err"); }; };
@@ -1898,7 +1898,7 @@ function confiniSu(map, opz) {
     const ll = f.geometry.coordinates.map(c => [c[1], c[0]]), n = f.properties.nostro;
     const st = n ? { color: "#B91C1C", weight: 3, opacity: .95, fillColor: "#B91C1C", fillOpacity: .05 } : { color: "#475569", weight: 1.6, opacity: .8, dashArray: "6 5", fillColor: "#64748B", fillOpacity: .03 };
     const sh = f.properties.chiuso ? L.polygon(ll, Object.assign({ bubblingMouseEvents: true }, st)) : L.polyline(ll, st);
-    sh.bindTooltip("Comitato " + f.properties.nome, { sticky: true, className: "confini-tt" });
+    if (!window.matchMedia || matchMedia("(hover:hover)").matches) sh.bindTooltip("Comitato " + f.properties.nome, { sticky: true, className: "confini-tt" });
     g.addLayer(sh);
   });
   const KEY = "confiniVisibili"; let vis = true; try { vis = localStorage.getItem(KEY) !== "0"; } catch (e) { }
@@ -2301,7 +2301,7 @@ async function scrCollegata(id) {
         <label class="btn s2" for="cl-file">${ic("doc")} Allega un file<input type="file" id="cl-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
       <span class="hint">Lo scanner usa la fotocamera: fotografa le pagine, l'app le raddrizza nel contrasto e crea un PDF. File fino a 8 MB.</span></div>
     <div id="frm-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="cl-invia">Invia e collega a ${esc(id)}</button></div>${nav("#assegnate")}</main>`;
+  </div><div class="foot"><button type="button" class="btn p" id="cl-invia">Invia e collega a ${esc(id)}</button></div>${laterale("#assegnate")}</main>`;
   $$("[data-tc]").forEach(b => b.onclick = () => { const y = scrollY; cl.tipoC = b.dataset.tc; scrCollegata(id).then(() => scrollTo(0, y)); });
   $$("[data-cl]").forEach(i => i.oninput = () => { cl[i.dataset.cl] = i.value; i.closest(".f").classList.remove("err"); });
   $$("[data-amb]").forEach(b => b.onclick = () => { const o = b.dataset.amb, s = new Set(cl.amb); s.has(o) ? s.delete(o) : s.add(o); cl.amb = [...s]; b.setAttribute("aria-pressed", s.has(o)); b.closest(".f").classList.remove("err"); });
@@ -2744,7 +2744,7 @@ function scrResoconto(tid) {
     <section class="sec"><div class="lbl">Azioni concordate</div>${righeDz("azioni", [["cosa", "Cosa", "text"], ["chi", "Chi", "text"], ["entro", "Entro", "date"]], () => ({ cosa: "", chi: "", entro: "" }))}${fI("prossima", "Prossima riunione", false, "date")}</section>
     ${ALL.length ? `<section class="sec"><div class="lbl">Appunti da allegare</div>${ALL.map(p => `<label class="ck tv-ck"><input type="checkbox" data-all="${esc(p.id)}" ${dz.all.includes(p.id) ? "checked" : ""}> <span><b>${esc(p.titolo)}</b><small style="display:block;color:var(--muted)">${esc(p.autore)}${p.sed ? " · allegato alla convocazione" + (p.files.length ? ", con " + p.files.length + " file" : "") : " · inoltrato al Tavolo"}</small></span></label>`).join("")}<span class="hint">Si allega una copia in PDF: la prende l'archivio, il telefono non scarica nulla.</span></section>` : ""}
     <div id="dz-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia il resoconto</button></div>${nav("#direttivo")}</main>`;
+  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia il resoconto</button></div>${laterale("#tavoli")}</main>`;
   legaDz(salva); legaRighe(salva, () => { const y = scrollY; scrResoconto(tid); scrollTo(0, y); });
   $$("[data-all]").forEach(i => i.onchange = () => { dz.all = $$("[data-all]").filter(x => x.checked).map(x => x.dataset.all); salva(); });
   $("#dz-ok").onclick = async (e) => {
@@ -2777,7 +2777,7 @@ function scrSchedaTavolo(tid) {
       ${fChips("strumento", "Come si realizza", true, SCH_STR)}${fI("spese_descr", "Spese previste", false, "area", "Materiali, attrezzi…")}${fI("spese_importo", "Importo stimato (€)", false, "text")}
       ${fChips("sic_lavori", "Il progetto prevede lavori pratici sul territorio?", true, ["No", "Sì"])}</section>
     <div id="dz-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia la scheda al Direttivo</button></div>${nav("#direttivo")}</main>`;
+  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia la scheda al Direttivo</button></div>${laterale("#tavoli")}</main>`;
   legaDz(salva);
   $("#dz-ok").onclick = async (e) => {
     const v = dz.v, req = [["titolo", "Titolo"], ["zona", "Zona"], ["luogo", "Luogo"], ["problema", "Problema"], ["obiettivo", "Obiettivo"], ["interventi", "Interventi"], ["resp_nome", "Responsabile"], ["vice_nome", "Vice"], ["strumento", "Come si realizza"], ["sic_lavori", "Lavori pratici"]];
@@ -2794,7 +2794,7 @@ function scrSchedaTavolo(tid) {
 
 /* ---------------- percorsi ---------------- */
 function route() {
-  chiudiModale(); if (APPUNTI.aperta()) APPUNTI.chiudi();
+  chiudiModale(); $$(".fview").forEach(x => x.remove()); if (APPUNTI.aperta()) APPUNTI.chiudi();
   if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
     if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
     else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
@@ -2842,6 +2842,7 @@ function route() {
   else scrHome();
 }
 window.addEventListener("hashchange", route);
+window.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const o = $("#ov"), b = o && [...o.querySelectorAll("button")].find(x => /^(Annulla|Chiudi|Non ora)/.test(x.textContent.trim())); if (b) b.click(); });
 applicaMarchio();
 route();
 if (KEY && OP) sincronizza().then(ok => { eventoStato().then(() => { if (location.hash.replace("#", "") === "home" || !location.hash) { boxEvento(); } }); if (ok && (!location.hash || /^#(home|assegnate|documenti)$/.test(location.hash))) route(); });
