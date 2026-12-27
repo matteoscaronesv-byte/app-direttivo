@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.16.0";
+const VERSIONE = "1.18.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -273,7 +273,7 @@ function topbar(titolo, back, azione, sotto) {
 }
 /* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
 const SEZ = { "#cittadini": "#direttivo", "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
-  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo", "#appunti": "#direttivo",
+  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#progetti": "#direttivo", "#progetto": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo", "#appunti": "#direttivo",
   "#allerta": "#menu", "#condividi": "#menu", "#volontari": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
 const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
 const notifNuove = () => (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
@@ -872,8 +872,8 @@ function scrAvvisi() {
     ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
     <div id="avv-al"></div>
     <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI" };
+      const hr = it && x.tipo !== "progetto" ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "progetto" && x.id ? "#progetto/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI", progetto: "PROGETTI" };
       return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
@@ -1541,7 +1541,7 @@ function scrTavolo(id) {
       ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
       <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
     ${!OSPITE() && !dentro && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<div class="note">${ic("clock")}<span>Hai chiesto di entrare il ${esc(String(mr.t || "").slice(0, 10))}: decidono il Referente o il vice.</span></div>` : `<button type="button" class="btn p" id="tv-entra">${ic("persone")} Chiedi di entrare nel Tavolo</button>${mr && mr.stato === "Non accolta" ? `<span class="hint">La richiesta precedente non è stata accolta${mr.nota ? ": " + esc(mr.nota) : ""}.</span>` : ""}`) : ""}
-    ${t.guida && t.stato === "Attivo" ? `<div class="tva"><button type="button" class="btn p" id="tv-conv">${ic("cal")} Convoca una riunione</button><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/resoconto">${ic("doc")} Scrivi il resoconto</a><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/scheda">${ic("proposta")} Nuova scheda progetto</a></div>` : ""}
+    ${t.guida && t.stato === "Attivo" ? `<div class="tva"><button type="button" class="btn p" id="tv-conv">${ic("cal")} Convoca una riunione</button><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/resoconto">${ic("doc")} Scrivi il resoconto</a><a class="btn s2" href="#progetti/${encodeURIComponent(t.id)}/nuovo">${ic("proposta")} Nuovo progetto</a></div>` : ""}
     ${t.guida && RQ.length ? `<section class="sec"><div class="lbl">Chiedono di entrare · ${RQ.length}</div>${RQ.map(r => `<div class="li" style="display:block"><b>${esc(r.nome)}</b><span class="meta"><em>${esc({ Aderente: "Aderente", Volontario: "Volontario dell'Albo", Esterno: "Partecipante esterno" + (r.ente ? " (" + r.ente + ")" : "") }[r.tipo] || r.ruolo || "Nucleo stabile")} · ${esc(String(r.t || "").slice(0, 10))}</em></span>${r.motivo ? `<p style="margin:6px 0 0;font-size:13.5px">${esc(r.motivo)}</p>` : ""}
       <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
     ${t.guida && INO.length ? `<section class="sec"><div class="lbl">Inoltrate dai componenti · da valutare</div>${INO.map(x => `<div class="li" style="display:block"><a href="#pratica/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit"><small>${esc(x.id)} · da ${esc(x.da)}</small><b style="display:block">${esc(x.oggetto || "(senza oggetto)")}</b></a>
@@ -1550,7 +1550,8 @@ function scrTavolo(id) {
     <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
     <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
       ${t.guida ? `<span class="hint">Le proposte scritte nel resoconto vanno da sole al Direttivo. Firma e trasmissione al Segretario dal Gestionale.</span>` : ""}</section>
-    <section class="sec"><div class="lbl">Schede progetto · ${SC.length}</div>${SC.length ? SC.map(x => `<a class="li pr" href="#pratica/${encodeURIComponent(x.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><small>${esc(x.id)}${x.zona ? " · " + esc(x.zona) : ""}</small><b>${esc(x.titolo)}</b><span class="meta">${plx(x.esito || (x.chiusa ? "Chiusa" : x.stato || "In preparazione"), /approv/i.test(x.esito || "") ? "pv" : "pa")}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna scheda progetto.${t.guida ? " Il Tavolo prepara le schede: «Nuova scheda progetto»." : ""}</p>`}</section>
+    <section class="sec"><div class="lbl">Progetti del Tavolo · ${SC.length}</div>${OSPITE() ? (SC.length ? SC.map(x => `<a class="li pr" href="#pratica/${encodeURIComponent(x.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><small>${esc(x.id)}${x.zona ? " · " + esc(x.zona) : ""}</small><b>${esc(x.titolo)}</b></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun progetto.</p>`)
+      : `<a class="li pr" id="tv-prg" href="#progetti/${encodeURIComponent(t.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><b>Apri i progetti</b><span class="meta"><em>Dall'idea ai risultati: chi fa che cosa, ed entro quando</em></span></span>${ic("next")}</a>`}</section>
     ${OSPITE() ? "" : `<div id="tv-app"></div>`}
     <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune (art. 23).</p>`}</section>
   </div>${nav("")}</main>`;
@@ -1728,7 +1729,7 @@ async function inviaCartaceo() {
    No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
 function importante(n) {
   const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "esterno"].includes(t)) return true;
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "progetto", "esterno"].includes(t)) return true;
   if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
   if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
   return false;
@@ -2163,6 +2164,325 @@ const APPUNTI = (function () {
   }
   window.addEventListener("pagehide", () => { if (P && P.a.id && Object.keys(P.camp).length) bz.set(P.a.id, { ver: P.a.ver, campi: P.camp }); });
   return { init: (o) => { H = o; }, render, perTavolo, allegatiSeduta, chiudi: chiudiPagina, aperta: () => !!(P && box && box.isConnected), mostra: () => !!(box && box.isConnected), scorda: () => { D = null; } };
+})();
+
+/* 2.19 – Progetti dei Tavoli: stesso file per Gestionale, App Direttivo e App Cittadino (stile in progetti.css, grafica Figma «Progetti dei Tavoli»).
+   Il progetto è la scheda progetto (SCH): cinque fasi ricavate dall'archivio, un solo «Prossimo passo», cose da fare e diario.
+   Il programma ospite passa: lista(tavolo), leggi(id, tavolo), fai(azione, dati, tavolo), file(id, file, tavolo), toast(testo), vai(tavolo, id|null), fissa(tavolo, id),
+   zone() elenco delle zone, modulo(id) facoltativo (apre il modulo completo), relazione(tavolo) facoltativo → { modello, font, img, marchio, logo } (2.20, relazione di progetto). Permessi: li decide l'archivio (campo «puo»). */
+"use strict";
+const PROGETTI = (function () {
+  let H = {}, box = null, T = null, L = null, P = null, vista = "", miei = false, mese = null, aperte = new Set(), prima1 = true, giro = 0;
+  const CH = {};                                                             // elenco già letto, per Tavolo
+  const FASI = ["Idea", "Scheda", "Decisione", "In corso", "Concluso"], TONO = { Idea: "id", Scheda: "sc", Decisione: "de", "In corso": "co", Concluso: "fi", "Non approvato": "no" };
+  const AIUTO = { Idea: "Titolo e perché", Scheda: "La compila il Tavolo", Decisione: "Tocca al Direttivo", "In corso": "Le cose da fare", Concluso: "Risultati consegnati" };
+  const ICONE = ["🌳", "🌼", "🧹", "♻️", "💡", "🚸", "🚶", "🚲", "🚌", "🛣️", "🚧", "🪑", "🛝", "⚽", "🏫", "📚", "🎭", "🎉", "🤝", "👵", "🐕", "💧", "⚠️", "📌", "📷", "📋"];
+  const ASS_NO = "No: il lavoro pratico non si può svolgere (art. 15, comma 2)";
+  /* domande semplici: le chiavi e i valori sono quelli della scheda progetto (schema.js) */
+  const PARTI = [null,
+    { t: "Dati generali", c: [["titolo", "testo", "Come si chiama il progetto?"], ["zona", "zone", "In quale zona?"], ["luogo", "area", "Dove, di preciso?", "Via, piazza, giardino, edificio"]] },
+    { t: "Descrizione", c: [["problema", "area", "Quale problema o bisogno c'è?"], ["obiettivo", "area", "Che cosa cambia quando il progetto è finito?"], ["interventi", "area", "Che cosa si fa?"], ["beneficiari", "area", "Chi ne ha vantaggio?", "Facoltativo"], ["risultato_atteso", "area", "Come si capisce se è riuscito?", "Facoltativo. Per esempio: 4 panchine sistemate"]] },
+    { t: "Persone coinvolte", c: [["resp_nome", "dir", "Chi è il responsabile?", "Un componente del Direttivo"], ["vice_nome", "dir", "Chi lo sostituisce?", "Un altro componente del Direttivo"], ["soggetti", "lista", "Chi altro è coinvolto?", "Facoltativo", ["Comune", "Scuole", "Parrocchie", "Associazioni", "Altri Comitati"]], ["soggetti_det", "testo", "Quale ufficio, scuola o associazione?", "Facoltativo"]] },
+    { t: "Tempi", c: [["data_inizio", "data", "Quando si comincia?"], ["durata", "testo", "Quanto dura?", "Per esempio: 3 mesi"]] },
+    { t: "Strumento e risorse", c: [["strumento", "uno", "Come si realizza?", "", [["Solo attività del Comitato (proposte, incontri, comunicazione: nessuna spesa né lavoro pratico)", "Solo attività del Comitato: proposte, incontri, comunicazione"], ["Patto di collaborazione ordinario con il Comune (art. 15)", "Patto di collaborazione ordinario con il Comune"], ["Patto di collaborazione complesso con il Comune (art. 15)", "Patto di collaborazione complesso con il Comune"], ["Iniziativa organizzata dal Comune", "Iniziativa organizzata dal Comune"], ["Tramite ente (associazione, parrocchia)", "Tramite un'associazione, una parrocchia o un altro ente"]]], ["strumento_ente", "testo", "Quale ente?", "", null, ["strumento", "Tramite ente (associazione, parrocchia)"]],
+      ["beni", "lista", "Che cosa si chiede al Comune?", "Facoltativo", ["Materiali di consumo", "Attrezzi in comodato", "Dispositivi di protezione", "Uso di spazi comunali", "Affiancamento di personale comunale"]], ["spese_descr", "area", "Ci sono spese da far autorizzare al Comune?", "Facoltativo. Il Comitato non gestisce denaro"], ["spese_importo", "testo", "Quanto, circa? (€)", "Facoltativo"], ["lettere", "area", "Servono lettere ufficiali?", "Facoltativo. Le decide il Direttivo"]] },
+    { t: "Sicurezza", c: [["sic_lavori", "scelta", "Ci sono lavori pratici da fare sul posto?", "", [["Sì", "Sì"], ["No", "No"]]], ["sic_ass", "scelta", "C'è un patto o un'iniziativa del Comune con l'assicurazione?", "", [["Sì", "Sì"], [ASS_NO, "Non ancora"]], ["sic_lavori", "Sì"]], ["sic_ass_estremi", "testo", "Quale patto o iniziativa?", "Numero o data", null, ["sic_ass", "Sì"]], ["sic_elenco", "data", "Quando è stato mandato al Comune l'elenco dei partecipanti?", "", null, ["sic_ass", "Sì"]],
+      ["sic_rischi", "area", "Quali rischi vedi?", "Attrezzi, traffico, caldo, scivolate, bambini vicini", null, ["sic_lavori", "Sì"]], ["dpi", "lista", "Quali protezioni servono?", "Facoltativo", ["Guanti", "Scarpe antinfortunistiche", "Gilet alta visibilità", "Occhiali"], ["sic_lavori", "Sì"]], ["sic_info", "testo", "Chi spiega i rischi ai partecipanti, e quando?", "Facoltativo", null, ["sic_lavori", "Sì"]], ["minori", "scelta", "Partecipano minorenni?", "", [["Sì", "Sì"], ["No", "No"]]]] },
+    { t: "Comunicazione e mantenimento", c: [["com", "lista", "Come si avvisano i cittadini?", "Facoltativo", ["Sito", "Social", "Chat", "Bacheche e locandine", "Punto di ascolto", "Incontro pubblico"]], ["prossimo_aggiornamento", "data", "Quando il Tavolo riferisce al Direttivo?", "Almeno ogni due mesi"], ["mantenimento", "area", "Chi se ne prende cura dopo?", "Chi, ogni quanto, con quali mezzi"]] }];
+  const DOPO = ["sic_ass", "sic_ass_estremi", "sic_elenco", "sic_info", "prossimo_aggiornamento"];
+  const h = (tag, a, ...k) => { const e = document.createElement(tag); for (const [n, v] of Object.entries(a || {})) { if (v == null || v === false) continue; if (n.startsWith("on")) e[n] = v; else if (n === "class") e.className = v; else e.setAttribute(n, v === true ? "" : v); }
+    k.flat(Infinity).forEach(x => { if (x != null && x !== false && x !== "") e.append(x.nodeType ? x : document.createTextNode(String(x))); }); return e; };
+  const IC = { fase: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="3"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', luogo: '<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', data: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', ok: '<path d="m5 12 4.5 4.5L19 7"/>', dir: '<path d="M4 20h16M5 20V9l7-5 7 5v11M9 20v-6h6v6"/>', pag: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    board: '<rect x="4" y="4" width="4.5" height="16" rx="1"/><rect x="10" y="4" width="4.5" height="11" rx="1"/><rect x="16" y="4" width="4" height="7" rx="1"/>', lista: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>', back: '<path d="m15 6-6 6 6 6"/>', next: '<path d="m9 6 6 6-6 6"/>', piu: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>', penna: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', idea: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.700 1-2.500A6 6 0 0 0 12 3z"/>', file: '<path d="M20 11.500 12 19.500a5 5 0 0 1-7-7l8-8a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/>' };
+  const ic = (n, s) => { const e = document.createElement("span"); e.className = "prj-i"; e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 24 24" width="${s || 17}" height="${s || 17}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ""}</svg>`; return e; };
+  const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  const oggi = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const isoDi = (s) => { let m = String(s || "").match(/^(\d{4})-(\d\d)-(\d\d)/); if (m) return m[0]; m = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : ""; };
+  const dIt = (s, breve) => { const m = isoDi(s).match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? +m[3] + " " + (breve ? MESI[+m[2] - 1].slice(0, 3) : MESI[+m[2] - 1]) + (breve && m[1] === oggi().slice(0, 4) ? "" : " " + m[1]) : ""; };
+  const dire = (e) => /azione sconosciuta|non prevista|unknown/i.test(e && e.message) ? "I progetti funzionano dopo l'aggiornamento dell'archivio alla versione 2.19 (file Code.gs)." : (e && e.message) || String(e);
+  const err = (e) => H.toast(dire(e), "warn");
+  const fase = (f) => h("span", { class: "prj-f " + (TONO[f] || "id") }, f);
+  const COL = ["#24457f", "#1f7a4d", "#8b1e1e", "#4b2a7b", "#8a5200", "#0f6674"], av = (n, g) => { const p = String(n || "?").trim().split(/\s+/), s = [...String(n || "")].reduce((a, c) => a + c.charCodeAt(0), 0); return h("span", { class: "prj-av" + (g ? " g" : ""), "aria-hidden": "true", style: "background:" + COL[s % COL.length] }, (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase()); };
+  const chi = (n) => h("span", { class: "prj-chi" }, av(n), h("span", {}, n));
+  const barra = (a, b, testo) => h("span", { class: "prj-br" }, h("span", { class: "prj-bt", role: "img", "aria-label": testo }, h("i", { style: "width:" + (b ? Math.round(a / b * 100) : 0) + "%" })), h("span", {}, testo));
+  const btn = (t, cls, fn, o) => h("button", Object.assign({ type: "button", class: "prj-b " + (cls || ""), onclick: fn }, o || {}), t);
+  const attesa = (t) => h("p", { class: "prj-att" }, h("span", { class: "prj-sp" }), t);
+  const val = (v) => v && typeof v === "object" ? [].concat(v.sel || [], v.other ? [v.other] : []).join(", ") : String(v || "").replace(/^'(?=[=+@-])/, "");
+  const uno = (v) => v && typeof v === "object" ? (v.sel || [])[0] || "" : v || "";
+  /* bozze di ciò che si sta scrivendo: restano sul dispositivo se cade la rete o si chiude l'app */
+  const bz = { k: (id, n) => "prj_" + id + "_" + n, get(id, n) { try { return JSON.parse(localStorage.getItem(this.k(id, n)) || "null"); } catch (e) { return null; } }, set(id, n, v) { try { v ? localStorage.setItem(this.k(id, n), JSON.stringify(v)) : localStorage.removeItem(this.k(id, n)); } catch (e) { } } };
+
+  function finestra(titolo, ...k) {
+    const prima = document.activeElement, via = () => { o.remove(); document.removeEventListener("keydown", tasto, true); if (prima && prima.isConnected) prima.focus(); }, tasto = (e) => { if (e.key === "Escape") { e.stopPropagation(); via(); } };
+    const o = h("div", { class: "prj prj-ov", role: "dialog", "aria-modal": "true", "aria-label": titolo, onclick: e => { if (e.target === o) via(); } }, h("div", { class: "prj-dl" }, h("div", { class: "prj-dh" }, h("h2", {}, titolo), h("button", { type: "button", class: "prj-x", "aria-label": "Chiudi", onclick: via }, ic("x", 20))), ...k));
+    document.body.append(o); document.addEventListener("keydown", tasto, true); const f = o.querySelector("textarea,input,select,.prj-b"); if (f) f.focus(); o.via = via; return o;
+  }
+  const chiedi = (titolo, testo, si) => new Promise(ok => { const o = finestra(titolo, h("p", {}, testo), h("div", { class: "prj-az" }, btn(si, "pri", () => { ok(true); o.via(); }), btn("Annulla", "", () => { ok(false); o.via(); }))); });
+  async function occupa(b, fn) { if (b) { if (b.disabled) return; b.disabled = true; b.classList.add("occ"); } try { return await fn(); } catch (e) { err(e); } finally { if (b) { b.disabled = false; b.classList.remove("occ"); } } }
+
+  /* ================= elenco dei progetti ================= */
+  const stretto = () => !box || box.clientWidth < 720;
+  async function render(b, tav, id) {
+    box = b; T = tav; P = null; const g = ++giro; b.innerHTML = ""; b.classList.add("prj"); chiudiFinestre();
+    if (id === "nuovo") { nuovo(); return; }
+    if (id) { b.append(attesa("Apro il progetto…")); aperte = new Set(); prima1 = true; try { const p = await H.leggi(id, tav.id); if (g !== giro || !b.isConnected) return; P = p; pagina(); } catch (e) { if (g !== giro) return; b.innerHTML = ""; b.append(torna(), h("p", { class: "prj-att" }, dire(e))); } return; }
+    L = CH[tav.id] || null; if (L) elenco(); else b.append(attesa("Apro i progetti…"));
+    try { const n = await H.lista(tav.id); if (g !== giro || !b.isConnected) return; const uguale = JSON.stringify(n) === JSON.stringify(L); CH[tav.id] = L = n; if (!uguale || !b.querySelector(".prj-vs")) elenco(); }
+    catch (e) { if (g === giro && !L) { b.innerHTML = ""; b.append(h("p", { class: "prj-att" }, dire(e))); } }
+  }
+  const chiudiFinestre = () => document.querySelectorAll(".prj-ov").forEach(x => x.via ? x.via() : x.remove());
+  const vaiA = (id) => { if (H.vai) H.vai(T.id, id); else render(box, T, id); };
+  const puoNuovo = () => T.nuovo !== false;
+  const seguo = (x) => x.mie.length || x.puo.gestisci && x.fase !== "Concluso";
+  function elenco() {
+    const b = box, st = stretto(), V = st ? ["Elenco", "Calendario"] : ["Per fase", "Elenco", "Calendario"]; if (!V.includes(vista)) vista = V[0]; b.innerHTML = "";
+    const mie = L.flatMap(x => x.mie.map(c => ({ x, c }))).sort((a, c) => String(a.c.entro || "9").localeCompare(String(c.c.entro || "9")));
+    mie.slice(0, 3).forEach(({ x, c }) => b.append(h("div", { class: "prj-call co" }, h("span", { class: "prj-e", "aria-hidden": "true" }, "👉"), h("div", {}, h("small", {}, "Tocca a te"), h("b", {}, c.testo), h("span", {}, x.titolo + (c.entro ? ", entro il " + dIt(c.entro) : ""))), btn("Apri", "ver", () => vaiA(x.id)))));
+    b.append(h("div", { class: "prj-vs" }, h("div", { class: "prj-vt", role: "tablist", "aria-label": "Come vedere i progetti" }, V.map(v => h("button", { type: "button", role: "tab", "aria-selected": v === vista ? "true" : "false", onclick: () => { vista = v; elenco(); } }, ic({ "Per fase": "board", Elenco: "lista", Calendario: "data" }[v], 16), v))),
+      L.some(seguo) && L.some(x => !seguo(x)) ? h("label", { class: "prj-mi" }, h("input", { type: "checkbox", checked: miei, onchange: e => { miei = e.target.checked; elenco(); } }), "Solo i miei") : null,
+      puoNuovo() ? btn([ic("piu", 16), "Nuovo progetto"], "pri", () => vaiA("nuovo"), { id: "prj-nuovo" }) : null));
+    const S = L.filter(x => !miei || seguo(x)), corpo = h("div", { class: "prj-corpo" }); b.append(corpo);
+    if (!L.length) { corpo.append(h("div", { class: "prj-nulla" }, h("span", { class: "prj-e", "aria-hidden": "true" }, "🌱"), h("b", {}, "Nessun progetto, per ora"), h("p", {}, puoNuovo() ? "Si comincia da un'idea: che cosa vorresti migliorare, dove e perché." : "Quando il Tavolo ne propone uno, lo trovi qui."), puoNuovo() ? btn("Scrivi la prima idea", "pri", () => vaiA("nuovo")) : null)); }
+    else if (vista === "Per fase") bacheca(corpo, S); else if (vista === "Calendario") calendario(corpo, S); else tabella(corpo, S);
+    b.append(h("button", { type: "button", class: "prj-lk", onclick: comeFunziona }, "Come funziona"));
+  }
+  const manca = (x) => x.fase === "Idea" ? h("em", { class: "prj-ro" }, "Manca il responsabile") : null;
+  const riga2 = (x) => x.fase === "Scheda" ? barra(x.parti, 7, x.parti + (x.parti === 1 ? " parte su 7" : " parti su 7")) : x.fase === "In corso" ? (x.relazione ? h("span", {}, "Risultati consegnati") : x.cose ? barra(x.fatte, x.cose, x.fatte + " su " + x.cose) : h("span", {}, "Cose da fare da scrivere")) : null;
+  const quando = (x) => x.prossimo && x.prossimo.entro ? h("span", { class: "prj-q" + (x.prossimo.entro < oggi() ? " scad" : "") }, ic("data", 14), dIt(x.prossimo.entro)) : x.concluso ? h("span", { class: "prj-q" }, ic("data", 14), dIt(x.concluso)) : null;
+  function bacheca(c, S) {
+    const F = S.some(x => x.fase === "Non approvato") ? FASI.concat("Non approvato") : FASI;
+    c.append(h("div", { class: "prj-bo" + (F.length > 5 ? " sei" : "") }, F.map(f => { const Q = S.filter(x => x.fase === f); return h("section", { class: "prj-co " + TONO[f], "aria-label": f }, h("header", {}, fase(f), h("span", {}, Q.length)), h("p", {}, AIUTO[f] || "Restano in archivio"),
+      Q.map(x => h("button", { type: "button", class: "prj-ca", "data-id": x.id, onclick: () => vaiA(x.id) }, h("span", { class: "prj-e", "aria-hidden": "true" }, x.icona), h("b", {}, x.titolo), x.resp ? chi(x.resp) : x.autore ? chi(x.autore) : null, manca(x), x.rinviato && f === "Scheda" ? h("em", { class: "prj-ro" }, "Rinviato dal Direttivo") : null, riga2(x), quando(x))),
+      f === "Idea" && puoNuovo() ? h("button", { type: "button", class: "prj-ag", onclick: () => vaiA("nuovo") }, ic("piu", 15), "Nuova idea") : null); })));
+  }
+  function tabella(c, S) {
+    const O = { Decisione: 1, "In corso": 0, Scheda: 2, Idea: 3, Concluso: 4, "Non approvato": 5 }, Q = S.slice().sort((a, b) => O[a.fase] - O[b.fase]);
+    c.append(h("div", { class: "prj-tb", role: "list" }, h("div", { class: "prj-tr th", "aria-hidden": "true" }, [["Progetto", "pag"], ["Fase", "fase"], ["Responsabile", "user"], ["Prossimo passo", "ok"], ["Entro", "data"]].map(([t, i]) => h("span", {}, ic(i, 15), t))),
+      Q.map(x => h("button", { type: "button", role: "listitem", class: "prj-tr", "data-id": x.id, onclick: () => vaiA(x.id) }, h("span", { class: "c1" }, h("i", { class: "prj-e", "aria-hidden": "true" }, x.icona), h("b", {}, x.titolo)), h("span", { class: "c2" }, fase(x.fase), h("small", {}, x.fase === "Scheda" ? x.parti + " su 7" : x.fase === "In corso" && x.cose ? x.fatte + " su " + x.cose : x.fase === "Idea" ? "Manca il responsabile" : "")),
+        h("span", { class: "c3" }, x.resp ? chi(x.resp) : h("em", { class: "prj-ro" }, "Da scegliere")), h("span", { class: "c4" }, x.prossimo ? x.prossimo.testo : "Nessuno"), h("span", { class: "c5" }, x.prossimo && x.prossimo.entro ? dIt(x.prossimo.entro) : x.concluso ? "Finito" : "Da fissare"), h("span", { class: "c6" }, ic("next", 17))))));
+    if (!Q.length) c.append(h("p", { class: "prj-no" }, "Nessun progetto tra quelli che segui."));
+  }
+  function calendario(c, S) {
+    const E = S.flatMap(x => x.scadenze.map(s => ({ d: isoDi(s.data), t: s.testo, x }))).filter(e => e.d).sort((a, b) => a.d.localeCompare(b.d));
+    if (!mese) mese = oggi().slice(0, 7); const [y, m] = mese.split("-").map(Number), sposta = (n) => { const d = new Date(y, m - 1 + n, 1); mese = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); c.innerHTML = ""; calendario(c, S); };
+    c.append(h("div", { class: "prj-cm" }, h("b", { "aria-live": "polite" }, MESI[m - 1][0].toUpperCase() + MESI[m - 1].slice(1) + " " + y), h("span", {}, h("button", { type: "button", class: "prj-b q", "aria-label": "Mese precedente", onclick: () => sposta(-1) }, ic("back")), btn("Oggi", "q", () => { mese = null; c.innerHTML = ""; calendario(c, S); }), h("button", { type: "button", class: "prj-b q", "aria-label": "Mese successivo", onclick: () => sposta(1) }, ic("next")))));
+    const ev = (e) => h("button", { type: "button", class: "prj-ev " + TONO[e.x.fase], title: e.x.titolo, onclick: () => vaiA(e.x.id) }, h("span", { "aria-hidden": "true" }, e.x.icona + " "), e.t);
+    if (stretto()) { const Q = E.filter(e => e.d.slice(0, 7) === mese); c.append(Q.length ? h("div", { class: "prj-cl" }, Q.map(e => h("div", {}, h("b", {}, dIt(e.d, true)), ev(e)))) : h("p", { class: "prj-no" }, "Nessuna scadenza in questo mese.")); return; }
+    const primo = new Date(y, m - 1, 1), via = (primo.getDay() + 6) % 7, n = new Date(y, m, 0).getDate(), g = h("div", { class: "prj-cg" }, ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"].map(d => h("span", { class: "gg" }, d)));
+    for (let i = 0; i < Math.ceil((via + n) / 7) * 7; i++) { const d = new Date(y, m - 1, 1 - via + i), k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); g.append(h("div", { class: (d.getMonth() !== m - 1 ? "fuori" : "") + (k === oggi() ? " oggi" : "") + (i % 7 > 4 ? " we" : "") }, h("span", {}, d.getDate()), E.filter(e => e.d === k).map(ev))); }
+    c.append(g);
+  }
+  function comeFunziona() {
+    const o = finestra("Come funziona", h("ol", { class: "prj-cf" }, [["Idea", "Si parte da un'idea", "Scrivi che cosa vorresti migliorare, dove e perché."], ["Scheda", "Il Tavolo prepara la scheda", "Ognuno può compilare un pezzo. L'app dice che cosa manca."], ["Decisione", "Il Direttivo decide", "Finché non approva, il progetto non parte."], ["In corso", "Si fanno le cose da fare", "Ognuna ha una persona e una data. Quando hai finito tocchi «È fatto»."], ["Concluso", "Si chiude con i risultati", "Che cosa è stato fatto e chi se ne prende cura."]].map(([f, t, s], i) => h("li", { class: TONO[f] }, h("span", { "aria-hidden": "true" }, i + 1), h("div", {}, h("b", {}, t), h("p", {}, s))))), h("div", { class: "prj-az" }, btn("Ho capito", "pri", () => o.via())));
+  }
+  const torna = (t) => h("button", { type: "button", class: "prj-b tr", id: "prj-torna", onclick: () => vaiA(null) }, ic("back"), t || "Progetti");
+
+  /* ================= nuovo progetto: tre domande ================= */
+  function nuovo() {
+    const b = box, B = bz.get("nuovo", T.id) || {}, tok = B.tok || "prg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 14); let icona = B.icona || "📋";
+    const salva = () => bz.set("nuovo", T.id, { titolo: t.value, luogo: lu.value, problema: pr.value, zona: z.leggi(), icona, tok });
+    const t = h("input", { type: "text", id: "prj-n-t", maxlength: 160, oninput: () => salva() }), lu = h("input", { type: "text", id: "prj-n-l", maxlength: 300, oninput: () => salva() }), pr = h("textarea", { id: "prj-n-p", rows: 4, maxlength: 4000, oninput: () => salva() }), z = scegliLista(H.zone(), B.zona, () => salva());
+    t.value = B.titolo || ""; lu.value = B.luogo || ""; pr.value = B.problema || "";
+    const ii = h("div", { class: "prj-ii", role: "group", "aria-label": "Icona" }, ICONE.map(x => h("button", { type: "button", "aria-pressed": x === icona ? "true" : "false", "aria-label": "Icona " + x, onclick: e => { icona = x; ii.querySelectorAll("button").forEach(y => y.setAttribute("aria-pressed", y === e.currentTarget)); salva(); } }, x)));
+    const camp = (id, l, c, a) => h("div", { class: "prj-cp" }, h("label", { for: id }, l), a ? h("small", {}, a) : null, c);
+    b.append(torna(), h("div", { class: "prj-pg prj-nv" }, h("h1", {}, "Nuovo progetto"), h("p", { class: "prj-so" }, "Tavolo " + T.nome + ". Bastano tre risposte."),
+      camp("prj-n-t", "Che cosa vorresti migliorare?", t, "Diventa il titolo del progetto"), camp("prj-n-l", "Dove?", lu, "Via, piazza, giardino"), h("div", { class: "prj-cp" }, h("b", { class: "lb" }, "In quale zona?"), h("small", {}, "Facoltativo"), z), camp("prj-n-p", "Perché serve?", pr), h("div", { class: "prj-cp" }, h("b", { class: "lb" }, "Scegli un'icona"), ii),
+      h("p", { class: "prj-nt" }, "Il resto della scheda si compila dopo, insieme al Tavolo."),
+      h("div", { class: "prj-az" }, btn("Crea il progetto", "pri", e => occupa(e.currentTarget, async () => {
+        const v = { titolo: t.value.trim(), luogo: lu.value.trim(), problema: pr.value.trim(), zona: z.leggi() }; const m = !v.titolo ? t : !v.luogo ? lu : !v.problema ? pr : null; if (m) { m.focus(); throw new Error("Rispondi alle tre domande: che cosa, dove e perché."); }
+        const r = await H.fai("nuovo", { tavolo: T.id, valori: v, icona, token: tok }, T.id); bz.set("nuovo", T.id, null); delete CH[T.id]; H.toast("Progetto creato.", "ok"); vaiA(r.progetto.id); }), { id: "prj-crea" }))));
+    if (!B.titolo) t.focus();
+  }
+
+  /* ================= pagina del progetto ================= */
+  async function fai(azione, dati, ok) {
+    const id = P.id, r = await H.fai(azione, Object.assign({ id }, dati), T.id); delete CH[T.id];
+    if (r.progetto && P && P.id === id) { P = r.progetto; pagina(true); } if (ok) H.toast(ok, "ok"); return r;
+  }
+  const sezione = (id, t, ...k) => h("section", { class: "prj-se", id }, h("h2", {}, t), ...k);
+  function pagina(resta) {
+    const b = box, p = P, y = window.scrollY, pu = p.puo; b.innerHTML = "";
+    const chiuso = ["Concluso", "Non approvato"].includes(p.fase), idx = FASI.indexOf(p.fase);
+    const prop = (i, l, ...v) => h("div", { class: "prj-pr" }, h("span", {}, ic(i, 16), l), h("div", {}, ...v));
+    const appr = (p.decisioni || []).filter(d => /^Approvat/.test(d.esito)).slice(-1)[0] || (/^Approvat/.test(uno(p.valori.esito)) ? { esito: uno(p.valori.esito), data: p.valori.appr_data, verbale: p.valori.appr_verbale } : null);
+    const ico = pu.gestisci && !chiuso ? h("button", { type: "button", class: "prj-ico", "aria-label": "Cambia l'icona del progetto", title: "Cambia icona", onclick: cambiaIcona }, p.icona) : h("span", { class: "prj-ico", "aria-hidden": "true" }, p.icona);
+    b.append(h("div", { class: "prj-tt" }, torna(), H.modulo ? h("button", { type: "button", class: "prj-b tr", id: "prj-modulo", onclick: () => H.modulo(p.id) }, ic("pag"), "Modulo completo e stampa") : null),
+      h("article", { class: "prj-pg" }, h("div", { class: "prj-fa " + (TONO[p.fase] || "") }), ico, h("h1", {}, p.titolo),
+        h("div", { class: "prj-ps" },
+          prop("fase", "Fase", idx < 0 ? fase(p.fase) : h("ol", { class: "prj-pf", "aria-label": "Percorso del progetto" }, FASI.map((f, i) => h("li", { class: i < idx ? "ok" : i === idx ? "qui" : "", "aria-current": i === idx ? "step" : null }, i === idx ? fase(f) : [i < idx ? ic("ok", 14) : null, f]))), idx < 0 ? null : h("small", { class: "prj-di" }, (idx + 1) + " di 5")),
+          prop("user", "Responsabile", p.resp ? chi(p.resp) : h("em", { class: "prj-ro" }, "Da scegliere"), p.vice ? [h("span", { class: "prj-m" }, "con"), chi(p.vice)] : null),
+          p.autore ? prop("idea", "Proposto da", p.autore) : null, prop("luogo", "Dove", [val(p.valori.luogo), p.zona].filter(Boolean).join(" · ") || "—"),
+          appr ? prop("dir", "Approvato", dIt(appr.data) + (appr.verbale ? ", verbale n. " + appr.verbale : "") + (appr.esito === "Approvato con modifiche" ? ", con modifiche" : "")) : null,
+          idx < 2 && idx >= 0 ? prop("ok", "Scheda", barra(p.parti, 7, p.parti + (p.parti === 1 ? " parte pronta su 7" : " parti pronte su 7"))) : p.cose ? prop("ok", "Avanzamento", barra(p.fatte, p.cose, p.fatte + (p.fatte === 1 ? " cosa fatta su " : " cose fatte su ") + p.cose)) : null,
+          prop("pag", "Numero", p.id)),
+        avvisi(), passo(), cose(), schedaP(), relazione(), diario()));
+    if (resta) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  }
+  function avvisi() {
+    const u = (P.decisioni || []).slice(-1)[0], out = [];
+    if (u && u.motivo && (u.esito === "Rinviato" && P.fase === "Scheda" || u.esito === "Approvato con modifiche" && P.fase === "In corso" || u.esito === "Non approvato")) out.push(h("div", { class: "prj-call de" }, h("span", { class: "prj-e", "aria-hidden": "true" }, u.esito === "Non approvato" ? "🚫" : u.esito === "Rinviato" ? "⏳" : "✏️"), h("div", {}, h("small", {}, u.esito + " dal Direttivo il " + dIt(u.data) + ", verbale n. " + u.verbale), h("span", { class: "gr" }, u.motivo))));
+    return out;
+  }
+  const chiamata = (tono, emo, sopra, titolo, sotto, ...az) => h("div", { class: "prj-call " + tono, "data-passo": "1" }, h("span", { class: "prj-e", "aria-hidden": "true" }, emo), h("div", {}, h("small", {}, sopra), h("b", {}, titolo), sotto ? h("span", {}, sotto) : null), az.flat().filter(Boolean).length ? h("div", { class: "prj-ca2" }, az) : null);
+  function azioniCosa(c) {
+    const pu = P.puo; if (c.fatto || !(c.mia || pu.gestisci)) return [];
+    const bl = c.genere === "pratico" && (P.fase !== "In corso" || !P.sicuro);
+    return c.genere === "parere" ? [c.mia ? btn("Rispondi", "vio", () => testoCosa(c, "parere")) : null] : [c.mia && c.risposta !== "Non posso" ? btn(c.risposta === "Ci sono" ? "Non posso più" : "Non posso", "", () => testoCosa(c, "Non posso")) : null, c.mia && c.genere === "pratico" && !c.risposta ? btn("Ci sono", "ver", e => occupa(e.currentTarget, () => fai("cosa", { fa: "Ci sono", cosa: { id: c.id } }, "Grazie: il Tavolo lo sa."))) : null,
+      c.mia ? btn("Serve aiuto", "", () => testoCosa(c, "aiuto")) : null, bl ? null : btn("È fatto", "ver", e => occupa(e.currentTarget, () => fai("cosa", { fa: "fatto", cosa: { id: c.id } }, "Segnato come fatto.")))];
+  }
+  const blocco = (c) => c.genere === "pratico" && !c.fatto ? (P.fase !== "In corso" ? "Si potrà fare solo dopo l'approvazione del Direttivo." : !P.sicuro ? "Manca l'assicurazione: il lavoro non può partire (scheda, parte 6)." : "") : "";
+  function passo() {
+    const n = P.prossimo, pu = P.puo, out = []; if (!n) return out;
+    const apri = (k) => () => { aperte.add(k); pagina(true); const e = box.querySelector("#prj-p" + k); if (e) { e.scrollIntoView({ block: "start" }); const f = e.querySelector("input,textarea,select"); if (f) f.focus({ preventScroll: true }); } };
+    const cs = n.tipo === "cosa" && P.lista.find(c => c.id === n.cosa), mie = P.lista.filter(c => c.mia && !c.fatto && c !== cs), K = "Prossimo passo";
+    if (n.tipo === "responsabile") out.push(chiamata("id", "👉", K, n.testo, pu.gestisci ? "Sono due componenti del Direttivo: seguono il progetto fino alla fine." : "Lo sceglie il Referente del Tavolo.", pu.gestisci ? btn("Scegli", "pri", apri(3)) : null));
+    else if (n.tipo === "parte") out.push(chiamata("sc", "👉", K, n.testo, pu.scheda ? "Può farlo chiunque nel Tavolo." : "La compila il Tavolo.", pu.scheda ? btn("Compila", "pri", apri(n.parte)) : null));
+    else if (n.tipo === "manda") out.push(chiamata("sc", "👉", K, n.testo, "La scheda è completa.", pu.gestisci ? btn("Manda al Direttivo", "pri", async e => { const b = e.currentTarget; if (await chiedi("Mandare la scheda al Direttivo?", "La scheda si blocca finché il Direttivo non decide. Coordinatori e Segretario ricevono un avviso.", "Manda")) occupa(b, () => fai("manda", {}, "Scheda mandata al Direttivo.")); }, { id: "prj-manda" }) : null));
+    else if (n.tipo === "decisione") out.push(chiamata("de", "🗳️", K, n.testo, "Mandata il " + dIt(P.mandata) + (P.mandata_da ? " da " + P.mandata_da : "") + ". Per ora la scheda è bloccata.", pu.gestisci ? btn("Riprendi la scheda", "", async e => { const b = e.currentTarget; if (await chiedi("Riprendere la scheda?", "Torna al Tavolo per modificarla. Poi va mandata di nuovo.", "Riprendi")) occupa(b, () => fai("ritira", {}, "La scheda è di nuovo del Tavolo.")); }) : null, pu.decidi ? btn("Registra la decisione", "pri", decidi, { id: "prj-decidi" }) : null));
+    else if (n.tipo === "aggiungi") out.push(chiamata("co", "👉", K, n.testo, pu.gestisci ? "Per ognuna indica chi se ne occupa ed entro quando." : "Le scrive il responsabile.", pu.gestisci ? btn("Aggiungi", "ver", () => formCosa()) : null));
+    else if (n.tipo === "chiudi") out.push(chiamata("co", "🎉", "Tutte le cose da fare sono fatte", n.testo, "Tre domande, poi la relazione va al Direttivo.", pu.gestisci ? btn("Scrivi i risultati", "ver", chiudi, { id: "prj-chiudi" }) : null));
+    else if (n.tipo === "presa") out.push(chiamata("de", "🗳️", K, n.testo, "I risultati sono stati consegnati il " + dIt(P.valori.chiusura_data) + ".", pu.decidi ? btn("Registra la presa d'atto", "pri", presa, { id: "prj-presa" }) : null));
+    else if (cs) out.push(chiamata(cs.genere === "parere" ? "pa" : "co", cs.genere === "parere" ? "💬" : "👉", cs.mia ? (cs.genere === "parere" ? "Ti chiedono un parere" : "Tocca a te") : K, cs.testo, [cs.mia ? "" : cs.chi.nome, cs.entro ? "entro il " + dIt(cs.entro) : "", blocco(cs)].filter(Boolean).join(". ").replace(/\. entro/, ", entro"), azioniCosa(cs), blocco(cs) && P.fase === "In corso" && pu.gestisci ? btn("Completa l'assicurazione", "", apri(6)) : null));
+    mie.forEach(c => out.push(chiamata(c.genere === "parere" ? "pa" : "co", c.genere === "parere" ? "💬" : "👉", c.genere === "parere" ? "Ti chiedono un parere" : "Tocca a te", c.testo, [c.entro ? "Entro il " + dIt(c.entro) : "", blocco(c)].filter(Boolean).join(". "), azioniCosa(c))));
+    return out;
+  }
+  /* ---------------- cose da fare */
+  function cose() {
+    const p = P, pu = p.puo, ap = !["Concluso", "Non approvato"].includes(p.fase) && !p.relazione; if (!p.lista.length && !(pu.gestisci && ap)) return null;
+    const O = p.lista.slice().sort((a, b) => (a.fatto ? 0 : 1) - (b.fatto ? 0 : 1) || String(a.fatto || a.entro || "9").localeCompare(String(b.fatto || b.entro || "9")));
+    return sezione("prj-cose", "Cose da fare", h("ul", { class: "prj-cd" }, O.map(c => { const puo = ap && (c.mia || pu.gestisci), bl = blocco(c), sc = !c.fatto && c.entro && c.entro < oggi();
+      const ck = h("button", { type: "button", class: "prj-ck", role: "checkbox", "aria-checked": c.fatto ? "true" : "false", "aria-label": c.testo, disabled: !puo || (!c.fatto && !!bl) || (c.genere === "parere" && !c.fatto && !c.mia), title: bl || null, onclick: e => c.genere === "parere" && !c.fatto ? testoCosa(c, "parere") : occupa(e.currentTarget, () => fai("cosa", { fa: c.fatto ? "riapri" : "fatto", cosa: { id: c.id } })) }, c.fatto ? ic("ok", 15) : null);
+      return h("li", { class: c.fatto ? "ok" : "", "data-c": c.id }, ck, h("div", { class: "t" }, pu.gestisci && ap ? h("button", { type: "button", class: "prj-tx", title: "Modifica", onclick: () => formCosa(c) }, c.testo) : h("span", {}, c.testo),
+        h("small", {}, [c.chi.nome, c.genere === "pratico" ? "lavoro pratico" : c.genere === "parere" ? "parere" : "", c.risposta && !c.fatto ? (c.risposta === "Ci sono" ? "ha confermato" : "non può") : ""].filter(Boolean).join(" · "))), av(c.chi.nome), h("time", { class: sc ? "scad" : "" }, c.fatto ? dIt(c.fatto, true) : c.entro ? dIt(c.entro, true) : "")); })),
+      pu.gestisci && ap ? h("button", { type: "button", class: "prj-ag", id: "prj-cosa", onclick: () => formCosa() }, ic("piu", 16), "Aggiungi una cosa da fare") : null);
+  }
+  function formCosa(c) {
+    c = c || { testo: "", entro: "", genere: "fare", chi: {} };
+    const te = h("input", { type: "text", id: "prj-ct", maxlength: 200, value: c.testo }), en = h("input", { type: "date", id: "prj-ce", value: c.entro }); let ge = c.genere;
+    const kp = (x) => x.tipo + "|" + (x.rif || x.nome), sc = kp(c.chi), pe = h("div", { class: "prj-pe", role: "radiogroup", "aria-label": "Chi se ne occupa" }, P.persone.map((x, i) => h("label", {}, av(x.nome, true), h("span", {}, h("b", {}, x.nome), h("small", {}, x.nota)), h("input", { type: "radio", name: "prj-chi", value: i, checked: kp(x) === sc || (c.id && x.nome === c.chi.nome && x.tipo === c.chi.tipo) }))));
+    const gg = gruppo([["fare", "Una cosa da fare"], ["pratico", "Un lavoro pratico sul posto"], ["parere", "Un parere da dare"]], ge, v => { ge = v; av2.hidden = v !== "pratico"; }), av2 = h("p", { class: "prj-nt", hidden: ge !== "pratico" }, "I lavori pratici partono solo dopo l'approvazione del Direttivo e con l'assicurazione.");
+    const o = finestra(c.id ? "Modifica" : "Che cosa c'è da fare?", h("div", { class: "prj-cp" }, h("label", { for: "prj-ct" }, "Scrivilo in poche parole"), te), h("div", { class: "prj-cp" }, h("b", { class: "lb" }, "Che cos'è?"), gg, av2), h("div", { class: "prj-cp" }, h("b", { class: "lb" }, "Chi se ne occupa?"), pe), h("div", { class: "prj-cp" }, h("label", { for: "prj-ce" }, "Entro quando?"), h("small", {}, "Facoltativo"), en),
+      h("div", { class: "prj-az" }, btn(c.id ? "Salva" : "Aggiungi e avvisa", "pri", e => occupa(e.currentTarget, async () => { const i = pe.querySelector("input:checked"); if (!te.value.trim()) { te.focus(); throw new Error("Scrivi che cosa c'è da fare."); } if (!i) throw new Error("Scegli chi se ne occupa."); const x = P.persone[+i.value];
+        const r = await fai("cosa", { fa: "salva", cosa: { id: c.id, testo: te.value.trim(), entro: en.value, genere: ge, chi: { nome: x.nome, tipo: x.tipo, rif: x.rif } } }); o.via(); H.toast(r.email === false ? "Salvato. Avvisa tu " + x.nome + ": non abbiamo un indirizzo e-mail." : r.email ? "Salvato: " + x.nome + " riceve un'e-mail." : "Salvato.", "ok"); }), { id: "prj-cok" }),
+        c.id ? btn("Elimina", "ros", async e => { const b = e.currentTarget; o.via(); if (await chiedi("Eliminare questa cosa da fare?", "«" + c.testo + "»", "Elimina")) occupa(b, () => fai("cosa", { fa: "togli", cosa: { id: c.id } }, "Eliminata.")); }) : null));
+  }
+  function testoCosa(c, fa) {
+    const X = { parere: ["Il tuo parere", c.testo, "Invia il parere"], aiuto: ["Che aiuto ti serve?", "Lo leggono il responsabile e il Referente del Tavolo. Resta nel diario.", "Chiedi aiuto"], "Non posso": ["Non puoi occupartene?", "Avvisiamo il responsabile, che la affida a un'altra persona.", "Avvisa"] }[fa], t = h("textarea", { rows: 4, maxlength: 2000, "aria-label": X[0], placeholder: fa === "Non posso" ? "Motivo (facoltativo)" : "" });
+    const o = finestra(X[0], h("p", {}, X[1]), t, h("div", { class: "prj-az" }, btn(X[2], "pri", e => occupa(e.currentTarget, async () => { if (fa === "parere" && !t.value.trim()) throw new Error("Scrivi il tuo parere."); await fai("cosa", { fa, cosa: { id: c.id }, testo: t.value.trim() }, "Inviato."); o.via(); })), btn("Annulla", "", () => o.via())));
+  }
+  /* ---------------- scheda: le parti si aprono una alla volta */
+  function gruppo(opz, sel, fn, vert) { const g = h("div", { class: "prj-gr" + (vert ? " v" : ""), role: "radiogroup" }, opz.map(([v, l]) => h("button", { type: "button", role: "radio", "aria-checked": v === sel ? "true" : "false", onclick: e => { g.querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === e.currentTarget)); fn(v); } }, l))); return g; }
+  function scegliLista(opz, v0, fn) {
+    const o0 = v0 && typeof v0 === "object" ? v0 : { sel: v0 ? [v0] : [], other: "" }, S = new Set(o0.sel || []), O = [...new Set([...opz, ...S])], al = h("input", { type: "text", class: "alt", "aria-label": "Altro", placeholder: "Altro", maxlength: 200, value: o0.other || "", oninput: () => fn() });
+    const g = h("div", { class: "prj-gr m" }, O.map(x => h("button", { type: "button", "aria-pressed": S.has(x) ? "true" : "false", onclick: e => { S.has(x) ? S.delete(x) : S.add(x); e.currentTarget.setAttribute("aria-pressed", S.has(x)); fn(); } }, x)), al); g.leggi = () => ({ sel: O.filter(x => S.has(x)), other: al.value.trim() }); return g;
+  }
+  function schedaP() {
+    const p = P, pu = p.puo, ap = p.aperto, corso = p.fase === "In corso" && !p.relazione && pu.gestisci;
+    if (p.prossimo && p.prossimo.tipo === "parte" && pu.scheda && prima1 && p.fase === "Scheda") aperte.add(p.prossimo.parte); prima1 = false;
+    const riga = (n, t, stato, tono, corpo) => { const k = String(n), on = aperte.has(n), id = "prj-c" + n; return h("div", { class: "prj-pt" + (on ? " on" : ""), id: "prj-p" + n }, h("button", { type: "button", class: "prj-ph", "aria-expanded": on ? "true" : "false", "aria-controls": id, onclick: () => { on ? aperte.delete(n) : aperte.add(n); pagina(true); } }, ic("next", 16), h("b", {}, k + ". " + t), h("small", { class: tono || "" }, tono === "ok" ? ic("ok", 14) : null, stato)), on ? h("div", { class: "prj-pc", id }, corpo()) : null); };
+    const S = h("div", { class: "prj-sc" }, p.elenco.map(x => riga(x.n, x.titolo, bz.get(p.id, x.n) && (ap ? pu.scheda : corso) ? "Da salvare" : x.ok ? "Fatta" : "Da compilare", x.ok ? "ok" : ap ? "da" : "", () => parte(x, ap && pu.scheda, corso))));
+    const D = p.decisioni.length ? p.decisioni : uno(p.valori.esito) ? [{ esito: uno(p.valori.esito), data: p.valori.appr_data, verbale: p.valori.appr_verbale, motivo: p.valori.appr_modifiche }] : [];
+    S.append(riga(8, "Approvazione del Direttivo", D.length ? D[D.length - 1].esito : "Nella fase 3", /^Approvat/.test(D.length ? D[D.length - 1].esito : "") ? "ok" : "", () => D.length ? h("dl", { class: "prj-dl2" }, D.map(d => [h("dt", {}, dIt(d.data) + (d.verbale ? ", verbale n. " + d.verbale : "")), h("dd", {}, d.esito + (d.motivo ? ": " + d.motivo : ""))])) : h("p", { class: "prj-no" }, "La registrano i Coordinatori e il Segretario quando il Direttivo ha deciso.")));
+    const R = [["risultati", "Che cosa è stato fatto"], ["n_volontari", "Volontari"], ["ore", "Ore in tutto"], ["risposte", "Risposte del Comune o degli enti"], ["criticita", "Difficoltà e suggerimenti"], ["mantenimento", "Chi se ne prende cura"]].filter(([k]) => val(p.valori[k]));
+    S.append(riga(9, "Chiusura e risultati", p.relazione ? "Consegnati" : "A fine progetto", p.relazione ? "ok" : "", () => p.relazione ? h("dl", { class: "prj-dl2" }, R.map(([k, l]) => [h("dt", {}, l), h("dd", {}, val(p.valori[k]))]), p.concluso ? [h("dt", {}, "Presa d'atto del Direttivo"), h("dd", {}, dIt(p.concluso) + (p.valori.presa_verbale ? ", verbale n. " + p.valori.presa_verbale : ""))] : null) : h("p", { class: "prj-no" }, "Si compila quando le cose da fare sono finite.")));
+    return sezione("prj-scheda", "Scheda del progetto", h("p", { class: "prj-so" }, ap ? (pu.scheda ? "Si compila un pezzo alla volta, anche in più persone." : "La scrive il Tavolo: tu puoi leggerla e dare pareri nel diario.") : p.fase === "Decisione" ? "Bloccata: il Direttivo decide su questo testo." : "In sola lettura" + (corso ? ", tranne assicurazione e aggiornamenti." : ".")), S);
+  }
+  function parte(x, scrivi, corso) {
+    const n = x.n, C = PARTI[n].c, W = C.filter(c => scrivi || (corso && DOPO.includes(c[0]))), v0 = P.valori, dz = W.length ? bz.get(P.id, n) : null, out = h("div", {}), V = {}, prima = dz ? dz.prima : {};
+    W.forEach(([k]) => { V[k] = dz && k in dz.v ? dz.v[k] : v0[k]; if (!dz) prima[k] = v0[k] == null ? "" : v0[k]; });
+    const tocca = () => { bz.set(P.id, n, { v: V, prima }); vedi(); }, F = [];
+    const leggi = (c) => { const k = c[0], w = val(v0[k]); if (!w) return null; const o = Array.isArray(c[4]) && Array.isArray(c[4][0]) ? c[4].find(z => z[0] === uno(v0[k])) : null; return h("div", { class: "prj-lt" }, h("small", {}, c[2]), h("p", {}, c[1] === "data" ? dIt(w) : o ? o[1] : w)); };
+    C.forEach(c => { const [k, tipo, dom, aiuto, opz, se] = c, id = "prj-f-" + k;
+      if (!W.includes(c) || (tipo === "dir" && !P.puo.gestisci)) { const l = leggi(c); if (l) out.append(l); else if (tipo === "dir") out.append(h("div", { class: "prj-lt" }, h("small", {}, dom), h("p", { class: "prj-ro" }, "Da scegliere: lo decide il Referente del Tavolo"))); return; }
+      let i, gr = false; const cur = V[k];
+      if (tipo === "area") { i = h("textarea", { id, rows: 3, maxlength: 4000, oninput: e => { V[k] = e.target.value; tocca(); } }); i.value = val(cur); }
+      else if (tipo === "testo" || tipo === "data") i = h("input", { id, type: tipo === "data" ? "date" : "text", maxlength: tipo === "data" ? null : 300, value: tipo === "data" ? isoDi(cur) : val(cur), oninput: e => { V[k] = e.target.value; tocca(); } });
+      else if (tipo === "dir") i = h("select", { id, onchange: e => { V[k] = e.target.value; tocca(); } }, h("option", { value: "" }, "Scegli…"), [...new Set([...P.direttivo, ...(val(cur) ? [val(cur)] : [])])].map(d => h("option", { value: d, selected: d === val(cur) }, d)));
+      else if (tipo === "scelta" || tipo === "uno") { gr = true; i = gruppo(opz, uno(cur), v => { V[k] = v; tocca(); }, tipo === "uno"); }
+      else { gr = true; i = scegliLista(tipo === "zone" ? H.zone() : opz, cur, () => { V[k] = i.leggi(); tocca(); }); }
+      if (gr) i.setAttribute("aria-label", dom);
+      const w = h("div", { class: "prj-cp" }, gr ? h("b", { class: "lb" }, dom) : h("label", { for: id }, dom), aiuto ? h("small", {}, aiuto) : null, i); F.push([w, se]); out.append(w); });
+    const ck = (k) => uno(k in V ? V[k] : v0[k]), al = n === 6 ? h("p", { class: "prj-al" }, h("span", { "aria-hidden": "true" }, "⚠️ "), "Senza assicurazione i lavori non possono partire. Puoi comunque finire la scheda.") : null;
+    const vedi = () => { F.forEach(([w, se]) => { w.hidden = !!se && (ck(se[0]) !== se[1] || (se[0] === "sic_ass" && ck("sic_lavori") !== "Sì")); }); if (al) al.hidden = !(ck("sic_lavori") === "Sì" && ck("sic_ass") === ASS_NO); };
+    if (al && W.length) out.append(al); vedi();
+    if (!out.childNodes.length) out.append(h("p", { class: "prj-no" }, "Ancora niente."));
+    if (W.length) { const succ = P.elenco.find(y => y.n > n && !y.ok) || P.elenco.find(y => y.n !== n && !y.ok);
+      out.append(h("div", { class: "prj-az" }, btn("Salva questa parte", "pri", e => occupa(e.currentTarget, async () => { const m = {}, pr = {}; W.forEach(([k, tp]) => { if (tp === "dir" && !P.puo.gestisci) return; m[k] = V[k] == null ? "" : V[k]; pr[k] = prima[k]; }); const t = P.id; await H.fai("scheda", { id: t, parte: n, valori: m, prima: pr }, T.id).then(r => { bz.set(t, n, null); delete CH[T.id]; if (!P || P.id !== t) return; P = r.progetto; const ok = P.elenco.find(y => y.n === n).ok; if (ok) { aperte.delete(n); if (scrivi && succ) aperte.add(succ.n); } pagina(true); H.toast(ok || !scrivi ? "Salvato." : "Salvato. In questa parte manca ancora qualcosa.", "ok"); const y = box.querySelector("#prj-p" + (ok && scrivi && succ ? succ.n : n)); if (y && y.getBoundingClientRect().top < 60) y.scrollIntoView({ block: "start" }); }); }), { "data-salva": n }),
+        dz ? btn("Scarta le modifiche", "tr", () => { bz.set(P.id, n, null); pagina(true); }) : null, x.da ? h("small", { class: "prj-m" }, "Ultima modifica: " + x.da + ", " + dIt(x.t, true)) : null)); }
+    else if (x.da) out.append(h("small", { class: "prj-m" }, "Scritta da " + x.da + ", " + dIt(x.t, true)));
+    return out;
+  }
+  /* ---------------- 2.20 relazione di progetto: Word e PDF, da scaricare o allegare alla scheda (contenuto e impaginazione in relprog.js) */
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const scarica = (nome, bytes, mime) => { const u = URL.createObjectURL(new Blob([bytes], { type: mime })), a = h("a", { href: u, download: nome }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  const inB64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+  const daB64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const FOTO_MAX = 12, fotoDiario = () => P.diario.filter(n => n.file && /^image\//.test(n.file.mime)).slice(0, FOTO_MAX).reverse();
+  /* immagine pronta per il documento: JPEG ridotto (i loghi restano PNG) */
+  async function perDoc(src, lato, png) { const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error("Immagine non leggibile.")); i.src = src; }), k = Math.min(1, lato / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); const g = c.getContext("2d"); if (!png) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); } g.drawImage(im, 0, 0, c.width, c.height); return { bytes: daB64(c.toDataURL(png ? "image/png" : "image/jpeg", .8).split(",")[1]), est: png ? "png" : "jpg", w: c.width, h: c.height }; }
+  function relazione() {
+    const p = P, L = p.relazioni || [], crea = !!H.relazione; if (!L.length && !crea) return null;
+    return sezione("prj-rel", "Relazione di progetto", h("p", { class: "prj-so" }, L.length ? "Allegata alla scheda." : "Raccoglie in un documento Word e PDF quello che è scritto nel progetto."),
+      L.length ? h("ul", { class: "prj-cd" }, L.map(r => { const w = r.mime !== "application/pdf"; return h("li", {}, ic("pag", 19), h("div", { class: "t" }, h("button", { type: "button", class: "prj-tx", title: r.nome, onclick: e => occupa(e.currentTarget, async () => { const f = await H.file(p.id, r.id, T.id); scarica(r.nome, daB64(f.b64), r.mime); }) }, "Revisione " + r.rev + (w ? ", Word" : ", PDF")), h("small", {}, [r.fase ? "Fase " + r.fase : "", r.da, dIt(r.quando, true)].filter(Boolean).join(" · "))),
+        p.puo.gestisci ? h("button", { type: "button", class: "prj-x s", "aria-label": "Togli dalla scheda la revisione " + r.rev + (w ? " in Word" : " in PDF"), onclick: async e => { const b = e.currentTarget; if (await chiedi("Togliere questo file dalla scheda?", "«" + r.nome + "». Resta 30 giorni nel cestino di Drive.", "Togli")) occupa(b, () => fai("relazione_togli", { file: r.id }, "File tolto dalla scheda.")); } }, ic("x", 15)) : null); })) : null,
+      crea ? h("button", { type: "button", class: "prj-ag", id: "prj-relb", onclick: formRel }, ic("piu", 16), L.length ? "Prepara una nuova revisione" : "Prepara la relazione") : null);
+  }
+  function formRel() {
+    const p = P, F = fotoDiario(), nN = p.diario.filter(n => n.testo).length, tot = p.diario.filter(n => n.file && /^image\//.test(n.file.mime)).length, man = p.elenco.filter(x => !x.ok).map(x => x.titolo); let pronta = null;
+    const cf = h("input", { type: "checkbox", id: "prj-rf", checked: F.length > 0, onchange: () => { pronta = null; } }), cn = h("input", { type: "checkbox", id: "prj-rn", onchange: () => { pronta = null; } }), st = h("p", { class: "prj-m", role: "status" });
+    const prepara2 = async () => { if (pronta) return pronta; st.textContent = "Preparo la relazione…"; try { const A = await H.relazione(T.id), foto = []; if (cf.checked) for (const n of F) { const u = await blobDi(n); foto.push(Object.assign(await perDoc(u, 1100), { data: n.quando, testo: val(n.testo).replace(/\s+/g, " ").slice(0, 160) })); }
+        const d = RELPROG.dati(p, { foto, diario: cn.checked, marchio: A.marchio }); if (A.logo) try { d.logo = await perDoc(A.logo, 500, true); } catch (e) { }
+        return pronta = { d, A }; } finally { st.textContent = ""; } };
+    const word = async () => { const x = await prepara2(); return x.w = x.w || RELPROG.docx(x.d, x.A.modello); }, pdf = async () => { const x = await prepara2(); return x.p = x.p || await RELPROG.pdf(x.d, x.A); };
+    const allega = async (files) => { const r = await fai("relazione", { files }); o.via(); H.toast("Relazione allegata alla scheda.", "ok"); return r; };
+    const fi = h("input", { type: "file", id: "prj-rfile", hidden: true, accept: ".docx,.pdf,application/pdf," + DOCX, onchange: () => { const f = fi.files[0]; fi.value = ""; if (!f) return; occupa(bm, async () => { const w = /\.docx$/i.test(f.name); if (!w && !/\.pdf$/i.test(f.name)) throw new Error("Scegli un file Word (.docx) o PDF."); if (f.size > 8 * 1048576) throw new Error("File troppo grande: massimo 8 MB."); await allega([{ name: f.name, mime: w ? DOCX : "application/pdf", b64: inB64(new Uint8Array(await f.arrayBuffer())) }]); }); } });
+    const bm = btn("Allega un file modificato", "tr", () => fi.click(), { id: "prj-rm" }), op = (c, t, s) => h("label", { class: "prj-op" }, c, h("span", {}, h("b", {}, t), s ? h("small", {}, s) : null));
+    const o = finestra("Relazione di progetto", h("p", {}, "Contiene le parti compilate della scheda, le cose da fare, le decisioni del Direttivo e i risultati."),
+      man.length && p.aperto ? h("p", { class: "prj-al" }, "Mancano ancora: " + man.join(", ") + ". Le voci vuote non compaiono.") : null,
+      F.length ? op(cf, "Metti le foto del diario", tot > FOTO_MAX ? "Le ultime " + FOTO_MAX + " su " + tot : F.length === 1 ? "1 foto" : F.length + " foto") : null, nN ? op(cn, "Metti le note del diario", "Rileggile prima: possono contenere nomi o appunti interni") : null,
+      h("p", { class: "prj-so" }, "Aderenti, volontari ed esterni sono indicati con il ruolo, senza nome."), h("div", { class: "prj-az" }, btn("Scarica Word", "", e => occupa(e.currentTarget, async () => { const b = await word(); scarica(RELPROG.nome(pronta.d, "docx"), b, DOCX); }), { id: "prj-rw" }), btn("Scarica PDF", "", e => occupa(e.currentTarget, async () => { const b = await pdf(); scarica(RELPROG.nome(pronta.d, "pdf"), b, "application/pdf"); }), { id: "prj-rp" }),
+        p.puo.gestisci ? btn("Allega alla scheda", "pri", e => occupa(e.currentTarget, async () => { const w = await word(), f = await pdf(); await allega([{ name: RELPROG.nome(pronta.d, "docx"), mime: DOCX, b64: inB64(w) }, { name: RELPROG.nome(pronta.d, "pdf"), mime: "application/pdf", b64: inB64(f) }]); }), { id: "prj-ra" }) : null), st,
+      p.puo.gestisci ? h("div", { class: "prj-rm" }, h("small", {}, "Hai corretto il Word scaricato? Allega la tua versione."), bm, fi) : null);
+  }
+  /* foto ridotte sul dispositivo (via anche posizione e altri dati nascosti nella foto); i PDF restano come sono */
+  async function prepara(f) {
+    if (f.type === "application/pdf") { if (f.size > 5.5 * 1048576) throw new Error("Il PDF è troppo grande: massimo 5 MB."); return { name: f.name, mime: f.type, b64: await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ko(new Error("File non leggibile.")); r.readAsDataURL(f); }) }; }
+    const u = URL.createObjectURL(f);
+    try { const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error("Questo file non si può aggiungere: scegli una foto o un PDF.")); i.src = u; }), k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); return { name: f.name.replace(/\.[^.]*$/, "") + ".jpg", mime: "image/jpeg", b64: c.toDataURL("image/jpeg", .8).split(",")[1] }; } finally { URL.revokeObjectURL(u); }
+  }
+  /* ---------------- diario */
+  const FC = new Map(), blobDi = async (n) => { if (!FC.has(n.file.id)) FC.set(n.file.id, H.file(P.id, n.file.id, T.id).then(f => { const b = atob(f.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: n.file.mime })); }).catch(e => { FC.delete(n.file.id); throw e; })); return FC.get(n.file.id); };
+  function diario() {
+    const p = P, vivo = !["Concluso", "Non approvato"].includes(p.fase), out = h("div", { class: "prj-dr" }); let f = null;
+    if (p.puo.note && vivo) { const t = h("textarea", { id: "prj-nota", rows: 2, maxlength: 3000, placeholder: "Scrivi una nota al Tavolo", "aria-label": "Scrivi una nota al Tavolo", oninput: () => bz.set(p.id, "nota", t.value || null) }), nf = h("span", { class: "prj-m" }), inp = h("input", { type: "file", accept: "image/*,application/pdf", hidden: true, onchange: async () => { const x = inp.files[0]; if (!x) return; try { nf.textContent = "Preparo il file…"; f = await prepara(x); nf.textContent = f.name; } catch (e) { f = null; nf.textContent = ""; err(e); } inp.value = ""; } });
+      t.value = bz.get(p.id, "nota") || "";
+      out.append(h("div", { class: "prj-sn" }, t, h("div", {}, btn([ic("foto", 17), "Foto o PDF"], "", () => inp.click()), inp, nf, btn("Pubblica", "pri", e => occupa(e.currentTarget, async () => { if (!t.value.trim() && !f) { t.focus(); throw new Error("Scrivi una nota o aggiungi una foto."); } const tx = t.value.trim(), ff = f; await H.fai("nota", { id: p.id, testo: tx, file: ff }, T.id).then(r => { bz.set(p.id, "nota", null); if (P && P.id === p.id) { P = r.progetto; pagina(true); } H.toast("Pubblicato nel diario.", "ok"); }); }), { id: "prj-pub" }))),
+        h("p", { class: "prj-so" }, "Lo leggono le persone del Tavolo e il Direttivo. Non scrivere dati di altri cittadini né dati sulla salute; nelle foto evita volti e targhe.")); }
+    if (!p.diario.length) out.append(h("p", { class: "prj-no" }, "Nessuna nota."));
+    p.diario.forEach(n => { const im = n.file && /^image\//.test(n.file.mime), fo = n.file ? (im ? h("button", { type: "button", class: "prj-ft", "aria-label": "Apri la foto " + n.file.nome }, h("span", { class: "prj-sp" })) : h("button", { type: "button", class: "prj-b" }, ic("file", 16), n.file.nome)) : null;
+      if (fo) { fo.onclick = async () => { try { const u = await blobDi(n), a = h("a", { href: u, target: "_blank", rel: "noopener" }); document.body.append(a); a.click(); a.remove(); } catch (e) { err(e); } }; if (im) blobDi(n).then(u => { fo.replaceChildren(h("img", { src: u, alt: "Foto di " + n.autore })); }).catch(() => { fo.textContent = "Foto non disponibile"; }); }
+      out.append(h("article", { class: "prj-no2" + (n.tipo === "aiuto" ? " ai" : n.tipo === "parere" ? " pa" : "") }, av(n.autore, true), h("div", {}, h("header", {}, h("b", {}, n.autore), h("small", {}, [/^(Aderente|Volontario|Esterno)$/.test(n.come) ? n.come : "", dIt(n.quando, true)].filter(Boolean).join(" · ")), (n.mia || p.puo.gestisci) && vivo ? h("button", { type: "button", class: "prj-x s", "aria-label": "Togli questa nota", onclick: async e => { const b = e.currentTarget; if (await chiedi("Togliere questa nota?", "Si toglie anche l'eventuale foto.", "Togli")) occupa(b, () => fai("nota_togli", { nota: n.id }, "Nota tolta.")); } }, ic("x", 15)) : null), n.testo ? h("p", {}, n.testo.replace(/^'(?=[=+@-])/, "")) : null, fo))); });
+    return sezione("prj-diario", "Diario", out);
+  }
+  /* ---------------- decisione, chiusura, icona */
+  const campoV = (id, l, i, a) => h("div", { class: "prj-cp" }, h("label", { for: id }, l), a ? h("small", {}, a) : null, i);
+  function decidi() {
+    let es = ""; const d = h("input", { type: "date", id: "prj-dd", max: oggi(), value: oggi() }), v = h("input", { type: "text", id: "prj-dv", maxlength: 60, placeholder: "Per esempio 7/2026" }), m = h("textarea", { id: "prj-dm", rows: 3, maxlength: 2000 }), lm = h("label", { for: "prj-dm" }, "Motivo"), w = h("div", { class: "prj-cp", hidden: true }, lm, m);
+    const g = h("div", { class: "prj-es", role: "radiogroup", "aria-label": "Decisione" }, [["✅", "Approvato", "Il progetto passa a «In corso»"], ["✏️", "Approvato con modifiche", "Scrivi quali: il Tavolo le vede"], ["⏳", "Rinviato", "Torna al Tavolo con il motivo"], ["🚫", "Non approvato", "Resta in archivio con il motivo"]].map(([e, t, s]) => h("button", { type: "button", role: "radio", "aria-checked": "false", "data-es": t, onclick: x => { es = t; g.querySelectorAll("button").forEach(y => y.setAttribute("aria-checked", y === x.currentTarget)); w.hidden = t === "Approvato"; lm.textContent = t === "Approvato con modifiche" ? "Quali modifiche?" : "Motivo"; } }, h("span", { "aria-hidden": "true" }, e), h("span", {}, h("b", {}, t), h("small", {}, s)))));
+    const o = finestra("Che cosa ha deciso il Direttivo?", h("p", {}, P.titolo), g, w, h("div", { class: "prj-du" }, campoV("prj-dd", "Seduta del", d), campoV("prj-dv", "Verbale n.", v)), h("div", { class: "prj-az" }, btn("Registra la decisione", "pri", e => occupa(e.currentTarget, async () => { if (!es) throw new Error("Scegli che cosa ha deciso il Direttivo."); await fai("decidi", { esito: es, data: d.value, verbale: v.value.trim(), motivo: es === "Approvato" ? "" : m.value.trim() }, "Decisione registrata."); o.via(); }), { id: "prj-dok" }), btn("Annulla", "", () => o.via())));
+  }
+  function presa() {
+    const d = h("input", { type: "date", id: "prj-dd", max: oggi(), value: oggi() }), v = h("input", { type: "text", id: "prj-dv", maxlength: 60, placeholder: "Per esempio 8/2026" });
+    const o = finestra("Presa d'atto del Direttivo", h("p", {}, "Il Direttivo ha visto i risultati: il progetto si chiude e resta in archivio."), h("div", { class: "prj-du" }, campoV("prj-dd", "Seduta del", d), campoV("prj-dv", "Verbale n.", v)), h("div", { class: "prj-az" }, btn("Concludi il progetto", "pri", e => occupa(e.currentTarget, async () => { await fai("presa", { data: d.value, verbale: v.value.trim() }, "Progetto concluso."); o.via(); }), { id: "prj-dok" }), btn("Annulla", "", () => o.via())));
+  }
+  function chiudi() {
+    const V = P.valori, A = (id, k, r) => { const e = h("textarea", { id, rows: r || 3, maxlength: 4000 }); e.value = val(V[k]); return e; }, ri = A("prj-r1", "risultati"), ma = A("prj-r2", "mantenimento", 2), cr = A("prj-r3", "criticita", 2), rs = A("prj-r4", "risposte", 2), nv = h("input", { type: "text", inputmode: "numeric", id: "prj-r5", maxlength: 20, value: val(V.n_volontari) }), or = h("input", { type: "text", id: "prj-r6", maxlength: 20, value: val(V.ore) });
+    const o = finestra("Concludi il progetto", h("p", {}, "È l'ultima parte della scheda. Il progetto si chiude quando il Direttivo ne prende atto."), campoV("prj-r1", "Che cosa è stato fatto?", ri), campoV("prj-r2", "Chi se ne prende cura da adesso?", ma), h("div", { class: "prj-du" }, campoV("prj-r5", "Quanti volontari?", nv, "Facoltativo"), campoV("prj-r6", "Quante ore in tutto?", or, "Facoltativo")), campoV("prj-r4", "Che cosa hanno risposto Comune o enti?", rs, "Facoltativo"), campoV("prj-r3", "Difficoltà e suggerimenti", cr, "Facoltativo"),
+      h("p", { class: "prj-nt" }, "Le foto del dopo si aggiungono nel diario."), h("div", { class: "prj-az" }, btn("Invia al Direttivo", "pri", e => occupa(e.currentTarget, async () => { const d = { valori: { risultati: ri.value, mantenimento: ma.value, n_volontari: nv.value, ore: or.value, risposte: rs.value, criticita: cr.value } }; await fai("chiudi", d, "Risultati mandati al Direttivo."); o.via(); }), { id: "prj-dok" }), btn("Annulla", "", () => o.via())));
+  }
+  function cambiaIcona() { const o = finestra("Scegli un'icona", h("div", { class: "prj-ii" }, ICONE.map(x => h("button", { type: "button", "aria-label": "Icona " + x, "aria-pressed": x === P.icona ? "true" : "false", onclick: e => occupa(e.currentTarget, async () => { await fai("icona", { icona: x }); o.via(); }) }, x)))); }
+  return { init: (o) => { H = o; }, render, chiudi: () => { giro++; P = null; box = null; chiudiFinestre(); }, scorda: () => { for (const k in CH) delete CH[k]; }, comeFunziona };
 })();
 
 /* 2.9.8 – moduli cartacei VUOTI da stampare e compilare a mano (Gestionale e App Direttivo).
@@ -2633,7 +2953,7 @@ function scrTavoli() {
   const T = (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso"), M = T.filter(sonoNelTavolo), A = T.filter(t => !sonoNelTavolo(t));
   const card = (t) => { const mr = t.mia_richiesta, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
     return `<div class="tvc"><a class="tvc-a" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || (sonoNelTavolo(t) ? "Componente" : "Referente " + (t.referente || "—")))}</small><b>${esc(t.nome)}</b>
-      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"} · ${(t.schede || []).length} ${(t.schede || []).length === 1 ? "scheda" : "schede"}</em>${t.stato !== "Attivo" ? plx(t.stato) : ""}${(t.richieste || []).length && t.ruolo ? plx((t.richieste.length) + " da decidere", "pa") : ""}</span></span>${ic("next")}</a>
+      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"} · ${(t.schede || []).length} ${(t.schede || []).length === 1 ? "progetto" : "progetti"}</em>${t.stato !== "Attivo" ? plx(t.stato) : ""}${(t.richieste || []).length && t.ruolo ? plx((t.richieste.length) + " da decidere", "pa") : ""}</span></span>${ic("next")}</a>
       ${!OSPITE() && !sonoNelTavolo(t) && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<span class="tvc-r">${plx("Richiesta inviata il " + String(mr.t || "").slice(0, 10), "pa")}</span>` : `<button type="button" class="btn s2 tvc-b" data-entra="${esc(t.id)}">${ic("persone")} Chiedi di entrare</button>`) : ""}</div>`; };
   app.innerHTML = `<main class="scr">${topbar("Tavoli tematici", "#direttivo", `<button type="button" class="ib" id="tv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Studiano e propongono: decide il Direttivo")}<div class="cnt">
     ${lgTop("logoTavoli")}
@@ -2664,6 +2984,37 @@ function scrAppunti(id) {
   app.innerHTML = `<main class="scr">${topbar("Appunti", id ? "#appunti" : "#direttivo", "", id ? "" : "Personali e del Direttivo")}<div class="cnt apn-cnt"><div id="apn-box"></div></div>${nav("#direttivo")}</main>`;
   APPUNTI.render($("#apn-box"), id || null);
 }
+/* ---------------- 1.17 Progetti dei Tavoli (modulo comune con il Gestionale e l'App Cittadino) ---------------- */
+/* 1.18 relazione di progetto: il generatore Word/PDF (relazione.js) e i modelli del Comitato si scaricano solo al primo uso, poi restano sul dispositivo */
+let relLib = null;
+const relCarica = () => relLib = relLib || new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "relazione.js?v=" + VERSIONE; s.onload = () => ok(); s.onerror = () => { relLib = null; s.remove(); ko(new Error("Per preparare la relazione la prima volta serve la rete.")); }; document.head.append(s); });
+const relMem = {};
+async function relModello(k) {
+  if (relMem[k]) return relMem[k]; const ck = "modello/" + k + "?v=" + encodeURIComponent(M.ver || ""); let v = null;
+  try { const r = await (await caches.open("ctdir-stampa")).match(ck); if (r) v = await r.json(); } catch (e) { }
+  if (!v) { v = (await call("marchio_file", { k }, 120000)).dati; if (v) try { await (await caches.open("ctdir-stampa")).put(ck, new Response(JSON.stringify(v))); } catch (e) { } }
+  return relMem[k] = v;
+}
+async function relazioneModelli(tav) {
+  await relCarica(); const [modello, font, img] = await Promise.all(["docRelazione", "lettera", "letteraImg"].map(relModello)), t = (TV && TV.tavoli || []).find(x => x.id === tav) || {};
+  return { modello, font, img, marchio: M, logo: t.logo || M.logoTavoli || "" };
+}
+PROGETTI.init({ relazione: relazioneModelli, toast: (t) => toast(t), zone: () => M.zoneBrevi || [], modulo: (id) => { location.hash = "#pratica/" + encodeURIComponent(id); },
+  lista: async (tavolo) => (await call("prg_list", { tavolo })).progetti, leggi: async (id) => (await call("prg_leggi", { id })).progetto,
+  fai: (azione, dati) => call("prg_fai", Object.assign({ azione }, dati), azione === "relazione" ? 180000 : 60000), file: async (id, file) => (await call("prg_file", { id, file }, 60000)).file,
+  vai: (tav, id) => { const h = !id ? "#progetti/" + encodeURIComponent(tav) : id === "nuovo" ? "#progetti/" + encodeURIComponent(tav) + "/nuovo" : "#progetto/" + encodeURIComponent(id); if (location.hash === h) route(); else if (/\/nuovo$/.test(location.hash) && id) location.replace(h); else location.hash = h; } });
+const tavPrg = (t) => ({ id: t.id, nome: t.nome, nuovo: t.stato === "Attivo" && LIVELLO() !== "invitato" && !!(sonoNelTavolo(t) || t.guida || GUIDA()) });
+function scrProgetti(tid, sub) {
+  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
+  app.innerHTML = `<main class="scr">${topbar(sub === "nuovo" ? "Nuovo progetto" : "Progetti", (sub ? "#progetti/" : "#tavolo/") + encodeURIComponent(tid), "", t ? t.nome : "Tavolo tematico")}<div class="cnt prj-cnt"><div id="prj-box"></div></div>${nav("#direttivo")}</main>`;
+  PROGETTI.render($("#prj-box"), t ? tavPrg(t) : { id: tid, nome: "", nuovo: false }, sub === "nuovo" ? "nuovo" : null);
+}
+function scrProgetto(id) {
+  const trova = () => (TV && TV.tavoli || []).find(x => (x.schede || []).some(y => y.id === id)), t = trova(), qui = location.hash;
+  app.innerHTML = `<main class="scr">${topbar("Progetto", t ? "#progetti/" + encodeURIComponent(t.id) : "#tavoli", "", t ? t.nome : "")}<div class="cnt prj-cnt"><div id="prj-box"></div></div>${nav("#direttivo")}</main>`;
+  if (t) PROGETTI.render($("#prj-box"), tavPrg(t), id);
+  else tavoliScarica().then(() => { if (location.hash !== qui) return; if (trova()) scrProgetto(id); else $("#prj-box").innerHTML = `<p class="hint">Progetto non trovato.</p>`; });
+}
 function chiediIngresso(t, poi) {
   if (!t) return;
   const o = modale(`<h2>Chiedi di entrare nel Tavolo</h2><p class="sub">${esc(t.nome)} · Referente ${esc(t.referente || "—")}${t.vice ? " e vice " + esc(t.vice) : ""}</p>
@@ -2688,8 +3039,6 @@ async function prendiInoltro(t, id) {
 /* resoconto del Tavolo (modulo VTA) e scheda progetto: dal telefono li scrivono il Referente e il vice (o un Coordinatore).
    Arrivano nell'archivio come documenti interni; firma e trasmissione al Segretario si fanno dal Gestionale. */
 const OPZ_TAV = ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità"];
-const SCH_ZONE = { get length() { return (M.zoneBrevi || []).length; }, map: (f) => (M.zoneBrevi || []).map(f), includes: (x) => (M.zoneBrevi || []).includes(x), filter: (f) => (M.zoneBrevi || []).filter(f) };
-const SCH_STR = ["Solo attività del Comitato (proposte, incontri, comunicazione: nessuna spesa né lavoro pratico)", "Patto di collaborazione ordinario con il Comune (art. 15)", "Patto di collaborazione complesso con il Comune (art. 15)", "Iniziativa organizzata dal Comune", "Tramite ente (associazione, parrocchia)"];
 const oggiIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 let dz = null;
 const fI = (k, lab, req, tipo, ph, hint) => `<div class="f" data-f="${k}"><label for="d_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${tipo === "area" ? `<textarea class="in" id="d_${k}" data-k="${k}" rows="3" maxlength="4000" placeholder="${esc(ph || "")}">${esc(dz.v[k] || "")}</textarea>` : `<input class="in" id="d_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(dz.v[k] || "")}" placeholder="${esc(ph || "")}">`}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</div>`;
@@ -2761,40 +3110,10 @@ function scrResoconto(tid) {
     catch (x) { e.target.disabled = false; e.target.textContent = "Invia il resoconto"; errDz([]); toast(x instanceof ErrRete ? "Senza rete: il resoconto resta sul telefono, riprova quando torna la connessione." : x.message); }
   };
 }
-function scrSchedaTavolo(tid) {
-  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
-  if (!t || !t.guida) { toast("La scheda progetto la scrivono il Referente o il vice del Tavolo."); location.hash = "#tavolo/" + encodeURIComponent(tid); return; }
-  const kb = "sch_" + tid;
-  if (!dz || dz.tipo !== "sch" || dz.tid !== tid) dz = ls.get(kb, null) || { tipo: "sch", tid, token: token(), v: { resp_nome: t.referente || "", vice_nome: t.vice || "", zona: [], sic_lavori: "No" } };
-  const salva = () => ls.set(kb, dz);
-  app.innerHTML = `<main class="scr">${topbar("Nuova scheda progetto", "#tavolo/" + encodeURIComponent(tid), "", t.nome)}<div class="cnt dzf" id="frm">
-    ${intestaTavolo(t, "Scheda progetto")}
-    <div class="note">${ic("info")}<span>La scheda descrive l'intervento che il Tavolo propone. La approva il Direttivo (sezione 8, a cura del Segretario); fasi, sicurezza dettagliata e firme si completano dal Gestionale.</span></div>
-    <section class="sec"><div class="lbl">Dati generali</div>${fI("titolo", "Titolo del progetto", true, "text", "es. Aiuole di via Torcello")}${fChips("zona", "Zona interessata", true, SCH_ZONE, true)}${fI("luogo", "Luogo dell'intervento", true, "area", "Via, piazza, area verde…")}</section>
-    <section class="sec"><div class="lbl">Descrizione</div>${fI("problema", "Problema o bisogno", true, "area")}${fI("obiettivo", "Obiettivo", true, "area")}${fI("interventi", "Interventi previsti", true, "area")}${fI("beneficiari", "Chi ne beneficia", false, "area")}${fI("risultato_atteso", "Risultato atteso", false, "area")}</section>
-    <section class="sec"><div class="lbl">Persone</div><div class="dz2">${fI("resp_nome", "Responsabile", true)}${fI("vice_nome", "Vice responsabile", true)}</div>${fI("volontari", "Volontari coinvolti", false, "area")}</section>
-    <section class="sec"><div class="lbl">Tempi e risorse</div><div class="dz2">${fI("data_inizio", "Inizio previsto", false, "date")}${fI("durata", "Durata", false, "text", "es. 3 mesi")}</div>
-      ${fChips("strumento", "Come si realizza", true, SCH_STR)}${fI("spese_descr", "Spese previste", false, "area", "Materiali, attrezzi…")}${fI("spese_importo", "Importo stimato (€)", false, "text")}
-      ${fChips("sic_lavori", "Il progetto prevede lavori pratici sul territorio?", true, ["No", "Sì"])}</section>
-    <div id="dz-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia la scheda al Direttivo</button></div>${laterale("#tavoli")}</main>`;
-  legaDz(salva);
-  $("#dz-ok").onclick = async (e) => {
-    const v = dz.v, req = [["titolo", "Titolo"], ["zona", "Zona"], ["luogo", "Luogo"], ["problema", "Problema"], ["obiettivo", "Obiettivo"], ["interventi", "Interventi"], ["resp_nome", "Responsabile"], ["vice_nome", "Vice"], ["strumento", "Come si realizza"], ["sic_lavori", "Lavori pratici"]];
-    if (errDz(req.filter(([k]) => Array.isArray(v[k]) ? !v[k].length : !String(v[k] || "").trim()))) return;
-    const values = { titolo: v.titolo.trim(), tavolo: { sel: [t.nome], other: "" }, origine: { sel: ["Tavolo"], other: "" },
-      zona: { sel: v.zona, other: "" }, luogo: v.luogo, data_presentazione: oggiIso(), problema: v.problema, obiettivo: v.obiettivo, interventi: v.interventi, beneficiari: v.beneficiari || "", risultato_atteso: v.risultato_atteso || "",
-      resp_nome: v.resp_nome, vice_nome: v.vice_nome, volontari: v.volontari || "", data_inizio: v.data_inizio || "", durata: v.durata || "", strumento: v.strumento, spese_descr: v.spese_descr || "", spese_importo: v.spese_importo || "", sic_lavori: v.sic_lavori };
-    e.target.disabled = true; e.target.textContent = "Invio in corso…";
-    try { const r = await call("create", { payload: { type: "scheda", token: dz.token, values, riservato: {}, stato: "Nuovo", sigs: {}, atts: [] }, origine: "Direttivo" }, 90000);
-      ls.del(kb); dz = null; toast("Scheda progetto " + r.id + " inviata al Direttivo."); await tavoliScarica(); location.hash = "#tavolo/" + encodeURIComponent(tid); }
-    catch (x) { e.target.disabled = false; e.target.textContent = "Invia la scheda al Direttivo"; toast(x instanceof ErrRete ? "Senza rete: la scheda resta sul telefono, riprova quando torna la connessione." : x.message); }
-  };
-}
 
 /* ---------------- percorsi ---------------- */
 function route() {
-  chiudiModale(); $$(".fview").forEach(x => x.remove()); if (APPUNTI.aperta()) APPUNTI.chiudi();
+  chiudiModale(); $$(".fview").forEach(x => x.remove()); if (APPUNTI.aperta()) APPUNTI.chiudi(); PROGETTI.chiudi();
   if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
     if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
     else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
@@ -2803,7 +3122,7 @@ function route() {
   const h = location.hash.replace(/^#/, "");
   const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
   window.scrollTo(0, 0);
-  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "cittadini", "componenti", "documenti", "appunti", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
+  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "cittadini", "componenti", "documenti", "appunti", "progetti", "progetto", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
   if (OSPITE() && (!a || a === "home")) { scrHomeOspite(); return; }
   if (!a || a === "home") scrHome();
   else if (a === "assegnate") scrAssegnate();
@@ -2820,9 +3139,11 @@ function route() {
   else if (a === "condividi-qr") scrCondividiQr();
   else if (a === "riunione") scrSeduta(b);
   else if (a === "tavolo" && c === "resoconto") scrResoconto(b);
-  else if (a === "tavolo" && c === "scheda") scrSchedaTavolo(b);
+  else if (a === "tavolo" && c === "scheda") location.replace("#progetti/" + encodeURIComponent(b) + "/nuovo");
   else if (a === "tavolo") scrTavolo(b);
   else if (a === "tavoli") scrTavoli();
+  else if (a === "progetti") scrProgetti(b, c);
+  else if (a === "progetto") scrProgetto(b);
   else if (a === "appunti") scrAppunti(b);
   else if (a === "stampa") scrStampa(b);
   else if (a === "pratica") scrPratica(b);

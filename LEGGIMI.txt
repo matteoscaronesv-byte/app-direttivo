@@ -1,4 +1,4 @@
-APP DIRETTIVO 1.16.0 – per il Consiglio Direttivo di un Comitato di quartiere
+APP DIRETTIVO 1.18.0 – per il Consiglio Direttivo di un Comitato di quartiere
 =========================================================================
 
 App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
@@ -27,6 +27,14 @@ FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
 - Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
 - Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
   «Prendi in carico» e aggiornamenti dal Comune.
+
+NOVITÀ 1.18 (serve l'archivio Code.gs 2.20)
+- Relazione di progetto: dal progetto si scarica in Word e PDF, sul modello del Comitato, e si allega alla scheda. File nuovo nel pacchetto: relazione.js.
+
+NOVITÀ 1.17 (serve l'archivio Code.gs 2.19)
+- Progetti dei Tavoli tematici: dalla pagina del Tavolo si apre l'elenco dei progetti; ogni progetto ha prossimo passo, cose da fare, scheda e diario.
+- «Nuovo progetto» (tre domande) prende il posto di «Nuova scheda progetto»: il resto della scheda si compila dopo, un pezzo alla volta.
+- Coordinatori e Segretario registrano la decisione del Direttivo e la presa d'atto finale. Le notifiche dei progetti aprono la pagina giusta.
 
 NOVITÀ 1.16
 - Verifica completa: il pulsante di invio di resoconto, scheda e modulo cartaceo non resta più sotto il menu; QR a schermo intero corretto; testi e pulsanti più leggibili.
