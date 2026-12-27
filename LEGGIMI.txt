@@ -1,55 +1,89 @@
-APP CITTADINO 1.20.0 – Comitato Lavagnola & limitrofi
+APP DIRETTIVO 1.22.0 – per il Consiglio Direttivo di un Comitato di quartiere
+=========================================================================
 
-App per tutti i cittadini, separata dal Portale e dal Gestionale. Grafica: progetto Figma «App Cittadini».
-Unico collegamento con il Comitato: i moduli inviati vanno all'archivio (indirizzo in config.js)
-e arrivano nel Gestionale come quelli del Portale (origine «Online»).
-Questa app NON contiene la segnalazione delle criticità né l'avviso della modalità evento:
-quelle funzioni sono solo nell'App Cittadino Sperimentale (pacchetto separato).
+App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
+nome, logo, zone, confini, recapiti o documenti di alcun Comitato.
+Tutto questo arriva dall'archivio del Comitato (app web Apps Script) dopo l'accesso
+con la chiave personale. I dati stanno nel progetto Apps Script dell'archivio
+(file riservati Marchio.gs e Marchio_*.html, accanto a Code.gs): nessuno deve importarli.
 
-Pubblicazione: GitHub Pages, repository pubblico dedicato (meglio un account GitHub diverso da
-quello del Gestionale), ramo main, cartella / (root). Caricare TUTTI i file di questa cartella.
+PUBBLICARE SU GITHUB PAGES (una volta)
+1. Crea un repository (es. «app-direttivo») e carica TUTTI i file di questa cartella.
+2. Settings › Pages › Branch «main», cartella «/ (root)» › Save.
+3. Dopo 1-2 minuti l'app è su https://<utente>.github.io/app-direttivo/
+   Per aggiornare: Add file › Upload files › trascina tutti i file › Commit.
 
-File: index.html, app.js (l'app), config.js (indirizzo archivio, dati allerta, date sportello annullate),
-leaflet.js/.css (mappa), sw.js (funzionamento senza rete), manifest.webmanifest e icone, logo.png.
-Link diretti: ./#modulo/segnalazione | proposte | rifiuti | adesione | albo   ·   ./#allerta   ·   ./#volontari
+PRIMO ACCESSO
+- Indirizzo dell'archivio (termina con /exec) e chiave personale CT-…, ricevuti dal Coordinatore.
+  In alternativa si può scrivere l'indirizzo in config.js («archivio»): allora l'app chiede solo la chiave.
+- iPhone: Safari › Condividi › Aggiungi alla schermata Home. Android: Chrome › Installa app.
+  PC: Chrome o Edge › icona «Installa» nella barra dell'indirizzo.
 
-Novità 1.6 – pagina «Volontari dell'Albo»: si apre da sola dopo l'iscrizione all'Albo fatta da questo telefono
-(anche per chi si era iscritto prima: si riconosce dalle «Inviate») e resta in Home con un riquadro verde.
-Mostra gli avvisi che il Direttivo pubblica nel Gestionale «Solo per i volontari dell'Albo»: attività con giorno,
-orario, ritrovo, cosa portare, referente e volontari che servono (aggiungibili al calendario del telefono, con
-«Ci sono» che prepara un'e-mail al Comitato) e comunicazioni senza data. Questi avvisi non compaiono negli Avvisi
-per tutti. Serve l'archivio 2.9.2 (…/exec?avvisi=volontari).
+FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
+- Coordinatori (due) e Segretario: tutte le pratiche, stato e affidamento, note, messaggi al Direttivo.
+  Lettere ufficiali, tessere, chiavi e dati personali restano nel Gestionale.
+- Componenti eletti: vedono tutto, aggiornano lo stato con una nota; documenti solo con incarico
+  (Referente/vice di un Tavolo o autorizzazione per tipo); niente comunicazioni per conto del Comitato.
+- Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
+- Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
+  «Prendi in carico» e aggiornamenti dal Comune.
 
-Novità 1.7 – tessere e risposte dei volontari (grafica Figma «Le mie tessere»):
-- in Home la casella «Allerta meteo» diventa «Aggiungi la tessera» (l'allerta resta nella striscia in alto e nel menu):
-  porta al Profilo › «Le mie tessere», dove si aggiunge la tessera con il codice di attivazione rilasciato dal Gestionale;
-- tessera aderente: si vede con il QR da mostrare allo sportello e in assemblea; per ora nessuna altra funzione;
-- tessera volontario: la casella in Home diventa «Volontari» e apre la pagina dei volontari, dove a ogni avviso del Comitato
-  si risponde dall'app con «Partecipo», «Forse» o «Non posso» e un messaggio (prima serviva un'e-mail);
-- le risposte arrivano nel Gestionale (sotto l'avviso) e ai referenti dell'attività nell'App Direttivo.
+NOVITÀ 1.22 (serve l'archivio Code.gs 2.24)
+- Archivio del progetto: Coordinatori, Referente o vice del Tavolo collegano a un progetto cartelle o file di Google Drive con il link.
+  I componenti del Tavolo aprono «Archivio del progetto» e sfogliano cartelle, foto, PDF e documenti dall'app, senza account Google.
 
-Novità 1.20 – Archivio del progetto: chi partecipa al Tavolo sfoglia i file di Google Drive collegati al progetto (serve l'archivio 2.24).
-Novità 1.19 – Progetti dei Tavoli: chi partecipa al Tavolo aggiunge appunti e foto al progetto; scheda e relazione le scrive chi è delegato dal
-Referente, che può anche importare un documento Word (serve l'archivio 2.23).
-Novità 1.18.1 – Logo aggiornato dei Tavoli Tematici.
-Novità 1.18 – Anteprima PDF della relazione di progetto; anche gli esterni del Tavolo lavorano al progetto (serve l'archivio 2.22).
-Nuovi: cartella «anteprima» e file «relazione.js». Albo: la dichiarazione non cita più il Regolamento interno.
-Novità 1.17 – Aderenti e volontari del Tavolo scrivono la relazione di progetto come una pagina, anche con foto e tabelle
-(serve l'archivio 2.21). I partecipanti esterni la leggono.
-Novità 1.16 – Nel progetto si scarica la relazione allegata alla scheda, in Word e PDF (serve l'archivio 2.20).
-Novità 1.15 – Progetti dei Tavoli: chi partecipa a un Tavolo propone idee, compila la scheda, vede che cosa tocca a lui
-e scrive nel diario, anche con foto (serve l'archivio 2.19). I partecipanti esterni leggono, danno pareri e scrivono nel diario.
-Novità 1.14 – Allerta meteo mostrata subito anche se il sito regionale non risponde; pulsanti e testi più leggibili.
-Novità 1.13 – Pagina «Consiglio Direttivo» nello stesso ordine dell'App Direttivo; per ogni componente telefono, messaggio nell'app ed e-mail.
-Novità 1.12 – Logo del Comitato nel pulsante «Attività del Comitato».
-Novità 1.11 – Loghi del Consiglio Direttivo e dei Tavoli tematici al posto delle icone.
-Novità 1.10 – Chi partecipa a un Tavolo legge gli appunti inoltrati dal Direttivo, l'ordine del giorno delle riunioni e i loro allegati.
-Novità 1.9 – Tavoli con solo titolo e sottotitolo, «Consiglio Direttivo» con i referenti di zona e i contatti (per chi ha una
-tessera), tessere in vista nel Profilo come in un portafoglio, corretto il pulsante per cancellare i dati.
-Novità 1.8 – «Attività Comitato»:
-- con almeno una tessera la casella in Home diventa «Attività Comitato»: parte «Volontario» e parte «Tavoli Tematici»;
-- chi non ha una tessera vede i Tavoli con logo e riepilogo, senza nomi; con la tessera vede referente, vice e riunioni
-  in programma e può chiedere di partecipare (decide il Referente del Tavolo);
-- nuova tessera «Partecipante esterno», solo per i Tavoli: si chiede da «Attività Comitato» e la rilasciano i Coordinatori;
-- pagina dei volontari rifatta: schede Attività e Comunicazioni, risposta con un tocco; le funzioni sono le stesse.
-Serve l'archivio 2.13.0 (Code.gs aggiornato e nuova versione del deployment).
+NOVITÀ 1.21 (serve l'archivio Code.gs 2.23.1)
+- Progetti dei Tavoli: scheda e relazione le scrivono il Referente e il vice del Tavolo e le persone che delegano per quel progetto (pulsante «Delega»).
+  Gli altri componenti del Tavolo leggono la pagina, vedono l'anteprima, scrivono nel diario e aggiungono appunti.
+- Responsabile e vice del progetto: li scelgono e li cambiano i Coordinatori, il Referente o il vice del Tavolo, finché il progetto è aperto.
+- Appunti del progetto: si creano o si collegano dalla pagina del progetto e si mettono nella relazione con un tocco, foto comprese.
+- «Importa una relazione già fatta»: un documento Word diventa la pagina da modificare; un PDF si allega alla scheda (solo Referente e vice).
+
+NOVITÀ 1.20 (serve l'archivio Code.gs 2.22)
+- Relazione di progetto: anteprima PDF per tutti; Word e PDF solo per Referente e vice del Tavolo.
+- Nuova cartella «anteprima» (lettore PDF): va caricata insieme agli altri file.
+- Tolte le citazioni del Regolamento interno, che non è ancora approvato.
+
+NOVITÀ 1.19 (serve l'archivio Code.gs 2.21)
+- Tavoli tematici: sotto i Tavoli c'è l'elenco dei progetti di tutti i Tavoli, con «Tocca a te», elenco e calendario.
+- La relazione di progetto si scrive come una pagina: titoli, sottotitoli, testo, elenchi, tabelle, note e foto. Si può partire dalla scheda. Poi si crea in Word e PDF.
+
+NOVITÀ 1.18 (serve l'archivio Code.gs 2.20)
+- Relazione di progetto: dal progetto si scarica in Word e PDF, sul modello del Comitato, e si allega alla scheda. File nuovo nel pacchetto: relazione.js.
+
+NOVITÀ 1.17 (serve l'archivio Code.gs 2.19)
+- Progetti dei Tavoli tematici: dalla pagina del Tavolo si apre l'elenco dei progetti; ogni progetto ha prossimo passo, cose da fare, scheda e diario.
+- «Nuovo progetto» (tre domande) prende il posto di «Nuova scheda progetto»: il resto della scheda si compila dopo, un pezzo alla volta.
+- Coordinatori e Segretario registrano la decisione del Direttivo e la presa d'atto finale. Le notifiche dei progetti aprono la pagina giusta.
+
+NOVITÀ 1.16
+- Verifica completa: il pulsante di invio di resoconto, scheda e modulo cartaceo non resta più sotto il menu; QR a schermo intero corretto; testi e pulsanti più leggibili.
+
+NOVITÀ 1.15
+- Messaggi dai cittadini: nuova pagina nel menu. Ognuno legge solo i messaggi scritti a sé, risponde e sceglie se mostrare telefono ed e-mail nell'App Cittadino.
+
+NOVITÀ 1.14
+- Loghi del Consiglio Direttivo e dei Tavoli tematici al posto delle icone generiche (arrivano dall'archivio, file Marchio_loghi.gs).
+
+NOVITÀ 1.13
+- Appunti: si inoltrano al Direttivo o a un Tavolo, entrano da soli nell'ordine del giorno della riunione successiva e la convocazione
+  li allega in PDF. Si leggono dalla pagina della riunione e si allegano al resoconto del Tavolo.
+
+NOVITÀ 1.12
+- Tabella dei referenti di zona più ordinata, con i contatti per Coordinatori e Segretario.
+- Nuovo modulo cartaceo «Partecipante esterno ai Tavoli tematici», da stampare e da trascrivere.
+
+NOVITÀ 1.11
+- Appunti: database personale (Status, date, Priorità, Categoria), pagine con testo, foto e file; si pubblicano al Direttivo
+  o si inoltrano ai Tavoli come «Proposte Direttivo». Gli stessi appunti si vedono nel Gestionale.
+- Tavoli: sezione «Proposte Direttivo» e richieste di partecipare arrivate dall'App Cittadino.
+Serve l'archivio 2.13.0.
+
+NOVITÀ 1.10
+- Menu › «Attività dei volontari»: le attività che i Coordinatori pubblicano per i volontari dell'Albo,
+  con i referenti (1 o 2 componenti del Direttivo) e il numero di volontari che hanno risposto dall'App Cittadino.
+  Puoi aggiungerti come referente (fino a 2) o toglierti se resta un altro referente, e segnarti tra i partecipanti.
+  Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività.
+- Corretto il menu laterale su PC: la voce della pagina aperta resta accesa (prima «Dai Coordinatori», «Riunioni»
+  e «Componenti e zone» accendevano «Panoramica»; i documenti interni accendevano «Pratiche»).
+- Serve l'archivio 2.12.0 (Code.gs aggiornato e nuova versione del deployment).
