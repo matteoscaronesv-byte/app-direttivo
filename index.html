@@ -813,6 +813,10 @@ button.li.pr{width:100%;border:1px solid var(--border);background:#fff;font:inhe
 .arc-az{display:flex;gap:9px;justify-content:flex-end;padding:9px 0 3px}
 @media (max-width:760px){.arc-ov .arc-dl{height:100dvh;max-height:100dvh;border-radius:0;padding:10px 12px calc(6px + env(safe-area-inset-bottom))}.arc-st{flex:1 1 100%}.arc-br{flex:1 1 100%}.arc-gr{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.arc-az .prj-b{flex:1}.prj-arr .prj-b{padding:0 11px}}
 @media (prefers-reduced-motion:reduce){.arc-sk,.arc-mi img{animation:none}}
+/* 1.22.1 accesso, attesa e pagine senza menu laterale: al centro anche sul PC */
+@media (min-width:1024px){.scr:not(:has(.side)){margin-left:0}.cnt.acc{max-width:560px}}
+#pr-b{display:flex;flex-direction:column;gap:14px}
+
 .prj{--prj-a:var(--primary)}#prj-torna,#rlp-torna{display:none!important}.rlp-bb{--rlp-top:calc(var(--fdir) + env(safe-area-inset-top) + 57px)}.cnt.prj-cnt{max-width:1180px}
 .apn{--apn-a:var(--primary);--apn-as:var(--primary-soft)}
 

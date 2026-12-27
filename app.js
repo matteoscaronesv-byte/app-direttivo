@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.22.0";
+const VERSIONE = "1.22.1";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -134,6 +134,8 @@ function cartaM() {
 }
 /* 1.9 allerta: zona, torrente e canali del territorio dal marchio; senza marchio.allerta la funzione non compare */
 const MA = () => M.allerta || {};
+const livTx = (l) => /^nessun/i.test(l) ? "Nessuna allerta" : /allerta/i.test(l) ? String(l) : "Allerta " + String(l).toLowerCase();
+const fiumiU = () => { if (!AL.fiumi) throw new Error("Servizio dei livelli non impostato."); return AL.fiumi; };
 const AL_SUB = () => [MA().ente ? "Livelli " + MA().ente.split(" ")[0] : "Livelli di allerta", MA().fiume, "pioggia"].filter(Boolean).join(", ");
 /* 1.9 ruoli (le stesse regole le applica l'archivio): guida = Coordinatori e Segretario; eletti; invitati e consiglieri in lettura */
 const PERM = () => (OP && OP.permessi) || {};
@@ -471,7 +473,7 @@ function scrHome() {
 function boxEvento() {
   const b = $("#evt-box"); if (!b) return;
   const a = EVT && EVT.attivo;
-  b.innerHTML = a ? `<a class="evh" href="#criticita"><span class="evh-k">${ic("emergenza")} ${a.tipo === "Esercitazione" ? "ESERCITAZIONE IN CORSO" : "EVENTO IN CORSO"}${a.livello ? " · " + esc(String(a.livello).toUpperCase()) : ""}</span>
+  b.innerHTML = a ? `<a class="evh" href="#criticita"><span class="evh-k">${ic("emergenza")} ${a.tipo === "Esercitazione" ? "ESERCITAZIONE IN CORSO" : "EVENTO IN CORSO"}${a.livello ? " · " + esc(livTx(a.livello).toUpperCase()) : ""}</span>
     <b style="font-size:17px">${esc(a.titolo || a.id)}</b><span style="font-size:13px">${(EVT.criticita || []).length} criticità registrate · tocca per segnalarne una</span></a>` : "";
 }
 
@@ -804,7 +806,7 @@ async function scrCriticita() {
   }
   crSt = crSt || { categoria: "", evoluzione: "", titolo: "", luogo: "", descrizione: "", urgente: false, posizione: null };
   const es = E.tipo === "Esercitazione";
-  b.innerHTML = `<div class="evh" style="box-shadow:none"><span class="evh-k">${ic("emergenza")} ${es ? "ESERCITAZIONE" : "EVENTO IN CORSO"}</span><b>${esc(E.titolo || E.id)}</b><span style="font-size:13px">${esc(E.id)}${E.livello ? " · " + esc(E.livello) : ""}</span></div>
+  b.innerHTML = `<div class="evh" style="box-shadow:none"><span class="evh-k">${ic("emergenza")} ${es ? "ESERCITAZIONE" : "EVENTO IN CORSO"}</span><b>${esc(E.titolo || E.id)}</b><span style="font-size:13px">${esc(E.id)}${E.livello ? " · " + esc(livTx(E.livello)) : ""}</span></div>
     <div class="card" style="border-color:var(--danger);background:var(--danger-soft)"><b style="color:var(--danger)">Ci sono persone in pericolo adesso?</b><div style="display:flex;gap:10px"><a class="btn d" href="tel:112" style="min-height:48px">Sì, chiamo il 112</a><button type="button" class="btn s" id="no112" style="min-height:48px">No, continua</button></div></div>
     <div id="cr-f" ${crSt.ok112 ? "" : "hidden"} style="display:flex;flex-direction:column;gap:18px">
     <div class="f" data-f="categoria"><div class="lb">Tipo di criticità <span class="req">*</span></div><div class="chips red">${(EVT.categorie || []).map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${crSt.categoria === c}">${esc(c)}</button>`).join("")}</div></div>
@@ -845,7 +847,7 @@ async function scrCriticita() {
 /* ---------------- allerta ---------------- */
 function scrAllerta() {
   app.innerHTML = `<main class="scr"><div class="cnt" style="gap:16px">
-    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Allerta meteo</h2><div class="sub" style="margin:2px 0 0">Zona ${esc(MA().zona)} · ${esc(MA().zonaDescr || "")} · si aggiorna ogni ${AGG_MIN} minuti</div></div><button type="button" class="ib" id="agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
+    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Allerta meteo</h2><div class="sub" style="margin:2px 0 0">${[MA().zona ? "Zona " + esc(MA().zona) : "", esc(MA().zonaDescr || ""), "si aggiorna ogni " + AGG_MIN + " minuti"].filter(Boolean).join(" · ").replace(/^s/, "S")}</div></div><button type="button" class="ib" id="agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
     <div class="note d">${ic("tel")}<span><b>Pericolo immediato? Chiama il 112.</b> Fanno fede AllertaLiguria e la Protezione Civile.</span></div>
     <section class="card" id="c-al"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="kick">Protezione Civile · ${esc(MA().ente || "Allerta regionale")}</span><span class="hint" id="al-ts">caricamento…</span></div><div id="al-b"></div></section>
     <section class="card" id="c-fi"${MA().fiume ? "" : " hidden"}><span class="kick">Torrente ${esc(MA().fiume || "")}</span><b style="font-size:18px">${esc(MA().fiume || "")} a ${esc(MA().stazione || "")}</b><div id="fi-b"><span class="hint">Caricamento dati…</span></div></section>
@@ -1227,12 +1229,12 @@ function riassunto(info) {
 }
 const emIt = (s) => { const m = String(s || "").match(/(\d{2})\/(\d{2})\/\d{4}\s+(\d{1,2}:\d{2})/); return m ? m[1] + "/" + m[2] + " ore " + m[3] : ""; };
 async function fiumeDati() {
-  const [a, h] = await Promise.all([fT(AL.fiumi + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json()), fT(AL.fiumi + "/history?b=" + ((M.allerta || {}).bacino || "") + "&c=1&hours=168", 15000).then(r => r.json())]);
+  const [a, h] = await Promise.all([fT(fiumiU() + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json()), fT(fiumiU() + "/history?b=" + ((M.allerta || {}).bacino || "") + "&c=1&hours=168", 15000).then(r => r.json())]);
   const st2 = (a.stations || []).find(s => s.id === (M.allerta || {}).idStazione) || null;
   const hist = (((h.s || {})[(M.allerta || {}).idStazione]) || []).filter(p => p[1] != null).map(p => [new Date(p[0]), p[1]]);
   return { st: st2, hist, t: Date.now() };
 }
-async function pioggiaDati() { const j = await fT(AL.fiumi + "/rain?b=" + ((M.allerta || {}).bacino || "") + "&hours=1", 15000).then(r => r.json()); const g = j.gauges || j || []; return ((M.allerta || {}).pluviometri || []).map(id => g.find(x => x.id === id)).filter(Boolean); }
+async function pioggiaDati() { const j = await fT(fiumiU() + "/rain?b=" + ((M.allerta || {}).bacino || "") + "&hours=1", 15000).then(r => r.json()); const g = j.gauges || j || []; return ((M.allerta || {}).pluviometri || []).map(id => g.find(x => x.id === id)).filter(Boolean); }
 const nf = (v, d = 2) => v == null ? "–" : v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
 const eta = (ts) => ts ? Date.now() - Date.parse(ts) : Infinity;
 /* riga del torrente: livello, posizione rispetto alle soglie idrometriche, ora del dato o «dato fermo» */
@@ -1248,7 +1250,7 @@ function rigaFiume(s) {
 async function striscia() {
   const s = $("#strip"); if (!s) return;
   let d = null; try { d = await allertaDati(); } catch (e) { }
-  let f = null; try { f = (await fT(AL.fiumi + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json())).stations.find(x => x.id === (M.allerta || {}).idStazione); } catch (e) { }
+  let f = null; try { f = (await fT(fiumiU() + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json())).stations.find(x => x.id === (M.allerta || {}).idStazione); } catch (e) { }
   if (!$("#strip")) return;
   const rf = rigaFiume(f), info = d && d.zone.B;
   let cls, h, sub;
@@ -1583,7 +1585,11 @@ function convocaTavolo(t) {
 const APP_CIT_ = () => CFG.appCittadino || M.appCittadino || "";
 const MSG_CIT_ = () => "Ciao! Il " + M.nome + " ha un'app per segnalare i problemi del quartiere, fare proposte e ricevere gli avvisi e l'allerta meteo. Si installa da qui:";
 async function copiaLink() { try { await navigator.clipboard.writeText(APP_CIT_()); toast("Link copiato."); } catch (e) { toast("Copia non riuscita: tieni premuto sul link per copiarlo."); } }
+function senzaCit() {
+  app.innerHTML = `<main class="scr">${topbar("Condividi l'App Cittadino", "#menu", "", "Fai installare l'app ai cittadini")}<div class="cnt"><div class="note">${ic("info")}<span>L'indirizzo dell'App Cittadino non è ancora impostato nell'archivio: chiedi a un Coordinatore.</span></div></div>${nav("#condividi")}</main>`;
+}
 function scrCondividi() {
+  if (!APP_CIT_()) { senzaCit(); return; }
   const q = QR.svg(APP_CIT_(), 8), m = encodeURIComponent(MSG_CIT_() + " " + APP_CIT_());
   app.innerHTML = `<main class="scr">${topbar("Condividi l'App Cittadino", "#menu", "", "Fai installare l'app ai cittadini")}<div class="cnt cnd">
     <div class="cnd-a">
@@ -1609,6 +1615,7 @@ function scrCondividi() {
   $("#cnd-loc").onclick = () => { location.hash = "#stampa/locandina-app-cittadino"; };
 }
 function scrCondividiQr() {
+  if (!APP_CIT_()) { senzaCit(); return; }
   app.innerHTML = `<main class="scr qrfull"><div class="qf">
     <a class="qf-x" href="#condividi" aria-label="Chiudi">${ic("close")}</a>
     ${M.logoAppCittadino ? `<img class="qf-logo" src="${esc(M.logoAppCittadino)}" alt="App Cittadino">` : ""}<h2>Scarica l'App Cittadino</h2><p class="qf-s">${esc(M.nome)}</p>
@@ -1743,7 +1750,7 @@ function daFare() {
   ((MCT && MCT.c) || []).filter(c => c.nuovi).slice(0, 3).forEach(c => out.push({ h: "#cittadini/" + encodeURIComponent(c.id), k: "DA UN CITTADINO", t: "Messaggio da " + c.nome, s: c.tipo }));
   (MDIR || []).filter(m => !m.letto).slice(0, 3).forEach(m => out.push({ h: "#messaggi", k: "DAI COORDINATORI · " + String(m.tipo || "").toUpperCase(), t: m.oggetto, s: m.da }));
   mieiTavoli().filter(t => t.guida && t.relazione && (t.relazione.scaduta || (t.relazione.mancano != null && t.relazione.mancano <= 7)))
-    .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto dal Gestionale" : "Entro " + t.relazione.mancano + " giorni" }));
+    .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto del Tavolo" : "Entro " + t.relazione.mancano + " giorni" }));
   return out;
 }
 
@@ -3842,7 +3849,7 @@ function scrResoconto(tid) {
 /* ---------------- percorsi ---------------- */
 function route() {
   chiudiModale(); $$(".fview").forEach(x => x.remove()); if (APPUNTI.aperta()) APPUNTI.chiudi(); PROGETTI.chiudi();
-  if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
+  if (/^#collega(\?|$)/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
     if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
     else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
     else { cambiaArchivio(L.api, L.k); return; } }
@@ -3891,6 +3898,12 @@ function route() {
   else scrHome();
 }
 window.addEventListener("hashchange", route);
+{ let y = 0, ult = null;
+  const lat = () => { const s = $("#app .side"); if (!s || s === ult) return; ult = s; s.scrollTop = y;
+    const on = s.querySelector(".side-n:not(.side-f) a.on"), f = s.querySelector(".side-f");
+    if (on) { const r = on.getBoundingClientRect(), b = s.getBoundingClientRect(), giu = b.bottom - (f ? f.offsetHeight : 0) - 8; if (r.bottom + s.scrollTop <= giu) s.scrollTop = 0; else if (r.bottom > giu) s.scrollTop += r.bottom - giu; else if (r.top < b.top + 8) s.scrollTop -= b.top + 8 - r.top; }
+    y = s.scrollTop; s.addEventListener("scroll", () => { y = s.scrollTop; }, { passive: true }); };
+  new MutationObserver(lat).observe(app, { childList: true, subtree: true }); }
 window.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const o = $("#ov"), b = o && [...o.querySelectorAll("button")].find(x => /^(Annulla|Chiudi|Non ora)/.test(x.textContent.trim())); if (b) b.click(); });
 applicaMarchio();
 route();
