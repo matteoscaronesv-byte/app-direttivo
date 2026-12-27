@@ -1,4 +1,4 @@
-APP DIRETTIVO 1.18.0 – per il Consiglio Direttivo di un Comitato di quartiere
+APP DIRETTIVO 1.21.1 – per il Consiglio Direttivo di un Comitato di quartiere
 =========================================================================
 
 App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
@@ -27,6 +27,22 @@ FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
 - Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
 - Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
   «Prendi in carico» e aggiornamenti dal Comune.
+
+NOVITÀ 1.21 (serve l'archivio Code.gs 2.23.1)
+- Progetti dei Tavoli: scheda e relazione le scrivono il Referente e il vice del Tavolo e le persone che delegano per quel progetto (pulsante «Delega»).
+  Gli altri componenti del Tavolo leggono la pagina, vedono l'anteprima, scrivono nel diario e aggiungono appunti.
+- Responsabile e vice del progetto: li scelgono e li cambiano i Coordinatori, il Referente o il vice del Tavolo, finché il progetto è aperto.
+- Appunti del progetto: si creano o si collegano dalla pagina del progetto e si mettono nella relazione con un tocco, foto comprese.
+- «Importa una relazione già fatta»: un documento Word diventa la pagina da modificare; un PDF si allega alla scheda (solo Referente e vice).
+
+NOVITÀ 1.20 (serve l'archivio Code.gs 2.22)
+- Relazione di progetto: anteprima PDF per tutti; Word e PDF solo per Referente e vice del Tavolo.
+- Nuova cartella «anteprima» (lettore PDF): va caricata insieme agli altri file.
+- Tolte le citazioni del Regolamento interno, che non è ancora approvato.
+
+NOVITÀ 1.19 (serve l'archivio Code.gs 2.21)
+- Tavoli tematici: sotto i Tavoli c'è l'elenco dei progetti di tutti i Tavoli, con «Tocca a te», elenco e calendario.
+- La relazione di progetto si scrive come una pagina: titoli, sottotitoli, testo, elenchi, tabelle, note e foto. Si può partire dalla scheda. Poi si crea in Word e PDF.
 
 NOVITÀ 1.18 (serve l'archivio Code.gs 2.20)
 - Relazione di progetto: dal progetto si scarica in Word e PDF, sul modello del Comitato, e si allega alla scheda. File nuovo nel pacchetto: relazione.js.
