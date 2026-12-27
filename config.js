@@ -1,9 +1,8 @@
-/* Configurazione dell'App Direttivo (facoltativa: l'app è pubblica e neutra).
-   archivio: se si lascia vuoto, al primo accesso l'app chiede l'indirizzo dell'archivio del Comitato (app web Apps Script, termina con /exec).
-   Nome, logo, zone, confini, recapiti, allerta, App Cittadino e moduli da stampare arrivano dall'archivio dopo l'accesso. */
-window.APP_DIRETTIVO = {
-  archivio: "",
-  allertaProxy: "",
-  gestionale: "",
-  appCittadino: ""
+/* Configurazione dell'App Cittadino.
+   archivio: indirizzo dell'app web Apps Script del Comitato (termina con /exec): unico collegamento con il Gestionale.
+   sportelloAnnullati: date (AAAA-MM-GG) in cui lo sportello del secondo/ultimo martedì non si tiene. */
+window.PORTALE_API = "https://script.google.com/macros/s/AKfycbwVh8DxTuP7HZF0hray0nuaqCzDCMGMTV3EvprpsfEbysW8BiQ2q_zvDK1B8hVSssAJ-g/exec";
+window.APP_CITTADINO = {
+  allertaProxy: "https://script.google.com/macros/s/AKfycbw7cHQr0iYz_vTCWhlZY-SYXvCeTBwUEncE9F6qg0vnU7N7YoX2qaSimQxgsJOKL0M/exec",
+  sportelloAnnullati: []
 };

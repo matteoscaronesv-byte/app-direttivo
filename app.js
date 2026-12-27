@@ -1,32 +1,25 @@
-/* App Direttivo – app pubblica e neutra per il Consiglio Direttivo di un Comitato di quartiere (1.9).
-   Nome, logo, zone, confini e recapiti del Comitato NON sono nel codice: arrivano dall'archivio dopo l'accesso (marchio).
-   Funzioni secondo il ruolo: Coordinatori e Segretario completi; eletti senza comunicazioni ufficiali; invitati e consiglieri in lettura. Stessa grafica dell'App Cittadino.
-   Collegata all'archivio del Comitato (app web Apps Script) con la chiave personale CT-… del Gestionale.
-   Le limitazioni (pratiche assegnate, documenti in sola lettura) valgono solo in questa app: l'archivio non cambia. */
+/* App Cittadino – Comitato Territoriale Lavagnola & limitrofi
+   App separata dal Portale e dal Gestionale. Unico collegamento: l'invio dei moduli all'archivio
+   (app web Apps Script, azione "submit", stesso formato del Portale), da cui il Gestionale li riceve. */
 "use strict";
 {
-const CFG = window.APP_DIRETTIVO || {};
-let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem("ctdir_api")) || ""; } catch (e) { return ""; } })();
-const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
+const API = window.PORTALE_API || "";
+const PORT = !!window.PORTALE_MODE;
+/* 1.4: due app dallo stesso codice. SPER è fissato alla costruzione (cittadini/build.py):
+   - App Cittadino (per tutti): SPER = false, il codice delle criticità e della modalità evento viene tolto dal file;
+   - App Cittadino Sperimentale: SPER = true, stesse funzioni più la segnalazione delle criticità durante gli eventi. */
+const SPER = false;                       // stessa app servita da Apps Script come Portale (layer 4 di Figma)
+const GSR = () => !!(window.google && google.script && google.script.run);
 const HS = "https:" + "/" + "/";
-let LOGO = "logo.png";
-const VERSIONE = "1.22.0";
-const LS = "ctdir_";
-/* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
-const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
-  zone: [], logo: "", logoApp: "", logoBianco: "", appCittadino: "", gestionale: "", allerta: null, mappa: { centro: [41.9, 12.5], zoom: 6 }, confini: null, stampa: [] };
-let M = Object.assign({}, M0, (() => { try { return JSON.parse(localStorage.getItem("ctdir_marchio")) || {}; } catch (e) { return {}; } })());
-let EMAIL = M.email;
-const ZONE = (M.zone || []).slice();
-const MAX_FOTO = 3, MAX_TOT = 6 * 1024 * 1024;
-const CITTADINI = ["segnalazione", "proposte", "rifiuti", "adesione", "albo"];
-const INTERNI = ["verbale_assemblea", "verbale_direttivo", "verbale_tavolo", "scheda", "patto", "comunicazione"];
-const TIPO = { segnalazione: ["Segnalazione problema", "segnala", "c-blu"], proposte: ["Proposta", "proposta", "c-ver"], rifiuti: ["Rifiuti e igiene urbana", "rifiuti", "c-ara"],
-  adesione: ["Dichiarazione di adesione", "adesione", "c-vio"], albo: ["Albo dei Volontari", "volontari", "c-ros"],
-  verbale_assemblea: ["Verbale dell'Assemblea", "doc", "c-vio"], verbale_direttivo: ["Verbale del Direttivo", "doc", "c-vio"], verbale_tavolo: ["Resoconto del Tavolo", "doc", "c-blu"],
-  scheda: ["Scheda progetto", "doc", "c-ver"], patto: ["Patto di collaborazione", "patto", "c-ara"], comunicazione: ["Comunicazione ufficiale", "invio", "c-ros"] };
-const CHIUSI = ["Respinto", "Chiuso"], NUOVI = ["Nuovo"];
-const LABELS = {"segnalazione":[["nome","Nome e cognome","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona del quartiere","radio"],["luogo","Indirizzo o luogo preciso","area"],["posizione","Punto sulla mappa","geo"],["tema","Tema","check"],["descrizione","Descrizione del problema","area"],["da_quando","Da quando si presenta","text"],["gravita","Gravità","radio"],["gia_segnalato","Già segnalato ad altri?","radio"],["gia_dettagli","Se sì: a chi, data e n. pratica","text"],["data_firma","Data","date"]],"proposte":[["nome","Nome e cognome","text"],["ente","Associazione o ente","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona interessata","radio"],["luogo","Luogo preciso","area"],["posizione","Punto sulla mappa","geo"],["titolo","Titolo (sintetizza l'argomento)","text"],["ambito","Ambito","check"],["descrizione","Descrizione dettagliata","area"],["benefici","Benefici per il quartiere","area"],["realizzazione","Come si potrebbe realizzare","area"],["partecipa","Vuoi partecipare allo sviluppo della proposta?","radio"],["come","Se sì, come","check"],["competenze","Competenze che metto a disposizione","text"],["data_firma","Data","date"]],"albo":[["nome","Nome","text"],["cognome","Cognome","text"],["nascita","Data di nascita","date"],["cellulare","Cellulare","tel"],["email","E-mail","email"],["zona","Zona di riferimento","radio"],["legame","Rapporto con il quartiere","check"],["attivita","Per quali attività","check"],["giorni","Giorni","check"],["fasce","Fasce orarie","check"],["frequenza","Frequenza indicativa","radio"],["competenze","Competenze o abilitazioni utili","area"],["limitazioni","Limitazioni da segnalare per la sicurezza","text"],["gen_nome","Genitore o tutore: nome e cognome","text"],["gen_recapito","Recapito del genitore","text"],["data_firma","Data","date"]],"rifiuti":[["nome","Nome e cognome","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["zona","Zona","radio"],["luogo","Via, civico o punto di raccolta","area"],["posizione","Punto sulla mappa","geo"],["tipo","Tipo","check"],["argomento","Argomento","check"],["descrizione","Descrizione","area"],["soluzione","Proposta di soluzione","area"],["data_firma","Data","date"]],"scheda":[["prog_numero","Progetto n. (assegnato dal Segretario)","text"],["titolo","Titolo del progetto","text"],["tavolo","Tavolo tematico proponente","check"],["origine","Origine della proposta","check"],["origine_n","N. segnalazione / proposta","text"],["zona","Zona interessata","check"],["luogo","Luogo o bene interessato","area"],["posizione","Punto sulla mappa","geo"],["data_presentazione","Data di presentazione","date"],["importato","Importato dal file","text"],["problema","Problema o bisogno da affrontare","area"],["obiettivo","Obiettivo","area"],["interventi","Interventi e attività previsti","area"],["beneficiari","Destinatari / beneficiari","area"],["risultato_atteso","Risultato atteso e come si misura","area"],["resp_nome","Responsabile del progetto (componente del Direttivo)","text"],["resp_contatti","Responsabile: telefono / e-mail","text"],["vice_nome","Vice responsabile","text"],["vice_contatti","Vice: telefono / e-mail","text"],["volontari","Volontari coinvolti e ruoli","area"],["soggetti","Altri soggetti coinvolti","check"],["soggetti_det","Dettaglio (ufficio comunale, nome associazione…)","text"],["fasi","Cronoprogramma","grid"],["data_inizio","Data di inizio prevista","date"],["durata","Durata stimata","text"],["strumento","Come si realizza","radio"],["strumento_ente","Quale ente","text"],["beni","Beni e servizi richiesti al Comune","check"],["spese_descr","Spese da far autorizzare dal Comune","area"],["spese_importo","Importo stimato (€)","text"],["lettere","Lettere ufficiali necessarie","area"],["sic_lavori","Il progetto prevede lavori pratici sul territorio?","radio"],["sic_ass","Coperto da patto o iniziativa comunale con assicurazione dei volontari?","radio"],["sic_ass_estremi","Estremi del patto / iniziativa","text"],["sic_elenco","Elenco partecipanti comunicato al Comune il","date"],["sic_rischi","Rischi principali individuati","area"],["dpi","Dispositivi di protezione necessari","check"],["sic_info","Informazione sui rischi: data e a cura di","text"],["minori","Minorenni partecipanti","radio"],["min_adulto","Adulto di riferimento (consenso dei genitori raccolto)","text"],["com","Come si informano i cittadini","check"],["prossimo_aggiornamento","Prossimo aggiornamento al Direttivo (almeno ogni due mesi)","date"],["mantenimento","Mantenimento dopo la conclusione","area"],["appr_data","Seduta del","date"],["appr_verbale","Verbale n.","text"],["esito","Esito","radio"],["appr_modifiche","Modifiche o prescrizioni","area"],["conflitti","Conflitti di interessi dichiarati","radio"],["conflitti_det","Chi si è astenuto","text"],["chiusura_data","Data di conclusione","date"],["risultati","Risultati raggiunti","area"],["n_volontari","N. volontari che hanno partecipato","text"],["ore","Ore complessive","text"],["risposte","Risposte ottenute dal Comune o dagli enti","area"],["criticita","Criticità e suggerimenti","area"],["presa_data","Presa d'atto del Direttivo, seduta del","date"],["presa_verbale","Verbale n.","text"],["data_firma","Data","date"],["testo_originale","Testo del documento originale","area"]],"adesione":[["cognome","Cognome","text"],["nome","Nome","text"],["luogo_nascita","Nato/a a","text"],["nascita","Il","date"],["comune_residenza","Residente in (Comune)","text"],["indirizzo","Via e numero civico","text"],["email","E-mail","email"],["telefono","Telefono","tel"],["doc_tipo","Documento di identità","radio"],["doc_numero","Numero del documento","text"],["motivo","Motivo di iscrizione","check"],["motivo_indirizzo","Indirizzo di residenza, lavoro, studio o sede dell'associazione nel quartiere","text"],["data_firma","Luogo e data","date"]],"verbale_assemblea":[["importato","Importato dal file","text"],["numero","Verbale n.","text"],["tipo","Tipo di Assemblea","radio"],["data","Data","date"],["ora_inizio","Ora di inizio","text"],["ora_fine","Ora di chiusura","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["convocazione","Convocazione pubblicata il / con","text"],["presidente","Presiede (Coordinatore)","text"],["verbalizzante","Segretario verbalizzante","text"],["n_aderenti","Aderenti al Comitato (n.)","text"],["n_aderenti_presenti","Aderenti presenti (n.)","text"],["n_cittadini","Altri cittadini presenti (n.)","text"],["direttivo_presenti","Componenti del Direttivo presenti","area"],["direttivo_assenti","Componenti del Direttivo assenti (giustificati)","area"],["ospiti","Amministratori comunali, ospiti e invitati","area"],["numero_legale","Numero legale","radio"],["odg","Punto","items",[["titolo","Argomento"],["discussione","Sintesi della discussione"],["decisione","Decisione"],["esito","Esito"],["voti","Voti: favorevoli / contrari / astenuti"]]],["svolgimento","Svolgimento della seduta","area"],["decisioni","Deliberazioni assunte","area"],["interventi","Intervento","items",[["chi","Chi interviene"],["tema","Tema o zona"],["sintesi","Segnalazione o proposta"],["seguito","Seguito"]]],["impegni","Impegni del Direttivo","area"],["varie","Varie ed eventuali","area"],["data_firma","Data","date"],["pubblicato_il","Verbale pubblicato il","date"],["testo_originale","Testo del documento originale","area"]],"verbale_direttivo":[["importato","Importato dal file","text"],["numero","Verbale n.","text"],["data","Data della seduta","date"],["ora_inizio","Ora di inizio","text"],["ora_fine","Ora di chiusura","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["convocata_da","Convocata da","radio"],["convocazione","Convocazione inviata il / con","text"],["presidente","Presiede (Coordinatore)","text"],["verbalizzante","Segretario verbalizzante","text"],["n_componenti","Componenti in carica (n.)","text"],["n_presenti","Componenti presenti (n.)","text"],["presenti","Componenti presenti","area"],["assenti_giust","Assenti giustificati","area"],["assenti_ingiust","Assenti non giustificati","area"],["altri","Altri partecipanti senza diritto di voto","area"],["odg","Punto","items",[["titolo","Argomento"],["discussione","Sintesi della discussione"],["decisione","Decisione"],["esito","Esito"],["voti","Voti: favorevoli / contrari / astenuti"],["conflitti","Astenuti per conflitto di interessi"]]],["svolgimento","Svolgimento della seduta (dal verbale originale)","area"],["comunicazioni","Comunicazioni formali autorizzate","area"],["incarichi","Incarichi assegnati","area"],["varie","Varie ed eventuali","area"],["prossima","Prossima seduta","date"],["data_firma","Data","date"],["approvato_il","Verbale approvato nella seduta del","date"],["testo_originale","Testo del documento originale","area"]],"verbale_tavolo":[["importato","Importato dal file","text"],["tavolo","Tavolo","radio"],["tavolo_altro","Quale","text"],["numero","Riunione n.","text"],["data","Data","date"],["orario","Orario","text"],["modalita","Modalità","radio"],["luogo","Luogo","text"],["referente","Referente che coordina","text"],["componenti","Componenti del Direttivo","area"],["aderenti","Aderenti e volontari dell'Albo","area"],["ospiti","Ospiti ed esperti (funzione consultiva)","area"],["argomenti","Argomento","items",[["titolo","Argomento"],["riferimento","Riferimento"],["sintesi","Sintesi"],["proposta","Proposta da sottoporre al Direttivo"]]],["svolgimento","Svolgimento della seduta (dal verbale originale)","area"],["azioni","Azione","items",[["cosa","Che cosa"],["chi","Chi"],["entro","Entro"]]],["prossima","Prossima riunione","date"],["trasmesso","Resoconto trasmesso al Segretario il","date"],["data_firma","Data","date"],["testo_originale","Testo del documento originale","area"]],"comunicazione":[["numero","Comunicazione n. (protocollo)","text"],["data","Data della lettera","date"],["luogo","Luogo","text"],["dest_lettera","Destinatari come compaiono nella lettera","area"],["dest_email","E-mail dei destinatari","area"],["epc_lettera","Per conoscenza (e p.c.) nella lettera","area"],["epc_email","E-mail per conoscenza","area"],["oggetto","Oggetto","area"],["testo","Testo della lettera","area"],["allegati_elenco","Elenco degli allegati citati nella lettera","area"],["pratica","N. della pratica collegata","text"],["modo","Modo di invio","radio"],["mittente","Casella da cui parte la PEC","text"]],"patto":[["prop_formula","Formula","radio"],["prop_nome","Coordinatore proponente (nome e cognome)","text"],["prop_nascita_luogo","Nato/a a","text"],["prop_nascita_data","Il","date"],["prop_residenza","Residente a","text"],["prop_email","Indirizzo di posta elettronica","email"],["prop_tel","Cell.","text"],["prop_qualita","In qualità di","area"],["cf","Codice fiscale / Partita IVA","area"],["sede_comune","Con sede a","text"],["sede_cap","CAP","text"],["sede_indirizzo","In via","text"],["sede_email","Indirizzo di posta elettronica","email"],["premessa","PROPONE","area"],["beni","Bene materiale o bene immateriale (specificare)","area"],["localizzazione","Localizzazione dell'area","area"],["obiettivi","Obiettivi della proposta","area"],["attivita","Attività che si intendono realizzare","area"],["cittadini","Cittadini attivi coinvolti","area"],["durata","Durata del patto","text"],["risorse","Risorse che il proponente intende mettere a disposizione","area"],["sostegno","Forme di sostegno richieste al Comune","check"],["sostegno_det","Specificare","area"],["finalita","La presente proposta di Patto è funzionale a…","area"],["luogo_firma","Luogo","text"],["data_proposta","Data (li)","date"],["titolo","Titolo breve del patto","text"],["numero","Patto n.","text"],["zona","Zona interessata","check"],["posizione","Punto sulla mappa","geo"],["scheda_n","Scheda progetto collegata","text"],["importato","Importato dal file","text"],["appr_data","Approvato dal Consiglio Direttivo nella seduta del","date"],["appr_verbale","Verbale n.","text"],["invio_data","Inviato al Comune il","date"],["invio_modo","Mezzo di invio","text"],["invio_oggetto","Oggetto del messaggio PEC","text"],["prot_comune","Protocollo del Comune","text"],["esito","Esito","radio"],["firma_data","Sottoscritto con il Comune il","date"],["scadenza","Scadenza del patto","date"],["esito_note","Note sull'esito","area"],["testo_originale","Testo del documento originale","area"]]};
+const LOGO = window.APP_LOGO || "logo.png";
+const CFG = window.APP_CITTADINO || {};
+const VERSIONE = "1.20.0";
+const LS = SPER ? "ctcitsp_" : "ctcit_";             // memorie separate: le due app possono stare sullo stesso indirizzo GitHub
+const EMAIL = "quartierelavagnolacomitato@gmail.com";
+const ZONE = ["Lavagnola", "Valle Lavanestro (Montemoro, Maschio)", "Valle Letimbro (San Bernardo in Valle, Santuario, Cimavalle)",
+  "Alta Valle Letimbro (San Bartolomeo del Bosco, Naso di Gatto)", "Cantagalletto e loc. Ciatti – Via Mageni", "Marmorassi",
+  "Via Repusseno", "Via San Nazario", "Via alla Strà", "Cadibona", "Fuori dal territorio del Comitato"];
+const MAX_FOTO = 8, MAX_TOT = 15 * 1024 * 1024;
 
 /* ---------------- utilità ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -34,18 +27,12 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(LS + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  set(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { } },
   del(k) { try { localStorage.removeItem(LS + k); } catch (e) { } },
 };
 const oggi = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-const token = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return "D" + Array.from(a, b => b.toString(16).padStart(2, "0")).join(""); };
-function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3600); }
-/* date dell'archivio: «11/12/2026 00:57» oppure ISO */
-const tms = (s) => { s = String(s || ""); const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2})[:.](\d{2}))?/); if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime(); const t = Date.parse(s); return isFinite(t) ? t : 0; };
-const dataIt = (s, o) => { const t = tms(s); return t ? new Date(t).toLocaleString("it-IT", o || { day: "numeric", month: "short", year: "numeric" }) : String(s || ""); };
-const piuRecenti = (a, b) => tms(b.ricevuto) - tms(a.ricevuto);
-const giorno = (s) => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]); const m2 = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m2 ? new Date(+m2[3], +m2[2] - 1, +m2[1]) : null; };
-const iniziali = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map(x => x[0] || "").join("").toUpperCase();
+const token = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return "A" + Array.from(a, b => b.toString(16).padStart(2, "0")).join(""); };
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3200); }
 
 const P = {
   back: '<path d="m15 18-6-6 6-6"/>', next: '<path d="m9 18 6-6-6-6"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -55,7 +42,6 @@ const P = {
   meteo: '<path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>',
   user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   segnala: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-  nota: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   proposta: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
   rifiuti: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   adesione: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -63,252 +49,189 @@ const P = {
   emergenza: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   foto: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   loc: '<path d="M2 12h3"/><path d="M19 12h3"/><path d="M12 2v3"/><path d="M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
-  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>', close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   tel: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M8 11H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/>',
   install: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/><path d="M10 18h4"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13h4"/><path d="M10 17h4"/><path d="M8 9h2"/>',
-  patto: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
-  invio: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
-  map: '<path d="M14.1 6 9.9 4.1a2 2 0 0 0-1.8 0L3.6 6.3A1 1 0 0 0 3 7.2v12.6a1 1 0 0 0 1.4.9l3.7-1.8a2 2 0 0 1 1.8 0l4.2 1.9a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.1a1 1 0 0 0-1.4-.9L15.9 6a2 2 0 0 1-1.8 0Z"/><path d="M15 6v15"/><path d="M9 3v15"/>',
-  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
-  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
-  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  tavoli: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   tessera: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
-  qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
   cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
-  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
-  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
-  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
-  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  copia: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
-  cestino: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>',
-  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/>',
-  direttivo: '<rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
-  griglia: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
-  persone: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 5L2 7"/>',
 };
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
-/* ---------------- archivio ---------------- */
-let KEY = ls.get("chiave", "");
-let OP = ls.get("operatore", null);
-let ISTR_APERTA = false;
-class ErrRete extends Error { }
-async function call(action, data, ms) {
-  if (!API) throw new Error("Manca l'indirizzo dell'archivio del Comitato.");
-  let r;
-  try {
-    r = await fT(API, ms || 45000, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ action, key: KEY }, data || {})) });
-  } catch (e) { throw new ErrRete("Connessione non disponibile."); }
-  let j; try { j = await r.json(); } catch (e) { throw new ErrRete("L'archivio non ha risposto correttamente."); }
-  if (!j.ok) {
-    if (j.istruzioni) mostraIstruzioni(j.istruzioni);
-    const e = new Error(j.error || "Operazione non riuscita."); e.forbidden = !!j.forbidden; e.istruzioni = !!j.istruzioni; throw e;
-  }
-  return j;
+/* ---------------- stato pubblico dell'archivio (dalla 2.3): informativa in vigore, mai dati di pratiche ---------------- */
+let STATO = ls.get("stato", null);
+function caricaStato() {
+  if (navigator.onLine === false) return;
+  const p = GSR() ? new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko).statoPortale()) : API ? fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "stato" }) }).then(r => r.json()) : null;
+  if (!p) return;
+  return p.then(r => { if (r && r.ok) { const prima = JSON.stringify((STATO || {}).evento || null);
+    STATO = { informativa_versione: r.informativa_versione || 0, informativa: r.informativa || "", evento: SPER ? (r.evento || null) : null, ic_versione: r.informativa_criticita_versione || 0, ic_testo: r.informativa_criticita || "", ic_bozza: !!r.informativa_criticita_bozza, t: Date.now() };
+    ls.set("stato", STATO); } }).catch(() => { });
 }
-const mio = (it) => OP && (String(it.assegnato || "").includes(OP.nome) || String(it.inserito || "") === OP.nome
-  || mieiTavoli().some(t => String(it.assegnato || "").toLowerCase().includes(String(t.assegna || "").toLowerCase())));
-const assegnata = (it) => OP && String(it.assegnato || "").includes(OP.nome);
-/* 1.8.1 consigliere comunale: ospite (segnala, legge pratiche e Tavoli senza dati personali, riceve in incarico le segnalazioni) */
-const OSPITE = () => !!(OP && OP.permessi && OP.permessi.consigliere);
-/* 1.9 moduli cartacei: schema neutro con segnaposto «…» completati con il marchio del Comitato */
-const TOKM = { NOME: () => M.nome, BREVE: () => M.breve, NOME_MEDIO: () => M.nomeMedio || M.nome, NOME_ESTESO: () => M.nomeEsteso, TERRITORIO: () => M.territorio,
-  COMUNE: () => M.comune || "il Comune", COMUNE_DI: () => M.comuneDi || "il Comune", EMAIL: () => M.email || "l'indirizzo e-mail del Comitato", PEC: () => M.pec || "",
-  PUNTO: () => M.punto || "il punto di ascolto del Comitato", PATTO_CF: () => M.pattoCf || "", PEC_COMUNE: () => M.pecComune || "la PEC del Comune", SEDE: () => (M.sede || []).join(", "),
-  SEDE_BREVE: () => M.sedeBreve || "", PATTO_RIF: () => M.pattoRif || "", PATTO_DEST: () => M.pattoDest || "", PATTO_SEDE: () => M.pattoSede || "" };
-let cartaMc = null;
-function cartaM() {
-  if (cartaMc && cartaMc.v === M.ver) return cartaMc.m;
-  const el = { "«ZONE»": M.zone || [], "«ZONE_BREVI»": M.zoneBrevi || [], "«COMITATI_SV»": M.comitatiVicini || [] };
-  const giro = (o) => Array.isArray(o) ? o.flatMap(x => typeof x === "string" && el[x] ? el[x] : [giro(x)])
-    : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, giro(v)]))
-    : typeof o === "string" ? o.replace(/«([A-Z_]+)»/g, (x, k) => TOKM[k] ? String(TOKM[k]() || "") : x) : o;
-  const m = Object.assign(giro(CARTA_M0), { email: M.email || "", logo: M.logoCarta || M.logo || "", nome: M.nome, nomeEsteso: M.nomeEsteso, etichetta: M.etichetta, territorio: M.territorio, territorioEsteso: M.territorioEsteso });
-  cartaMc = { v: M.ver, m }; return m;
+function informativaCompleta() {
+  const t = STATO && STATO.informativa;
+  modale(`<h2>Informativa sul trattamento dei dati</h2>${t ? `<div class="inf-t">${esc(t)}</div><p class="hint">Versione ${esc(STATO.informativa_versione)}</p>` : `<p>${esc(INFO("gestire le segnalazioni, le proposte e le altre richieste inviate con questa app"))}</p>`}<button type="button" class="btn p" id="inf-ok">Chiudi</button>`);
+  $("#inf-ok").onclick = chiudiModale;
 }
-/* 1.9 allerta: zona, torrente e canali del territorio dal marchio; senza marchio.allerta la funzione non compare */
-const MA = () => M.allerta || {};
-const AL_SUB = () => [MA().ente ? "Livelli " + MA().ente.split(" ")[0] : "Livelli di allerta", MA().fiume, "pioggia"].filter(Boolean).join(", ");
-/* 1.9 ruoli (le stesse regole le applica l'archivio): guida = Coordinatori e Segretario; eletti; invitati e consiglieri in lettura */
-const PERM = () => (OP && OP.permessi) || {};
-const LIVELLO = () => PERM().livello || (PERM().coordinatore ? "coordinatore" : PERM().consigliere ? "consigliere" : "eletto");
-const GUIDA = () => !!(PERM().guida || PERM().coordinatore);
-const LETTURA = () => ["invitato", "consigliere"].includes(LIVELLO());
-const PUO_DOC = (t) => !!((PERM().interni || {})[t]);
-const RUOLO_TXT = { coordinatore: "Coordinatore: accesso completo", segretario: "Segretario/a: accesso completo", eletto: "Componente eletto: leggi tutto, lavori sugli incarichi",
-  invitato: "Invitato senza voto: sola lettura, segnali e registri moduli cartacei", consigliere: "Consigliere comunale: sola lettura, prendi in carico le segnalazioni per il Comune" };
-/* 1.9 marchio: si applica a zone, confini, loghi e testi; arriva con l'accesso e si aggiorna quando l'archivio ne ha uno nuovo */
-/* 1.9.2 collegamento all'archivio con un link: indirizzo /exec oppure link d'invito «…#collega?a=<indirizzo>&k=<chiave>» */
-function leggiLink(t) {
-  t = String(t || "").trim(); if (!t) return null;
-  let a = "", k = "";
-  const h = t.match(/#collega\??(.*)$/);
-  if (h) { const q = new URLSearchParams(h[1]); a = q.get("a") || ""; k = q.get("k") || ""; }
-  else { const mk = t.match(/[#?&]k(?:ey)?=(CT-[A-Za-z0-9-]+)/); if (mk) k = mk[1]; a = t.replace(/[#?].*$/, ""); }
-  a = a.trim(); if (!/^https:\/\/\S+\/exec$/.test(a) && !/^http:\/\/localhost[:\/]\S*\/exec$/.test(a)) return { errore: true };
-  return { api: a, k: /^CT-/.test(k) ? k : "" };
+
+/* ---------------- moduli: stessi campi (id e valori) del Portale, così il Gestionale li mostra come sempre ---------------- */
+const INFO = (scopo) => `I dati sono raccolti dal Comitato per ${scopo} e, se necessario, per trasmetterli al Comune di Savona o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a ${EMAIL}.`;
+const CHI = (ente) => [
+  { id: "nome", t: "text", label: "Nome e cognome", req: true, auto: "name" },
+  ...(ente ? [{ id: "ente", t: "text", label: "Associazione o ente", hint: "Se proponi a nome di un'organizzazione" }] : []),
+  { id: "email", t: "email", label: "E-mail", req: true, auto: "email" },
+  { id: "telefono", t: "tel", label: "Telefono", hint: "Facoltativo: utile per essere ricontattato", auto: "tel" }];
+const CONSENSO = (scopo, extra = []) => [
+  { t: "info", text: INFO(scopo) },
+  { id: "consenso_dati", t: "check1", text: "Ho letto l'informativa e acconsento al trattamento dei miei dati", req: true },
+  ...extra,
+  { id: "firma", t: "sign", label: "Firma con il dito (facoltativa)" }];
+
+const FORMS = {
+  segnalazione: { tit: "Segnala un problema", nome: "Segnalazione problema", ic: "segnala", col: "c-blu", sub: "Strade, luci, verde, decoro", filtro112: true,
+    steps: [
+      { tab: "Dove", h: "Dove si trova il problema?", s: "Scegli la zona e indica il luogo: aiuta il Comitato e gli uffici a intervenire.", fields: [
+        { id: "zona", t: "radio", label: "Zona del quartiere", req: true, opts: ZONE },
+        { id: "luogo", t: "area", rows: 2, label: "Indirizzo o luogo preciso", req: true, hint: "Via e civico, piazza, nome del giardino, numero del palo della luce…" },
+        { id: "posizione", t: "geo", label: "Punto sulla mappa (facoltativo)" }] },
+      { tab: "Cosa", h: "Di che cosa si tratta?", fields: [
+        { id: "tema", t: "check", label: "Tema", req: true, other: true, opts: ["Illuminazione pubblica", "Strade, marciapiedi e segnaletica", "Verde pubblico", "Decoro e pulizia", "Rifiuti e contenitori", "Arredo urbano", "Veicoli abbandonati", "Acque, fognature, frane", "Sicurezza"] },
+        { id: "descrizione", t: "area", rows: 5, label: "Descrivi il problema", req: true },
+        { id: "da_quando", t: "text", label: "Da quando si presenta" },
+        { id: "gravita", t: "radio", label: "Gravità", opts: ["Bassa", "Media", "Alta: rischio per persone o cose"] },
+        { id: "gia_segnalato", t: "radio", label: "Già segnalato ad altri?", opts: ["No", "Sì"] },
+        { id: "gia_dettagli", t: "text", label: "Se sì: a chi, data e n. pratica", showIf: ["gia_segnalato", "Sì"] },
+        { t: "photos", label: "Foto e allegati" },
+        { t: "note", text: "Per i guasti dell'illuminazione puoi chiamare anche il numero verde 800.060.266. Piccoli guasti: anche app Municipium del Comune." }] },
+      { tab: "I tuoi dati", h: "I tuoi dati", s: "Servono per inviarti la ricevuta e le risposte del Comitato. Non vengono pubblicati.", fields: [
+        ...CHI(false), { t: "summary" }, ...CONSENSO("gestire la segnalazione")] }] },
+  proposte: { tit: "Fai una proposta", nome: "Proposta", ic: "proposta", col: "c-ver", sub: "Idee per migliorare il quartiere",
+    steps: [
+      { tab: "Chi", h: "La tua idea per il quartiere", s: "Le proposte vengono discusse dal Direttivo e, se serve, nei Tavoli tematici.", fields: CHI(true) },
+      { tab: "Dove", h: "Dove?", fields: [
+        { id: "zona", t: "radio", label: "Zona interessata", req: true, opts: [...ZONE, "Tutto il territorio del Comitato"] },
+        { id: "luogo", t: "area", rows: 2, label: "Luogo preciso" },
+        { id: "posizione", t: "geo", label: "Punto sulla mappa (facoltativo)" }] },
+      { tab: "Proposta", h: "La proposta", fields: [
+        { id: "titolo", t: "text", label: "Titolo (sintetizza l'argomento)", req: true },
+        { id: "ambito", t: "check", label: "Ambito", other: true, opts: ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità", "Cultura ed eventi"] },
+        { id: "descrizione", t: "area", rows: 6, label: "Descrizione dettagliata", req: true },
+        { id: "benefici", t: "area", rows: 2, label: "Benefici per il quartiere", hint: "Chi ne trarrebbe vantaggio e perché" },
+        { id: "realizzazione", t: "area", rows: 3, label: "Come si potrebbe realizzare", hint: "Facoltativo: chi può occuparsene, risorse, tempi, esempi" },
+        { t: "photos", label: "Foto e allegati (facoltativi)" }] },
+      { tab: "Invio", h: "Partecipazione e consenso", fields: [
+        { id: "partecipa", t: "radio", label: "Vuoi partecipare allo sviluppo della proposta?", req: true, opts: ["Sì", "No"] },
+        { id: "come", t: "check", label: "Se sì, come", showIf: ["partecipa", "Sì"], opts: ["Partecipando al Tavolo tematico", "Iscrivendomi all'Albo dei Volontari", "Desidero solo essere informato sull'esito"] },
+        { id: "competenze", t: "text", label: "Competenze che metto a disposizione", showIf: ["partecipa", "Sì"] },
+        { t: "summary" }, ...CONSENSO("valutare la proposta e ricontattare chi la presenta")] }] },
+  rifiuti: { tit: "Rifiuti e igiene urbana", nome: "Rifiuti e igiene urbana", ic: "rifiuti", col: "c-ara", sub: "Raccolta, cassonetti, abbandoni",
+    steps: [
+      { tab: "Dove", h: "Raccolta, cassonetti e pulizia", s: "Il Comitato raccoglie segnalazioni e domande e le porta a SEA-S e al Comune.", fields: [
+        { id: "zona", t: "radio", label: "Zona", req: true, opts: ZONE },
+        { id: "luogo", t: "area", rows: 2, label: "Via, civico o punto di raccolta" },
+        { id: "posizione", t: "geo", label: "Punto sulla mappa (facoltativo)" }] },
+      { tab: "Cosa", h: "Di che cosa si tratta?", fields: [
+        { id: "tipo", t: "check", label: "Tipo", req: true, opts: ["Segnalazione", "Suggerimento", "Domanda", "Richiesta di modifica"] },
+        { id: "argomento", t: "check", label: "Argomento", req: true, other: true, opts: ["Calendario e orari di raccolta", "Posizione o numero dei contenitori", "Contenitori pieni o danneggiati", "Abbandono di rifiuti", "Ingombranti e sfalci", "Raccolta porta a porta", "Centro di raccolta", "Pulizia e spazzamento strade", "Informazione ai cittadini"] },
+        { id: "descrizione", t: "area", rows: 5, label: "Descrizione", req: true },
+        { id: "soluzione", t: "area", rows: 2, label: "Proposta di soluzione", hint: "Facoltativo" },
+        { t: "photos", label: "Foto (facoltative)" }] },
+      { tab: "I tuoi dati", h: "I tuoi dati", fields: [...CHI(false), { t: "summary" }, ...CONSENSO("presentare la segnalazione a SEA-S e al Comune")] }] },
+  adesione: { tit: "Aderisci al Comitato", nome: "Dichiarazione di adesione", ic: "adesione", col: "c-vio", sub: "Dichiarazione di adesione",
+    steps: [
+      { tab: "Dati", h: "Dichiarazione di adesione", s: "Possono aderire dai 16 anni compiuti i residenti nel quartiere e chi vi lavora, studia o fa parte di un'associazione con sede nel territorio (art. 6 del Regolamento). Il Comitato trasmette la dichiarazione al Comune di Savona, che verifica i requisiti.", fields: [
+        { id: "cognome", t: "text", label: "Cognome", req: true, auto: "family-name" }, { id: "nome", t: "text", label: "Nome", req: true, auto: "given-name" },
+        { id: "luogo_nascita", t: "text", label: "Nato/a a", req: true }, { id: "nascita", t: "date", label: "Il", req: true, minAge: 16 },
+        { id: "comune_residenza", t: "text", label: "Residente in (Comune)", req: true }, { id: "indirizzo", t: "text", label: "Via e numero civico", req: true, auto: "street-address" },
+        { id: "email", t: "email", label: "E-mail", req: true, auto: "email" }, { id: "telefono", t: "tel", label: "Telefono", req: true, auto: "tel" },
+        { id: "doc_tipo", t: "radio", label: "Documento di identità", req: true, opts: ["Carta d'identità", "Patente", "Passaporto", "Altro"] },
+        { id: "doc_numero", t: "text", label: "Numero del documento", req: true }] },
+      { tab: "Richiesta", h: "Richiesta e dichiarazioni", s: "Consapevole delle sanzioni penali previste in caso di dichiarazioni mendaci (art. 76 del D.P.R. 445/2000), il/la sottoscritto/a:", fields: [
+        { id: "chiede_adesione", t: "check1", req: true, text: "chiede di poter aderire al Comitato Territoriale Lavagnola – Santuario – Montemoro (Marmorassi)" },
+        { id: "candidatura", t: "check1", text: "offre la propria candidatura ad essere eletto/a quale membro del Consiglio Direttivo del Comitato" },
+        { id: "dic_eta", t: "check1", req: true, text: "dichiara di avere più di sedici anni di età" },
+        { id: "motivo", t: "check", label: "Aderisco in quanto (motivo di iscrizione)", req: true, other: true, opts: ["Residenza", "Lavoro", "Studio", "Associazionismo"] },
+        { id: "motivo_indirizzo", t: "text", label: "Indirizzo di residenza, lavoro, studio o sede dell'associazione nel quartiere", req: true },
+        { id: "dic_unico", t: "check1", req: true, text: "dichiara di non essere iscritto/a in nessun altro Comitato Territoriale del Comune di Savona" },
+        { id: "dic_445", t: "check1", req: true, text: "dichiara di essere consapevole delle sanzioni penali previste dall'art. 76 del D.P.R. 445/2000" }] },
+      { tab: "Firma", h: "Informativa e firma", fields: [
+        { t: "info", text: "Il/la dichiarante è informato/a, ai sensi del D.Lgs. 196/2003, come modificato dal D.Lgs. 101/2018, e del Regolamento UE 2016/679, che i dati personali raccolti saranno trattati e potranno essere comunicati ai soggetti previsti per legge, anche con strumenti informatici, esclusivamente nell'ambito del procedimento per il quale la presente dichiarazione viene resa, e che su di essi è possibile esercitare il diritto di accesso. La dichiarazione è trasmessa al Comune di Savona per la verifica dei requisiti (artt. 6, 9 e 18 del Regolamento comunale)." },
+        { id: "consenso_dati", t: "check1", req: true, text: "Ho letto l'informativa sul trattamento dei dati personali" },
+        { id: "firma", t: "sign", label: "Firma del/della dichiarante" },
+        { t: "photos", label: "Copia del documento di identità (facoltativa: potrà esserti chiesta dal Comune)" },
+        { t: "summary" }] }] },
+  albo: { tit: "Albo dei Volontari", nome: "Iscrizione all'Albo dei Volontari", ic: "volontari", col: "c-ros", sub: "Dai una mano al quartiere",
+    steps: [
+      { tab: "Dati", h: "Dai una mano al quartiere", s: "L'Albo è aperto a tutti, iscritti o no al Comitato. Gli iscritti entrano nel gruppo in cui il Direttivo comunica le iniziative. L'iscrizione è gratuita e non obbliga a partecipare.", fields: [
+        { id: "nome", t: "text", label: "Nome", req: true, auto: "given-name" }, { id: "cognome", t: "text", label: "Cognome", req: true, auto: "family-name" },
+        { id: "nascita", t: "date", label: "Data di nascita", req: true },
+        { id: "cellulare", t: "tel", label: "Cellulare", req: true, auto: "tel" }, { id: "email", t: "email", label: "E-mail", req: true, auto: "email" }] },
+      { tab: "Disponibilità", h: "Quartiere e disponibilità", fields: [
+        { id: "zona", t: "radio", label: "Zona di riferimento", req: true, opts: ZONE },
+        { id: "legame", t: "check", label: "Rapporto con il quartiere", opts: ["Residente", "Lavoro o studio", "Altro legame", "Nessuno in particolare", "Sono già aderente al Comitato"] },
+        { id: "attivita", t: "check", label: "In cosa vorresti aiutare?", req: true, other: true, opts: ["Verde e beni comuni", "Eventi e socialità", "Comunicazione e volantinaggio", "Punto di ascolto", "Scuole e giovani", "Vicinanza agli anziani"] },
+        { id: "giorni", t: "check", label: "Giorni", opts: ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"] },
+        { id: "fasce", t: "check", label: "Fasce orarie", opts: ["Mattina", "Pomeriggio", "Sera"] },
+        { id: "frequenza", t: "radio", label: "Frequenza indicativa", opts: ["Saltuaria", "Una volta al mese", "Più volte al mese"] },
+        { id: "competenze", t: "area", rows: 2, label: "Competenze o abilitazioni utili", hint: "Mestieri, professioni, patentini, primo soccorso, lingue, uso dei social…" },
+        { id: "limitazioni", t: "text", label: "Limitazioni da segnalare per la sicurezza", hint: "Facoltativo" }] },
+      { tab: "Firma", h: "Dichiarazioni e consenso", fields: [
+        { t: "note", text: "Per i minorenni: sotto i 14 anni si partecipa solo accompagnati da un genitore o da chi ne fa le veci." },
+        { id: "gen_nome", t: "text", label: "Genitore o tutore: nome e cognome (solo per i minorenni)" },
+        { id: "gen_recapito", t: "text", label: "Recapito del genitore" },
+        { id: "gen_consenso", t: "check1", text: "Il genitore autorizza l'iscrizione; il minore partecipa alle attività pratiche solo con un adulto di riferimento" },
+        { id: "dic_regolamento", t: "check1", req: true, text: "Dichiaro di sapere che l'iscrizione è gratuita, non obbliga a partecipare e non dà diritto di voto in Assemblea, e che i lavori pratici si svolgono solo con un patto di collaborazione o un'iniziativa del Comune, con l'assicurazione dei volontari" },
+        { id: "dic_gratuito", t: "check1", req: true, text: "Dichiaro che l'attività è volontaria e gratuita e non costituisce rapporto di lavoro" },
+        { id: "dic_sicurezza", t: "check1", req: true, text: "Dichiaro di seguire le indicazioni del referente e usare i dispositivi di protezione forniti" },
+        { id: "dic_responsabilita", t: "check1", req: true, text: "Dichiaro di sapere che rispondo personalmente dei danni causati per colpa o dolo" },
+        { t: "summary" },
+        ...CONSENSO("gestire l'Albo dei Volontari e organizzare le attività", [
+          { id: "consenso_assicurazione", t: "check1", text: "Acconsento alla comunicazione dei miei dati al Comune per la copertura assicurativa" },
+          { id: "consenso_gruppo", t: "check1", text: "Acconsento all'inserimento nel gruppo di messaggistica dei volontari" },
+          { id: "consenso_immagini", t: "check1", text: "Acconsento alla pubblicazione di foto in cui sono riconoscibile (facoltativo)" }])] }] },
+};
+const ORDINE = ["segnalazione", "proposte", "rifiuti", "adesione", "albo"];
+const allFields = (F) => F.steps.flatMap(s => s.fields);
+
+/* ---------------- stato del modulo in corso (bozza unica per modulo, sul telefono) ---------------- */
+let st = null;           // { tipo, step, values, sigs, atts, token, t0 }
+function bozza(tipo) {
+  const b = ls.get("bozza_" + tipo);
+  if (b && b.token) return b;
+  const prof = ls.get("profilo", {}) || {};
+  const v = {};
+  if (prof.ricorda) ["nome", "email", "telefono"].forEach(k => { if (prof[k]) v[k] = prof[k]; });
+  if (prof.ricorda && tipo !== "segnalazione" && tipo !== "proposte" && tipo !== "rifiuti") { delete v.nome; if (tipo === "albo" && prof.telefono) v.cellulare = prof.telefono; }
+  return { tipo, step: 0, values: v, sigs: {}, atts: [], token: token(), t0: Date.now() };
 }
-const linkInvito = () => location.origin + location.pathname + "#collega?a=" + encodeURIComponent(API);
-async function provaArchivio(a) {
-  const r = await fetch(a + (a.indexOf("?") < 0 ? "?" : "&") + "ping=1", { cache: "no-store" }); const j = await r.json();
-  if (!j || !j.ok) throw new Error("L'indirizzo risponde ma non è l'archivio di un Comitato."); return j;
-}
-async function cambiaArchivio(nuovo, chiave) {
-  if (nuovo === API) { toast("Sei già collegato a questo archivio."); return; }
-  if (KEY && !await conferma("Collegare un altro archivio?", "Questo dispositivo viene scollegato dall'archivio attuale: per entrare nel nuovo serve la chiave personale di quel Comitato. Le segnalazioni non ancora inviate vanno perse.", "Collega il nuovo archivio")) return;
-  if (KEY) await esci(true);
-  API = nuovo; ls.set("api", API); if (chiave) ls.set("chiavePronta", chiave);
-  location.hash = ""; route(); toast("Archivio collegato: inserisci la tua chiave personale.");
-}
-/* 1.9.5 logo «App Direttivo» sulla pagina di accesso: arriva dall'archivio (basta il link, non la chiave), resta sul dispositivo
-   anche dopo l'uscita ed è disegnato su tela: niente «Salva immagine», trascinamento o copia (una schermata resta possibile) */
-const LOGO_ACC = "ctlogo_direttivo";
-const logoAcc = () => M.logoApp || (() => { try { return localStorage.getItem(LOGO_ACC); } catch (e) { return null; } })();
-function telaLogo(c, du) {
-  if (!c) return; ["contextmenu", "dragstart", "selectstart", "copy"].forEach(ev => c.addEventListener(ev, e => e.preventDefault()));
-  if (!du) return; const im = new Image(); im.onload = () => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height);
-    const r = Math.min(c.width / im.width, c.height / im.height), w = im.width * r, h = im.height * r; x.drawImage(im, (c.width - w) / 2, (c.height - h) / 2, w, h);
-    const box = c.closest(".acc-logo"); if (box) box.classList.add("on"); }; im.src = du;
-}
-async function prendiLogoAcc(api) {
-  try { const r = await fetch(api + "?logo=direttivo", { cache: "no-store" }); const j = await r.json();
-    if (j && j.logo) { try { localStorage.setItem(LOGO_ACC, j.logo); } catch (e) { } telaLogo($("#acc-tela"), j.logo); } } catch (e) { }
-}
-function applicaMarchio(m) {
-  if (m !== undefined) { M = Object.assign({}, M0, m || {}); try { localStorage.setItem("ctdir_marchio", JSON.stringify(m || {})); } catch (e) { } }
-  if (M.logoApp) try { localStorage.setItem(LOGO_ACC, M.logoApp); } catch (e) { }
-  EMAIL = M.email || ""; ZONE.splice(0, ZONE.length, ...(M.zone || []));
-  LOGO = M.crest || M.logo || "logo.png"; LOGO_APP = M.logoApp || M.logo || "logo-app.png";
-  try { if (typeof CONFINI_SET === "function") CONFINI_SET(M.confini); } catch (e) { }
-  document.title = "App Direttivo" + (M.ver ? " – " + M.breve : "");
-}
-async function aggiornaMarchio(ver) {
-  if (ver !== undefined && ver === M.ver) return false;
-  try { const j = await call("marchio"); if (!j.marchio) return false; applicaMarchio(j.marchio); return true; } catch (e) { return false; }
-}
-let PRAT_FILE = "";
-/* dall'elenco dell'archivio si tengono sul telefono solo le pratiche assegnate o inserite da sé, i documenti interni
-   e le comunicazioni ufficiali: i dati degli altri cittadini non vengono salvati */
-function filtra(items) {
-  return (items || []).filter(it => INTERNI.includes(it.type) || CITTADINI.includes(it.type)).map(it => {
-    const o = { id: it.id, type: it.type, ricevuto: it.ricevuto, stato: it.stato, origine: it.origine, zona: it.zona, oggetto: it.oggetto, estratto: it.estratto,
-      assegnato: it.assegnato, inserito: it.inserito, aggiornato: it.aggiornato, pdf: it.pdf, version: it.version, firme: it.firme, collegata: it.collegata };
-    if (CITTADINI.includes(it.type)) o.nome = it.nome;
-    if (it.pos) o.pos = it.pos; if (it.punti) o.punti = it.punti;
-    return o;
-  });
-}
-let ITEMS = ls.get("items", []);
-let SYNC = ls.get("sync", { rev: "", t: 0 });
-let VOL = ls.get("volAtt", null);            // 1.10 attività dei volontari
-let sincronizzando = null;
-async function sincronizza(forza) {
-  if (sincronizzando) return sincronizzando;
-  sincronizzando = (async () => {
-    try {
-      await svuotaCoda();
-      const tPrima = JSON.stringify(mieiTavoli().map(t => t.assegna)); await tavoliScarica(); (OSPITE() ? Promise.resolve() : scaricaDirettivo()).then(() => { const h = location.hash || "#home"; if ((h === "#home" || h === "#") && !$(".ov")) scrHome(); });
-      const j = await call("list", { rev: forza || JSON.stringify(mieiTavoli().map(t => t.assegna)) !== tPrima ? "" : SYNC.rev }, 60000);
-      if (j.operatore) { OP = Object.assign({}, OP, j.operatore); ls.set("operatore", OP); }
-      if ((j.marchioVer !== undefined && j.marchioVer !== M.ver) || (j.marchioVer === undefined && !M.ver)) aggiornaMarchio(j.marchioVer).then(n => { if (n) route(); });
-      if (!j.unchanged) { ITEMS = filtra(j.items); ls.set("items", ITEMS); const tieni = new Set(ITEMS.map(i => i.id));   // solo notifiche su pratiche e documenti visibili nell'app, o generali
-        ls.set("notifiche", (j.notifiche || []).filter(importante).slice(0, 40)); }
-      SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
-      await riunione();
-      if (!OSPITE() && (!VOL || Date.now() - (VOL.t || 0) > 10 * 60000)) volScaricaDir();
-      return true;
-    } catch (e) { if (!(e instanceof ErrRete)) toast(e.message); return false; }
-    finally { sincronizzando = null; }
-  })();
-  return sincronizzando;
-}
-/* prossima riunione: campo «Prossima seduta» dell'ultimo verbale del Direttivo */
-async function riunione() {
-  const v = ITEMS.filter(i => i.type === "verbale_direttivo").sort(piuRecenti)[0];
-  if (!v) { ls.del("riunione"); return; }
-  const c = ls.get("riunione", null); if (c && c.id === v.id && c.version === v.version) return;
-  try { const r = (await call("get", { id: v.id })).record || {}, x = r.values || {};
-    ls.set("riunione", { id: v.id, version: v.version, prossima: x.prossima || "", numero: x.numero || "", data: x.data || "", luogo: x.luogo || "" }); } catch (e) { }
-}
-/* ---------------- coda senza rete (IndexedDB: le foto non stanno nella memoria semplice) ---------------- */
-const IDB = { db: null,
-  open() { return this.db || (this.db = new Promise((ok, ko) => { const r = indexedDB.open("ctdir", 1); r.onupgradeneeded = () => r.result.createObjectStore("coda", { keyPath: "token" }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); })); },
-  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, ko) => { const t = db.transaction("coda", mode), s = t.objectStore("coda"), r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); },
-  put(v) { return this.tx("readwrite", s => s.put(v)); }, del(k) { return this.tx("readwrite", s => s.delete(k)); }, all() { return this.tx("readonly", s => s.getAll()); },
-  clear() { return this.tx("readwrite", s => s.clear()); } };
-let CODA = [];
-async function leggiCoda() { try { CODA = (await IDB.all()) || []; } catch (e) { CODA = []; } return CODA; }
-async function svuotaCoda() {
-  await leggiCoda();
-  for (const q of CODA) {
-    try { const r = await call("create", { payload: q.payload, origine: q.origine || "Direttivo" }, 90000);
-      if (q.collega && r.id) { try { await call("collega", { id: r.id, a: q.collega }); } catch (e) { } }
-      if ((q.tavoli || []).length && r.id) { try { await call("inoltra_tavoli", { id: r.id, tavoli: q.tavoli }); } catch (e) { } }
-      await IDB.del(q.token); toast("Inviato dalla coda: " + r.id);
-    } catch (e) { if (e instanceof ErrRete) break; q.errore = e.message; try { await IDB.put(q); } catch (x) { } }
-  }
-  return leggiCoda();
-}
-/* ---------------- evento aperto (criticità) ---------------- */
-let EVT = ls.get("evento", null);
-async function eventoStato() {
-  try { const j = await call("evt_stato", {}, 30000); EVT = { attivo: j.attivo || null, criticita: j.criticita || [], categorie: j.categorie || [], evoluzioni: j.evoluzioni || [], t: Date.now() }; ls.set("evento", EVT); }
-  catch (e) { if (!(e instanceof ErrRete)) EVT = EVT || null; }
-  return EVT;
-}
+function salvaBozza() { if (st) { try { ls.set("bozza_" + st.tipo, st); } catch (e) { st.atts = []; ls.set("bozza_" + st.tipo, st); } } }
 
 /* ---------------- interfaccia comune ---------------- */
 const app = $("#app");
-/* 1.14 loghi di Consiglio Direttivo e Tavoli tematici dal marchio dell'archivio; senza loghi restano le icone */
-const icL = (i) => { const l = i === "@dir" ? M.logoDirettivo : i === "@tav" ? M.logoTavoli : ""; return l ? `<img class="lg-o" src="${esc(l)}" alt="">` : ic(i === "@dir" || i === "@tav" ? "persone" : i); };
-const lgTop = (k) => M[k] ? `<img class="lg-top" src="${esc(M[k])}" alt="${k === "logoTavoli" ? "Logo dei Tavoli tematici" : "Logo del Consiglio Direttivo"}">` : "";
-function topbar(titolo, back, azione, sotto) {
-  return `<header class="top">${back ? `<a class="ib" href="${back}" aria-label="Indietro">${ic("back")}</a>` : `<span class="ib"></span>`}<div class="tt"><h1>${esc(titolo)}</h1>${sotto ? `<small>${esc(sotto)}</small>` : ""}</div>${azione || '<span class="ib"></span>'}</header>`;
+function topbar(titolo, back, azione) {
+  return `<header class="top">${back ? `<a class="ib" href="${back}" aria-label="Indietro">${ic("back")}</a>` : `<span class="ib"></span>`}<h1>${esc(titolo)}</h1>${azione || '<span class="ib"></span>'}</header>`;
 }
-/* 1.7 menu riorganizzato: 5 schede in basso (Home, Assegnate, Segnala, Direttivo, Menu); ogni pagina accende la sua scheda */
-const SEZ = { "#cittadini": "#direttivo", "#pratica": "#assegnate", "#collega": "#assegnate", "#mappa": "#menu", "#cartaceo": "#segnala", "#criticita": "#segnala",
-  "#riunioni": "#direttivo", "#riunione": "#direttivo", "#tavolo": "#direttivo", "#tavoli": "#direttivo", "#progetti": "#direttivo", "#progetto": "#direttivo", "#stampa": "#segnala", "#messaggi": "#direttivo", "#componenti": "#direttivo", "#documenti": "#direttivo", "#appunti": "#direttivo",
-  "#allerta": "#menu", "#condividi": "#menu", "#volontari": "#menu", "#profilo": "#menu", "#tessera": "#menu", "#qr": "#menu", "#avvisi": "#menu" };
-const nonLetti = () => (MDIR || []).filter(m => !m.letto).length;
-const notifNuove = () => (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
 function nav(on) {
-  on = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
-  if (OSPITE()) { const io = [["home", "Home", "#home"], ["list", "Affidate", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["persone", "Tavoli", "#tavoli"], ["griglia", "Menu", "#menu"]], at = SEZ[on] || on;
-    return laterale(on) + `<nav class="nav" aria-label="Menu">${io.map(([i, l, h]) => `<a href="${h}" class="${h === at ? "on" : ""}" ${h === at ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}</span><span>${l}</span></a>`).join("")}</nav>`; }
-  const it = [["home", "Home", "#home"], ["list", "Pratiche", "#assegnate"], ["segnala", "Segnala", "#segnala"], ["direttivo", "Direttivo", "#direttivo"], ["griglia", "Menu", "#menu"]];
-  const att = SEZ[on] || on, n = { "#assegnate": daVedere().length, "#direttivo": nonLetti() + mctNuovi() + daFare().filter(d => /^#riun/.test(d.h)).length, "#menu": notifNuove() };
-  // 1.10: il menu laterale del PC accende la voce della pagina aperta (prima seguiva la scheda in basso: «Dai Coordinatori»,
-  // «Riunioni» e «Componenti» accendevano «Panoramica»)
-  return laterale("#" + (location.hash.replace(/^#/, "").split("/")[0] || "home")) + `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === att ? "on" : ""}" ${h === att ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${n[h] && att !== h ? `<span class="dot" aria-label="${n[h]} da vedere"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
+  const it = [["home", "Home", "#home"], ["list", "Inviate", "#inviate"], ["meteo", "Allerta", "#allerta"], ["avvisi", "Avvisi", "#avvisi"], ["user", "Profilo", "#profilo"]];
+  const nuovi = avvisiNuovi();
+  return `<nav class="nav" aria-label="Menu">${it.map(([i, l, h]) => `<a href="${h}" class="${h === on ? "on" : ""}" ${h === on ? 'aria-current="page"' : ""}><span class="nav-i">${ic(i)}${h === "#avvisi" && nuovi && on !== "#avvisi" ? `<span class="dot" aria-label="${nuovi} nuovi"></span>` : ""}</span>${l}</a>`).join("")}</nav>`;
 }
 function modale(html) {
   chiudiModale();
   const o = document.createElement("div"); o.className = "ov"; o.id = "ov"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true");
   o.innerHTML = `<div class="d">${html}</div>`; document.body.append(o);
-  const f = o.querySelector("input,button,a"); if (f) f.focus();
+  const f = o.querySelector("button,a"); if (f) f.focus();
   return o;
 }
-function chiudiModale() { const o = $("#ov"); if (o && !o.dataset.fisso) o.remove(); }
-function conferma(titolo, testo, si, no) {
-  return new Promise(ok => { const o = modale(`<h2>${esc(titolo)}</h2><p>${esc(testo)}</p><button type="button" class="btn p" id="cf-si">${esc(si)}</button><button type="button" class="btn t" id="cf-no">${esc(no || "Annulla")}</button>`);
-    o.querySelector("#cf-si").onclick = () => { chiudiModale(); ok(true); }; o.querySelector("#cf-no").onclick = () => { chiudiModale(); ok(false); }; });
-}
-const daVedere = () => ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i) && !(ls.get("viste", {}) || {})[i.id + "@" + i.version] && !CHIUSI.includes(i.stato));
-function segnaVista(it) { const v = ls.get("viste", {}) || {}; v[it.id + "@" + it.version] = 1; ls.set("viste", v); }
-function pill(stato) { const c = NUOVI.includes(stato) ? "pb" : CHIUSI.includes(stato) ? "pg" : /Approvat|Sottoscritt|Inviat|Consegnat|Riscontrat/.test(stato) ? "pv" : /Bozza/.test(stato) ? "pg" : "pa"; return `<span class="pl ${c}">${esc(stato || "")}</span>`; }
-function riga(it, extra) {
-  const [lab, ico, col] = TIPO[it.type] || ["Pratica", "doc", "c-blu"];
-  return `<a class="li pr" href="#pratica/${encodeURIComponent(it.id)}"><span class="ic ${col}">${ic(ico)}</span><span style="flex:1;min-width:0"><small>${esc(it.id)}</small><b>${esc(it.oggetto || lab)}</b>
-    <span class="meta"><em>${esc(lab)}</em>${pill(it.stato)}<span>${esc(dataIt(it.ricevuto, { day: "numeric", month: "short" }))}</span>${extra || ""}</span></span>${ic("next")}</a>`;
-}
+function chiudiModale() { const o = $("#ov"); if (o) o.remove(); }
 
-/* ---------------- installazione ---------------- */
+/* ---------------- installazione (PWA) ---------------- */
 let deferredPrompt = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; const b = $("#inst-btn"); if (b) b.hidden = false; });
 const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
@@ -316,689 +239,285 @@ const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.
 function boxInstalla() {
   if (standalone()) return "";
   const ios = isIOS();
-  /* 1.7 sul computer: istruzioni per Chrome o Edge, non per il telefono */
-  if (matchMedia("(min-width:1024px) and (pointer:fine)").matches) return `<section class="inst" aria-label="Installa l'app sul computer">
-    <div class="hd"><span class="ic">${ic("install")}</span><div><b>Installa l'app sul computer</b><div class="hint">Si apre in una finestra sua, con l'icona nella barra delle applicazioni.</div></div></div>
-    <ol class="steps"><li>Apri questa pagina con Chrome o Microsoft Edge.</li><li>Clicca l'icona ${ic("install")} a destra nella barra dell'indirizzo, oppure «Installa l'app» qui sotto.</li><li>Conferma con «Installa».</li></ol>
-    <button type="button" class="btn s" id="inst-btn" ${deferredPrompt ? "" : "hidden"}>${ic("install")} Installa l'app</button></section>`;
   return `<section class="inst" aria-label="Installa l'app">
-    <div class="hd"><span class="ic">${ic("install")}</span><div><b>Aggiungi l'app alla schermata Home</b><div class="hint">Si apre come un'app normale e funziona anche senza rete.</div></div></div>
+    <div class="hd"><span class="ic">${ic("install")}</span><div><b>Aggiungi l'app alla schermata Home</b><div class="hint">Gratis, senza App Store né Play Store. Si apre come un'app normale.</div></div></div>
     <div class="seg" role="group" aria-label="Il tuo telefono"><button type="button" data-os="ios" aria-pressed="${ios}">iPhone · Safari</button><button type="button" data-os="and" aria-pressed="${!ios}">Android · Chrome</button></div>
-    <ol class="steps" id="st-ios" ${ios ? "" : "hidden"}><li>Apri questa pagina con Safari.</li><li>Tocca Condividi ${ic("share")}.</li><li>Scegli «Aggiungi alla schermata Home» e poi «Aggiungi».</li></ol>
-    <ol class="steps" id="st-and" ${ios ? "hidden" : ""}><li>Apri questa pagina con Chrome.</li><li>Tocca «Installa l'app» qui sotto, oppure il menu con i tre puntini.</li><li>Scegli «Installa app» o «Aggiungi a schermata Home».</li></ol>
-    <button type="button" class="btn s" id="inst-btn" ${deferredPrompt && !ios ? "" : "hidden"}>${ic("install")} Installa l'app</button></section>`;
+    <ol class="steps" id="st-ios" ${ios ? "" : "hidden"}><li>Apri questa pagina con Safari (da iOS 16.4 va bene anche Chrome).</li><li>Tocca il pulsante Condividi ${ic("share")}: il quadrato con la freccia in su.</li><li>Scorri e scegli «Aggiungi alla schermata Home», poi tocca «Aggiungi».</li><li>L'icona «${SPER ? "Cittadino Prova" : "App Cittadino"}» compare sulla schermata Home: d'ora in poi apri l'app da lì.</li></ol>
+    <ol class="steps" id="st-and" ${ios ? "hidden" : ""}><li>Apri questa pagina con Chrome.</li><li>Tocca «Installa l'app» qui sotto, oppure il menu con i tre puntini in alto a destra.</li><li>Scegli «Aggiungi a schermata Home» e poi «Installa».</li><li>L'icona «${SPER ? "Cittadino Prova" : "App Cittadino"}» compare tra le app: d'ora in poi apri l'app da lì.</li></ol>
+    <button type="button" class="btn s" id="inst-btn" ${deferredPrompt && !ios ? "" : "hidden"}>${ic("install")} Installa l'app</button>
+    <div class="hint">${ic("info")} Il riquadro non compare più quando apri l'app dall'icona. L'app non contiene dati personali di altri: puoi eliminarla in qualsiasi momento.</div></section>`;
 }
 function legaInstalla(root) {
   $$(".seg button", root).forEach(b => b.onclick = () => {
     $$(".seg button", root).forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
     $("#st-ios", root).hidden = b.dataset.os !== "ios"; $("#st-and", root).hidden = b.dataset.os !== "and";
-    const ib = $("#inst-btn", root); if (ib) ib.hidden = !(b.dataset.os === "and" && deferredPrompt); });
+    const ib = $("#inst-btn", root); if (ib) ib.hidden = !(b.dataset.os === "and" && deferredPrompt);
+  });
   const ib = $("#inst-btn", root);
   if (ib) ib.onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch (e) { } deferredPrompt = null; ib.hidden = true; };
 }
 
-/* ---------------- accesso con la chiave personale ---------------- */
-function scrAccesso() {
-  app.innerHTML = `<main class="scr"><div class="cnt acc">
-    <div class="acc-logo${logoAcc() ? " on" : ""}" id="acc-logo"><canvas class="logo-prot" id="acc-tela" width="420" height="420" role="img" aria-label="Logo App Direttivo"></canvas><img class="acc-neutro" src="logo-app.png" alt="App Direttivo"></div>
-    <div style="text-align:center"><h2 class="h2">Accedi all'App Direttivo</h2><p class="sub">Per i componenti del Consiglio Direttivo</p></div>
-    ${CFG.archivio ? "" : `<div class="f" data-f="a"><label for="a">Link dell'archivio del Comitato</label>
-      <div class="inw inw-b">${ic("doc")}<input class="in" id="a" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(API)}"><button type="button" class="btn t sm" id="a-inc">Incolla</button></div>
-      <span class="hint">${API ? "Archivio già collegato: controlla e inserisci la chiave." : "Incolla il link che ti ha mandato un Coordinatore (o l'indirizzo che termina con /exec). Se hai aperto il link d'invito, è già scritto qui."}</span></div>`}
-    <div class="f" data-f="k"><label for="k">Chiave personale</label>
-      <div class="inw">${ic("key")}<input class="in" id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CT-…" value="${esc(ls.get("chiavePronta", "") || "")}"></div>
-      <span class="hint">Te l'ha consegnata un Coordinatore. Vale solo per te: non condividerla.</span></div>
-    <button type="button" class="btn p" id="entra">Entra</button>
-    <div class="note">${ic("info")}<span>Leggi i documenti interni, vedi le comunicazioni dei cittadini che ti assegnano i Coordinatori, la mappa e l'allerta, e invia segnalazioni e criticità.</span></div>
-    ${boxInstalla()}
-    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE}${M.ver ? " · " + esc(M.breve) : ""}</p>
+/* ---------------- schermate ---------------- */
+function scrBenvenuto() {
+  app.innerHTML = `<main class="scr"><div class="hero"><div class="lg"><img src="${LOGO}" alt="Logo Comitato Territoriale – App Cittadino"></div></div>
+    <div class="cnt"><div><h2 class="h2" style="font-size:28px;line-height:36px">Il tuo quartiere,<br>a portata di mano</h2>
+    <p class="sub" style="font-size:15px;line-height:23px">Segnala problemi, proponi idee, iscriviti come volontario e invia i moduli al Comitato.</p>
+    <p class="hint" style="color:var(--primary);font-weight:500;margin:6px 0 0">Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari</p></div>
+    ${boxInstalla()}</div>
+    <div class="foot" style="flex-direction:column"><button type="button" class="btn p" id="go">Inizia</button></div></main>`;
+  legaInstalla(app);
+  $("#go").onclick = () => { ls.set("visto", 1); go("#home"); };
+}
+
+const MAPPA_SPORTELLO = HS + "maps.app.goo.gl/EpW9PSHaKxaRVvhXA";
+/* chiusure dello sportello: date annullate in config.js + avvisi «Sportello» del Direttivo con la data di chiusura */
+function chiusureSportello() {
+  const m = new Map((CFG.sportelloAnnullati || []).map(d => [String(d), null]));
+  ((ls.get("avvisi", null) || {}).avvisi || []).forEach(a => { if (a.chiuso) m.set(String(a.chiuso), a); });
+  return m;
+}
+/* prossimi sportelli (secondo e ultimo martedì, 17-18). Con conChiusi le date chiuse restano nell'elenco con chiuso: true.
+   2.4.7: se l'avviso del Direttivo sposta lo sportello, la nuova data entra nell'elenco (recupero: data originale, ora: orario) */
+const oraFine = (ora) => { const m = String(ora || "").match(/(\d{1,2})(?:[.:](\d{2}))?\s*$/); return m ? [+m[1], +(m[2] || 0)] : [18, 0]; };
+function prossimiSportelli(n = 2, conChiusi = false) {
+  const ch = chiusureSportello();
+  const out = [], now = new Date(), isoD = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  for (let m = 0; m < 14 && out.length < n + 4; m++) {
+    const y = now.getFullYear(), mm = now.getMonth() + m, first = new Date(y, mm, 1), mese = first.getMonth();
+    const tue = []; for (let d = new Date(first); d.getMonth() === mese; d.setDate(d.getDate() + 1)) if (d.getDay() === 2) tue.push(new Date(d));
+    [tue[1], tue[tue.length - 1]].forEach(d => {
+      const fine = new Date(d); fine.setHours(18, 0, 0, 0);
+      const iso = isoD(d), chiuso = ch.has(iso), av = ch.get(iso) || null;
+      if (fine > now && (conChiusi || !chiuso) && !out.some(x => x.iso === iso)) out.push({ d, iso, chiuso, avviso: av, spostatoA: chiuso && av && av.spostato ? av.spostato : "" });
+    });
+  }
+  ch.forEach((av, iso) => { if (!av || !av.spostato) return;
+    const d = new Date(av.spostato + "T12:00"), [h, mi] = oraFine(av.ora), fine = new Date(d); fine.setHours(h, mi, 0, 0);
+    if (fine > now && !out.some(x => x.iso === av.spostato && !x.chiuso)) out.push({ d: new Date(av.spostato + "T00:00"), iso: av.spostato, chiuso: false, avviso: av, recupero: iso, ora: av.ora || "" }); });
+  return out.sort((x, y) => x.d - y.d).slice(0, n);
+}
+const fmtG = (d, o) => d.toLocaleDateString("it-IT", o);
+
+function sportelloHtml() {
+  const tutti = prossimiSportelli(4, true), s0 = tutti[0];
+  if (!s0) return "";
+  const aperti = tutti.filter(x => !x.chiuso), lungo = (d) => fmtG(d, { weekday: "long", day: "numeric", month: "long" }), Mai = (t) => t.replace(/^./, c => c.toUpperCase());
+  const lungoIso = (iso) => lungo(new Date(iso + "T12:00")), orario = (x) => "ore " + (x.ora || "17–18");
+  const tile = `<div class="tile"><small>${esc(fmtG(s0.d, { weekday: "short" }).toUpperCase().replace(".", ""))}</small><b>${s0.d.getDate()}</b><small>${esc(fmtG(s0.d, { month: "short" }).toUpperCase().replace(".", ""))}</small></div>`;
+  const dove = `<a href="${MAPPA_SPORTELLO}" target="_blank" rel="noopener">Come arrivare →</a>`;
+  if (s0.chiuso) {
+    const nx = aperti[0], av = s0.avviso, sp = s0.spostatoA;
+    return `<section class="spo chiuso" id="spo-box" aria-label="Sportello del Comitato: ${sp ? "spostato" : "chiuso"}"><div class="k">SPORTELLO DEL COMITATO · ${sp ? "SPOSTATO" : "CHIUSO"}</div>
+      <div class="row">${tile}<div><b style="font-size:18px;display:block">${esc(Mai(lungo(s0.d)))}: sportello ${sp ? "spostato" : "chiuso"}</b><span style="font-size:13px;line-height:18px;display:block">${esc(av && av.testo ? av.testo : sp ? "Lo sportello di questa data si tiene in un altro giorno." : "In questa data lo sportello non si tiene.")}</span></div></div>
+      ${sp ? `<div class="pill">Nuova data: ${esc(lungoIso(sp))}, ${esc("ore " + (av.ora || "17–18"))}</div>` : nx ? `<div class="pill">Prossimo sportello aperto: ${esc(lungo(nx.d))}, ${esc(orario(nx))}</div>` : ""}
+      <div class="ft"><span>${av ? `<a href="#avvisi">Avviso del Comitato</a>` : "Comunicazione del Comitato"}</span>${dove}</div></section>`;
+  }
+  const s1 = tutti[1];
+  return `<section class="spo" id="spo-box" aria-label="Sportello del Comitato"><div class="k">SPORTELLO DEL COMITATO · ${s0.recupero ? "NUOVA DATA" : "PROSSIMO APPUNTAMENTO"}</div>
+      <div class="row">${tile}<div><b style="font-size:18px;display:block">${esc(Mai(lungo(s0.d)))}</b><span style="font-size:13px;line-height:18px;display:block">${esc(orario(s0))} · Ex 1ª Circoscrizione, accanto al campo «Scaletti» di Lavagnola</span></div></div>
+      <div class="pill">${s0.recupero ? "Al posto di " + esc(lungoIso(s0.recupero)) : "Il secondo e l'ultimo martedì di ogni mese"}</div>
+      <div class="ft"><span>${s1 ? "Poi: " + esc(lungo(s1.d)) + (s1.chiuso ? (s1.spostatoA ? " (spostato)" : " (chiuso)") : "") : ""}</span>${dove}</div></section>`;
+}
+/* il banner si ridisegna quando arrivano gli avvisi (una chiusura appena pubblicata) */
+function aggiornaSportello() { const b = $("#spo-box"); if (!b) return; const h = sportelloHtml(); if (h && b.outerHTML !== h) b.outerHTML = h; }
+function scrPortale() {
+  app.innerHTML = `<main class="scr phome"><div class="cnt">
+    <header class="ph-top"><div class="ph-t"><h1>Moduli online<span class="pc-only"> per i cittadini</span></h1><p class="sub"><span class="tel-only">Scrivi al Comitato Lavagnola &amp; limitrofi</span><span class="pc-only">Comitato Territoriale Lavagnola · Santuario · Montemoro · Cantagalletto · Marmorassi e zone collinari</span></p></div>
+      <img class="ph-logo" src="${LOGO}" alt="Logo del Comitato Territoriale Lavagnola e limitrofi"><div class="ph-ora pc-only" aria-live="off"><b id="ph-ora"></b><span id="ph-data"></span></div></header>
+    <p class="ph-dt tel-only" id="ph-dt"></p>
+    <div class="ph-body"><section class="ph-mod" aria-label="Moduli"><div class="lbl">Cosa vuoi comunicare al Comitato?</div>
+      <p class="sub pc-only" style="margin:0">Ogni modulo riceve un numero di registrazione e una ricevuta via e-mail; il Comitato risponde di norma entro 15 giorni.</p>
+      <div class="grid">${ORDINE.map(k => { const F = FORMS[k]; return `<a class="mc ${F.col}" href="#modulo/${k}"><span class="ic">${ic(F.ic)}</span><span><b>${esc(F.tit)}</b><small>${esc(F.sub)}</small></span></a>`; }).join("")}</div></section>
+    <aside class="ph-side">${sportelloHtml()}${bannerAvvisiHtml()}${bannerAppHtml()}<p class="hint">Puoi compilare i moduli anche con l'aiuto di un componente del Direttivo allo sportello. Per domande: <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="#profilo">Informativa sui dati</a></p></aside></div>
   </div></main>`;
-  legaInstalla(app);
-  const k = $("#k"), b = $("#entra");
-  telaLogo($("#acc-tela"), logoAcc()); if (API && !logoAcc()) prendiLogoAcc(API);
-  const ai0 = $("#a"); if (ai0) ai0.addEventListener("change", () => { const L = leggiLink(ai0.value); if (L && !L.errore) prendiLogoAcc(L.api); });
-  const inc = $("#a-inc"); if (inc) inc.onclick = async () => { try { const t = await navigator.clipboard.readText(); const L = leggiLink(t);
-      if (!L || L.errore) { toast("Negli appunti non c'è un link dell'archivio."); return; } $("#a").value = L.api; if (L.k && !k.value) k.value = L.k; toast("Link incollato."); }
-    catch (e) { toast("Tieni premuto nel campo e scegli «Incolla»."); $("#a").focus(); } };
-  k.onkeydown = (e) => { if (e.key === "Enter") b.click(); };
-  b.onclick = async () => {
-    const ai = $("#a"); let v = k.value.trim(); const f = k.closest(".f"); f.classList.remove("err"); $$(".em", app).forEach(x => x.remove()); $$(".f.err", app).forEach(x => x.classList.remove("err"));
-    if (ai) { const L = leggiLink(ai.value); if (L && L.k && !v) { v = L.k; k.value = v; }
-      if (!L || L.errore) { const fa = ai.closest(".f"); fa.classList.add("err"); fa.insertAdjacentHTML("beforeend", `<span class="em">Il link non è giusto: deve iniziare con https:// e contenere l'indirizzo dell'archivio che termina con /exec.</span>`); ai.focus(); return; }
-      API = L.api; ai.value = API; }
-    if (!/^CT-[A-Za-z0-9-]{6,}$/.test(v)) { f.classList.add("err"); f.insertAdjacentHTML("beforeend", `<span class="em">Scrivi la chiave completa: inizia con CT-.</span>`); k.focus(); return; }
-    b.disabled = true; b.textContent = "Verifica in corso…";
-    KEY = v;
-    try {
-      const j = await call("whoami");
-      const p = (j.operatore || {}).permessi || {};
-      if (p.ente || p.comune) { KEY = ""; throw new Error("Questa è una chiave per gli uffici o per l'ente: l'App Direttivo è per i componenti del Consiglio Direttivo."); }
-      OP = j.operatore; ls.set("chiave", KEY); ls.set("operatore", OP); ls.set("api", API); ls.del("chiavePronta");
-      await aggiornaMarchio();
-      if (j.istruzioni) { mostraIstruzioni(j.istruzioni, () => dopoAccesso()); return; }
-      dopoAccesso();
-    } catch (e) {
-      KEY = ""; b.disabled = false; b.textContent = "Entra";
-      f.classList.add("err"); f.insertAdjacentHTML("beforeend", `<span class="em">${esc(e instanceof ErrRete ? "Serve la connessione per il primo accesso." : e.message)}</span>`);
-    }
-  };
+  orologioPortale();
+  if (sonoVolontario()) volScarica(false).then(() => { const b = $("#vol-home"); if (b) b.outerHTML = volHomeHtml(); });
+  avvisiScarica(false).then(() => { aggiornaSportello(); const b = $("#ph-avv"); if (b) b.outerHTML = bannerAvvisiHtml(); });
 }
-async function dopoAccesso() {
-  if (GUIDA() && !ls.get("coordOk")) {
-    const GU = CFG.gestionale || M.gestionale || "";
-    const o = modale(`<h2>${PERM().coordinatore ? "Sei un Coordinatore" : "Sei il Segretario"}</h2><p>Nell'App Direttivo hai le funzioni principali: tutte le pratiche, stato e affidamenti, avvisi e messaggi al Direttivo. Lettere ufficiali, tessere, chiavi e dati personali restano nel Gestionale.</p>
-      ${GU ? `<a class="btn p" href="${esc(GU)}">Apri il Gestionale</a>` : ""}<button type="button" class="btn ${GU ? "t" : "p"}" id="co-ok">Continua con l'App Direttivo</button>`);
-    o.querySelector("#co-ok").onclick = () => { ls.set("coordOk", 1); chiudiModale(); dopoAccesso(); };
-    return;
-  }
-  app.innerHTML = `<main class="scr"><div class="cnt" style="align-items:center;justify-content:center;text-align:center"><div class="spin"></div><b>Scarico i tuoi dati…</b><p class="hint">Pratiche assegnate, documenti interni e comunicazioni ufficiali.</p></div></main>`;
-  await sincronizza(true); eventoStato();
-  location.hash = "#home"; route();
+/* Portale (2.4.9): ora e data, banner degli avvisi (apre il portale avvisi) e banner dell'App Cittadino con il QR */
+let orologioT = 0;
+function orologioPortale() {
+  const tick = () => { const o = $("#ph-ora"), d = $("#ph-data"), t = $("#ph-dt"); if (!o && !t) { clearInterval(orologioT); orologioT = 0; return; }
+    const n = new Date(), ora = n.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), g = n.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    if (o) o.textContent = ora; if (d) d.textContent = g.charAt(0).toUpperCase() + g.slice(1);
+    if (t) { const gt = n.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }); t.textContent = gt.charAt(0).toUpperCase() + gt.slice(1) + " · " + ora; } };
+  tick(); if (!orologioT) orologioT = setInterval(tick, 20000);
 }
-/* istruzioni per chi tratta i dati personali: vanno accettate prima di usare l'app */
-function mostraIstruzioni(ist, poi) {
-  if (ISTR_APERTA) return; ISTR_APERTA = true;
-  const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(ist.versione)}${ist.vigore ? " · in vigore dal " + esc(dataIt(ist.vigore)) : ""}. Prima di continuare leggile e accettale.</p>
-    <div class="inf-t">${esc(ist.testo || "")}</div>
-    <div class="f"><label for="ist-n">Il tuo nome e cognome</label><input class="in" id="ist-n" value="${esc(OP ? OP.nome : "")}" autocomplete="name"></div>
-    <label class="ck"><input type="checkbox" id="ist-c"> <span>Ho letto e accetto le istruzioni</span></label>
-    <span class="em" id="ist-e" hidden></span>
-    <button type="button" class="btn p" id="ist-ok">Accetto</button><button type="button" class="btn t" id="ist-no">Esci dall'app</button>`);
-  o.dataset.fisso = "1"; o.classList.add("full");
-  o.querySelector("#ist-no").onclick = () => { ISTR_APERTA = false; o.remove(); esci(true); };
-  o.querySelector("#ist-ok").onclick = async () => {
-    const e = o.querySelector("#ist-e"); e.hidden = true;
-    if (!o.querySelector("#ist-c").checked) { e.textContent = "Spunta «Ho letto e accetto le istruzioni»."; e.hidden = false; return; }
-    try { await call("privacy_accetta", { versione: ist.versione, accetto: true, nome: o.querySelector("#ist-n").value.trim() });
-      ISTR_APERTA = false; o.remove(); toast("Istruzioni accettate."); if (poi) poi(); else route(); }
-    catch (x) { e.textContent = x.message; e.hidden = false; }
-  };
+function bannerAvvisiHtml() {
+  const L = ((avvisiCache().avvisi) || []).slice().sort((a, b) => (b.evidenza ? 1 : 0) - (a.evidenza ? 1 : 0) || String(b.dal || "").localeCompare(String(a.dal || "")));
+  const url = window.AVVISI_URL || "avvisi-comitato.html";
+  return `<section class="pban" id="ph-avv" aria-label="Avvisi del Comitato"><div class="pban-k"><b>AVVISI DEL COMITATO</b>${L.length ? `<span>${L.length} in corso</span>` : ""}</div>
+    ${L.length ? `<ul>${L.slice(0, 3).map(a => `<li><i style="background:${(AVV_COL[a.tipo] || AVV_COL.Altro)[0]}"></i>${esc(a.titolo)}</li>`).join("")}</ul>` : `<p>Nessun avviso in corso.</p>`}
+    <a class="pban-b" href="${esc(url)}" target="_blank" rel="noopener">Apri gli avvisi →</a></section>`;
 }
-async function esci(conferma0) {
-  if (!conferma0 && !await conferma("Scollegare questo telefono?", "Vengono cancellati dal telefono la chiave e tutti i dati scaricati. Le segnalazioni non ancora inviate vanno perse.", "Scollega e cancella i dati")) return;
-  Object.keys(localStorage).filter(k => k.indexOf(LS) === 0).forEach(k => localStorage.removeItem(k));
-  try { await IDB.clear(); } catch (e) { }
-  try { const c = await caches.keys(); await Promise.all(c.filter(k => k.indexOf("ctdir-dati") === 0 || k === "ctdir-stampa").map(k => caches.delete(k))); } catch (e) { }
-  try { await caches.delete("ctdir-stampa"); } catch (e) { }
-  KEY = ""; OP = null; ITEMS = []; SYNC = { rev: "", t: 0 }; EVT = null; CODA = []; TES = null; API = CFG.archivio || ""; stampaMem.clear(); applicaMarchio(null);
-  location.hash = ""; route();
+function bannerAppHtml() {
+  const app = window.APP_URL_PUB || "https://matteoscaronesv-byte.github.io/app-cittadino/", qr = window.APP_QR || "";
+  return `<section class="pban papp" aria-label="App Cittadino">${qr ? `<div class="pqr pc-only"><img src="${qr}" alt="Codice QR per scaricare l'App Cittadino"><img class="pqr-l" src="${LOGO}" alt=""></div>` : ""}
+    <div class="papp-t"><div class="papp-m"><img src="${LOGO}" alt=""><b>App Cittadino</b></div>
+    <p><span class="pc-only">Moduli, avvisi e allerta meteo sul telefono. Inquadra il codice con la fotocamera.</span><span class="tel-only">Moduli, avvisi e allerta meteo sempre a portata di mano.</span></p>
+    <a class="pban-b tel-only" href="${esc(app)}" target="_blank" rel="noopener">Scarica l'app</a><small class="pc-only">Gratuita · iPhone e Android</small></div></section>`;
 }
-
-/* ---------------- Home ---------------- */
 function scrHome() {
-  const nome = OP ? String(OP.nome).split(" ")[0] : "";
-  const ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i)), aperte = ass.filter(i => !CHIUSI.includes(i.stato)), nuove = daVedere();
-  const nDoc = ITEMS.filter(i => INTERNI.includes(i.type)).length, mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome)).length;
-  const r = ls.get("riunione", null), gr = r && r.prossima ? giorno(r.prossima) : null, oggi0 = new Date(); oggi0.setHours(0, 0, 0, 0);
-  const notif = (ls.get("notifiche", []) || []).filter(n => tms(n.t) > (ls.get("notifVisteT", 0) || 0)).length;
+  const prof = ls.get("profilo", {}) || {};
+  const nome = prof.ricorda && prof.nome ? String(prof.nome).split(" ")[0] : "";
   app.innerHTML = `<main class="scr"><div class="cnt">
-    <div class="hello"><div style="flex:1;min-width:0"><h2>Ciao${nome ? " " + esc(nome) : ""}! 👋</h2><div class="sub" style="margin:2px 0 0">${esc(OP ? OP.ruolo || "Componente" : "")} · Consiglio Direttivo</div></div>
-      <a class="ib bel" href="#avvisi" aria-label="Notifiche e avvisi${notif ? ": " + notif + " nuove" : ""}">${ic("bell")}${notif ? `<span class="dot"></span>` : ""}</a>
-      <a class="av" href="#profilo" aria-label="Profilo">${esc(iniziali(OP && OP.nome))}</a></div>
-    <form class="cerca" id="cerca" role="search"><span>${ic("search")}</span><input class="in" id="q" type="search" placeholder="Cerca una pratica o un documento" aria-label="Cerca"></form>
-    <div id="cerca-r" class="sec" hidden></div>
+    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Ciao${nome ? " " + esc(nome) : ""}! 👋</h2><div class="sub" style="margin:2px 0 0">Comitato Lavagnola &amp; limitrofi</div></div></div>
     <a class="strip lv-nd" id="strip" href="#allerta">${ic("meteo")}<span style="flex:1"><b>ALLERTA METEO · ZONA B</b><span>Lettura in corso…</span></span>${ic("next")}</a>
-    <div id="evt-box"></div>
-    ${prossimaSeduta() ? bannerSeduta(prossimaSeduta()) : ""}
-    ${(MDIR || []).filter(m => !m.letto).length ? `<a class="li pr msg-h" href="#messaggi" id="home-msg"><span class="ic c-blu">${ic("mail")}</span><span style="flex:1;min-width:0"><small>DAI COORDINATORI · ${(MDIR || []).filter(m => !m.letto).length} DA LEGGERE</small><b>${esc((MDIR || []).filter(m => !m.letto)[0].oggetto)}</b></span>${ic("next")}</a>` : ""}
+    ${standalone() ? "" : `<div id="inst-home">${boxInstalla()}</div>`}
     <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
-      <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Pratiche</b><small>${nuove.length ? nuove.length + " affidate a te da vedere · " : ""}${aperte.length} affidate in corso</small></span></a>
-      <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Segnala come Direttivo</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
-      <a class="mc c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span><b>Criticità sul territorio</b><small>Allagamenti, frane, alberi</small></span></a>
-      <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e criticità</small></span></a>
-      <a class="mc c-ros" href="#documenti"><span class="ic">${ic("doc")}</span><span><b>Documenti interni</b><small>${nDoc ? nDoc + " documenti · " : ""}verbali, resoconti, patti</small></span></a>
-      <a class="mc c-red" href="#allerta"><span class="ic">${ic("meteo")}</span><span><b>Allerta meteo</b><small>${esc(AL_SUB())}</small></span></a>
-      <a class="mc c-ara" href="#cartaceo" id="home-cart"><span class="ic">${ic("pen")}</span><span><b>Modulo cartaceo</b><small>Trascrivi un modulo compilato a mano</small></span></a>
-      <a class="mc c-blu" href="#condividi" id="home-cond"><span class="ic">${ic("share")}</span><span><b>Condividi l'App Cittadino</b><small>QR code e link per i cittadini</small></span></a>
+      ${ORDINE.map(k => { const F = FORMS[k]; return `<a class="mc ${F.col}" href="#modulo/${k}"><span class="ic">${ic(F.ic)}</span><span><b>${esc(F.tit)}</b><small>${esc(F.sub)}</small></span></a>`; }).join("")}
+      ${PORT ? `<a class="mc c-red" href="#allerta"><span class="ic">${ic("meteo")}</span><span><b>Allerta meteo</b><small>Livelli ARPAL, Letimbro e pioggia</small></span></a>` : casellaTessera()}
     </div></section>
-    ${!prossimaSeduta() && gr && gr >= oggi0 ? `<a class="spo" href="#pratica/${encodeURIComponent(r.id)}"><span class="k">RIUNIONE DEL DIRETTIVO · PROSSIMO INCONTRO</span><div class="row"><div class="tile"><small>${esc(gr.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${gr.getDate()}</b><small>${esc(gr.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
-      <div><b style="font-size:18px;line-height:24px;display:block">${esc(gr.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">Fissata nel verbale${r.numero ? " n. " + esc(r.numero) : ""}${r.data ? " del " + esc(dataIt(r.data, { day: "numeric", month: "long" })) : ""}</span></div></div>
-      <div class="ft"><span>Apri il verbale</span><span>${ic("next")}</span></div></a>` : ""}
-    ${bloccoTavoli()}
-    <a class="pos" href="#riunioni" id="home-riunioni">${ic("cal")}<span style="flex:1">Riunioni del Direttivo e richieste di convocazione</span>${ic("next")}</a>
-    <div class="pos2"><a class="pos" href="#messaggi" id="home-mdir">${ic("mail")}<span style="flex:1">Dai Coordinatori${(MDIR || []).filter(m => !m.letto).length ? ` <em class="pos-n">${(MDIR || []).filter(m => !m.letto).length}</em>` : ""}</span>${ic("next")}</a><a class="pos" href="#componenti" id="home-comp">${ic("persone")}<span style="flex:1">Componenti e referenti di zona</span>${ic("next")}</a></div>
-    ${ass.length ? `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">Ultime assegnate <a href="#assegnate" style="font-size:13px">Tutte</a></div>${ass.sort((a, b) => tms(b.aggiornato || b.ricevuto) - tms(a.aggiornato || a.ricevuto)).slice(0, 3).map(i => riga(i)).join("")}</section>` : ""}
-    <p class="hint" style="text-align:center" id="sync-l">${SYNC.t ? "Aggiornato " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai aggiornato"} · <a href="#" id="sync-a">Aggiorna</a><br>App Direttivo ${VERSIONE}</p>
+    ${tesVol() ? "" : volHomeHtml()}
+    ${PORT || tessere().some(attiva) ? "" : `<a class="att-home" id="att-home" href="#attivita"><span class="ic lgo"><img src="logo-comitato.png" alt=""></span><span style="flex:1"><b>Attività del Comitato</b><small>Volontari e Tavoli tematici: scopri come partecipare</small></span>${ic("next")}</a>`}
+    ${sportelloHtml()}
+    <p class="hint" style="text-align:center">App Cittadino${SPER ? " Sperimentale" : ""} ${VERSIONE} · <a href="#profilo">Informativa e contatti</a></p>
   </div>${nav("#home")}</main>`;
-  striscia(); boxEvento();
-  $("#sync-a").onclick = async (e) => { e.preventDefault(); e.target.textContent = "Aggiornamento…"; await sincronizza(true); await eventoStato(); if (location.hash.replace("#", "") === "home" || !location.hash) scrHome(); };
-  const q = $("#q"), out = $("#cerca-r");
-  q.oninput = () => { const s = q.value.trim().toLowerCase(); if (s.length < 2) { out.hidden = true; return; }
-    const hit = ITEMS.filter(i => [i.id, i.oggetto, i.zona, i.nome, i.estratto, (TIPO[i.type] || [""])[0]].join(" ").toLowerCase().includes(s)).slice(0, 12);
-    out.hidden = false; out.innerHTML = hit.length ? hit.map(i => riga(i)).join("") : `<p class="hint">Nessun risultato tra le tue pratiche e i documenti interni.</p>`; };
-  $("#cerca").onsubmit = (e) => { e.preventDefault(); q.blur(); };
-}
-function boxEvento() {
-  const b = $("#evt-box"); if (!b) return;
-  const a = EVT && EVT.attivo;
-  b.innerHTML = a ? `<a class="evh" href="#criticita"><span class="evh-k">${ic("emergenza")} ${a.tipo === "Esercitazione" ? "ESERCITAZIONE IN CORSO" : "EVENTO IN CORSO"}${a.livello ? " · " + esc(String(a.livello).toUpperCase()) : ""}</span>
-    <b style="font-size:17px">${esc(a.titolo || a.id)}</b><span style="font-size:13px">${(EVT.criticita || []).length} criticità registrate · tocca per segnalarne una</span></a>` : "";
+  const ih = $("#inst-home"); if (ih) legaInstalla(ih);
+  if (!PORT && msgC().length && Date.now() - MSG_T > 6e5) { const p = msgNuovi(); msgScarica().then(ok => { const m = $("#mc-att"); if (ok && m && msgNuovi() !== p) m.outerHTML = casellaTessera(); }); }          // 1.13 risposte del Direttivo
+  striscia();
+  avvisiScarica(false).then(() => { aggiornaSportello(); const n = avvisiNuovi(), a = $('.nav a[href="#avvisi"] .nav-i'); if (n && a && !a.querySelector(".dot")) a.insertAdjacentHTML("beforeend", `<span class="dot" aria-label="${n} nuovi"></span>`); });
 }
 
-/* ---------------- pratiche assegnate ---------------- */
-let assVista = null, assFiltro = "tutte";
-function scrAssegnate() {
-  if (!assVista) assVista = GUIDA() || !daVedere().length ? "tutte" : "mie";
-  const base = ITEMS.filter(i => CITTADINI.includes(i.type) && (assVista === "tutte" ? true : assVista === "mie" ? assegnata(i) : i.inserito === (OP && OP.nome)));
-  const F = { tutte: () => true, nuove: i => NUOVI.includes(i.stato), corso: i => !NUOVI.includes(i.stato) && !CHIUSI.includes(i.stato), chiuse: i => CHIUSI.includes(i.stato) };
-  const l = base.filter(F[assFiltro]).sort(piuRecenti);
-  const viste = ls.get("viste", {}) || {};
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <div><h2 class="h2">${assVista === "tutte" ? "Pratiche dei cittadini" : assVista === "mie" ? "Assegnate a me" : "Inserite da me"}</h2><p class="sub">${assVista === "tutte" ? (OSPITE() ? "Tutte le pratiche, senza i dati personali dei cittadini." : "Tutte le pratiche del Comitato.") : assVista === "mie" ? "Comunicazioni dei cittadini che i Coordinatori hanno affidato a te." : "Le segnalazioni che hai inviato come componente del Direttivo."}</p></div>
-    <div class="seg" role="group" aria-label="Elenco"><button type="button" data-v="tutte" aria-pressed="${assVista === "tutte"}">Tutte</button><button type="button" data-v="mie" aria-pressed="${assVista === "mie"}">Affidate a me</button><button type="button" data-v="inserite" aria-pressed="${assVista === "inserite"}">Inserite da me</button></div>
-    <a class="pos" href="#mappa/${assVista === "mie" ? "assegnate" : "direttivo"}">${ic("map")}<span style="flex:1">Vedi le pratiche sulla mappa</span>${ic("next")}</a>
-    <div class="tabs" role="group" aria-label="Filtro">${[["tutte", "Tutte"], ["nuove", "Nuove"], ["corso", "In corso"], ["chiuse", "Chiuse"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === assFiltro}">${t} · ${base.filter(F[k]).length}</button>`).join("")}</div>
-    <div class="sec">${l.length ? l.map(i => riga(i, assVista === "mie" && !viste[i.id + "@" + i.version] && !CHIUSI.includes(i.stato) ? `<span class="pl pr2">Da vedere</span>` : "")).join("") : `<p class="hint">${assVista === "mie" ? "Nessuna pratica assegnata a te in questo elenco." : "Non hai ancora inviato segnalazioni come Direttivo."}</p>`}</div>
-    <div class="note">${ic("shield")}<span>${esc(LETTURA() ? (OSPITE() ? "Sola lettura: sulle segnalazioni che ti affidano puoi prenderle in carico e scrivere gli aggiornamenti dal Comune." : "Sola lettura: puoi segnalare come Direttivo e registrare i moduli cartacei.") : GUIDA() ? "Nella scheda di ogni pratica puoi cambiare lo stato, affidarla e scrivere una nota, come nel Gestionale." : "Nella scheda puoi aggiornare lo stato e scrivere una nota. Le comunicazioni ufficiali le firmano Coordinatori e Segretario.")}</span></div>
-  </div>${nav("#assegnate")}</main>`;
-  $$(".seg button").forEach(b => b.onclick = () => { assVista = b.dataset.v; scrAssegnate(); });
-  $$("[data-f]").forEach(b => b.onclick = () => { assFiltro = b.dataset.f; scrAssegnate(); });
-}
-
-/* ---------------- scheda di una pratica o di un documento (sola lettura) ---------------- */
-const NASCOSTI = ["consenso_dati", "firma", "pericolo", "privacy", "informativa"];
-function valore(v, t, sub) {
-  if (v == null || v === "") return "";
-  if (t === "items" && Array.isArray(v)) return v.filter(x => x && Object.values(x).some(Boolean)).map((x, i) => `<div class="itm"><b>${i + 1}.</b> ${(sub || []).map(([k, l]) => x[k] ? `<div><span class="hint">${esc(l)}:</span> ${esc(x[k])}</div>` : "").join("") || esc(Object.values(x).filter(Boolean).join(" · "))}</div>`).join("");
-  if (Array.isArray(v)) return esc(v.join(", "));
-  if (typeof v === "object") { if ("sel" in v || "other" in v) return esc([...(v.sel || []), v.other].filter(Boolean).join(", ")); if ("lat" in v) return ""; return esc(JSON.stringify(v)); }
-  if (t === "date" || /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return esc(dataIt(v, { day: "numeric", month: "long", year: "numeric" }));
-  return esc(String(v));
-}
-function campiHtml(type, values) {
-  const def = LABELS[type] || [], visti = new Set(), out = [];
-  def.forEach(([id, lab, t, sub]) => { visti.add(id); if (NASCOSTI.includes(id) || t === "geo") return; const h = valore(values[id], t, sub); if (h) out.push(`<div class="kv${t === "area" || t === "items" ? " lungo" : ""}"><dt>${esc(lab)}</dt><dd>${h}</dd></div>`); });
-  Object.keys(values || {}).forEach(k => { if (visti.has(k) || NASCOSTI.includes(k) || k === "posizione" || /^_/.test(k)) return; const h = valore(values[k]); if (h) out.push(`<div class="kv"><dt>${esc(k.replace(/_/g, " "))}</dt><dd>${h}</dd></div>`); });
-  return out.join("");
-}
-const idDrive = (u) => (String(u || "").match(/[-\w]{25,}/) || [""])[0];
-const memRec = new Map();
-async function scrPratica(id) {
-  const it = ITEMS.find(i => i.id === id); PRAT_FILE = id;
-  if (!it) { app.innerHTML = `<main class="scr">${topbar("Pratica", "#home")}<div class="cnt"><div class="note w">${ic("info")}<span>Questa pratica non è tra quelle assegnate a te o inserite da te, né tra i documenti interni: nell'App Direttivo non si apre. Se ti serve, chiedi a un Coordinatore di assegnartela.</span></div></div>${nav("")}</main>`; return; }
-  const [lab, ico, col] = TIPO[it.type] || ["Pratica", "doc", "c-blu"];
-  const cit = CITTADINI.includes(it.type), back = cit ? "#assegnate" : "#documenti";
-  app.innerHTML = `<main class="scr">${topbar(it.oggetto || lab, back, "", it.id + " · " + lab)}<div class="cnt" id="pr">
-    <div class="chips sm">${pill(it.stato)}${LETTURA() || !CITTADINI.includes(it.type) ? `<span class="pl pg">Sola lettura</span>` : ""}${it.origine === "Direttivo" ? `<span class="pl pv">Inserita dal Direttivo</span>` : ""}</div>
-    ${cit && assegnata(it) ? `<div class="note">${ic("info")}<span><b>Assegnata a te</b>${it.aggiornato ? " · aggiornata il " + esc(dataIt(it.aggiornato, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : ""}</span></div>` : ""}
-    <div id="pr-b"><div class="spin"></div><p class="hint" style="text-align:center">Carico la scheda dall'archivio…</p></div>
-  </div>${nav(cit ? "#assegnate" : "#documenti")}</main>`;
-  if (cit) segnaVista(it);
-  let r = memRec.get(id + "@" + it.version) || (ls.get("rec_" + id) || {})[it.version];
-  try { if (!r) { r = (await call("get", { id })).record; memRec.set(id + "@" + it.version, r); const c = {}; c[it.version] = Object.assign({}, r, { firmeImg: undefined, sigData: undefined }); ls.set("rec_" + id, c); } }
-  catch (e) { const b = $("#pr-b"); if (b) b.innerHTML = `<div class="note w">${ic("info")}<span>${esc(e instanceof ErrRete ? "Senza rete la scheda non è disponibile: si apre dopo averla vista almeno una volta con la connessione." : e.message)}</span></div>`; return; }
-  const b = $("#pr-b"); if (!b) return;
-  const v = r.values || {}, pp = puntiGeo(v.posizione), note = (r.note || []).slice().reverse(), foto = (r.atts || []).filter(a => a.fileId && /^image\//.test(a.mime || "")), file = (r.atts || []).filter(a => a.fileId && !a.rel && !/^image\//.test(a.mime || ""));
-  const prima = note.find(n => /assegnat/i.test(n.testo || ""));
-  b.innerHTML = `${prima && cit ? `<div class="card" style="background:var(--primary-soft);border:0"><span class="kick" style="color:var(--primary)">${esc(prima.chi || "")} · ${esc(dataIt(prima.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span><span style="font-size:14px">${esc(prima.testo)}</span></div>` : ""}
-    ${it.type === "verbale_tavolo" || it.type === "scheda" ? intestaTavolo((TV && TV.tavoli || []).find(x => x.nome === (typeof v.tavolo === "string" ? v.tavolo : ((v.tavolo || {}).sel || [])[0] || (v.tavolo || {}).other)), it.type === "scheda" ? "Scheda progetto" : "Resoconto della riunione") : ""}
-    <section class="card"><span class="kick">${cit ? "Cosa ha scritto il cittadino" : "Contenuto del documento"}</span><dl class="kvl">${campiHtml(it.type, v) || `<p class="hint">Nessun dato.</p>`}</dl></section>
-    ${foto.length ? `<section class="sec"><div class="lbl">Foto</div><div class="ph">${foto.map(a => `<button type="button" class="t fo ld" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "image/jpeg")}" aria-label="Apri la foto ${esc(a.title || a.name || "")}"></button>`).join("")}</div></section>` : ""}
-    ${pp.length ? `<section class="sec"><div class="lbl">Dove</div><div class="map" id="pr-map"></div><a class="pos" href="#mappa/punto/${encodeURIComponent(it.id)}">${ic("map")}<span style="flex:1">Apri sulla mappa</span>${ic("next")}</a></section>` : ""}
-    ${file.length || it.pdf ? `<section class="card"><span class="kick">Allegati e PDF</span>${it.pdf ? `<button type="button" class="btn p" id="pdf">${ic("doc")} Apri il PDF</button>` : ""}${file.map(a => `<button type="button" class="rowl fl" data-fid="${esc(a.fileId)}" data-mime="${esc(a.mime || "")}" data-nome="${esc(a.name || "allegato")}"><span class="fl-ic" aria-hidden="true">${ic("doc")}</span><span style="flex:1;min-width:0"><b>${esc(a.title || a.name || "Allegato")}</b><small>${esc(a.mime || "")}</small></span>${ic("next")}</button>`).join("")}</section>` : ""}
-    ${note.length ? `<section class="card"><span class="kick">Storico</span>${note.slice(0, 12).map(n => `<div class="sto"><small>${esc(dataIt(n.quando, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(n.chi || "")}</small><span>${esc(n.testo || "")}</span></div>`).join("")}</section>` : ""}
-    ${cit && OSPITE() ? `<div class="note w">${ic("shield")}<span>Accesso da consigliere comunale: i dati personali del cittadino non sono visibili. Per contattarlo passa dai Coordinatori del Comitato.</span></div>` : cit ? `<div class="note w">${ic("shield")}<span>Dati personali del cittadino: usali solo per gestire questa pratica e non condividerli fuori dal Direttivo.</span></div>
-      <a class="btn p" href="#collega/${encodeURIComponent(it.id)}" id="pr-col">${ic("plus")} Collega una comunicazione</a>`
-      : `<div class="note">${ic("shield")}<span>Documento interno del Direttivo: non inoltrarlo fuori dal Direttivo e non pubblicarlo. Crearli e modificarli spetta ai Coordinatori, nel Gestionale.</span></div>`}`;
-  if (cit) b.insertAdjacentHTML("beforeend", azioniPratica(it, r));
-  legaAzioniPratica(it);
-  if (pp.length && window.L) { const m = L.map("pr-map", { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false }); tessere(m);
-    pp.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinIcon(pp.length > 1 ? i + 1 : ""), keyboard: false }).addTo(m));
-    if (pp.length > 1) m.fitBounds(L.latLngBounds(pp.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 }); else m.setView([pp[0].lat, pp[0].lng], 17); }
-  $$(".fo", b).forEach(x => fileArchivio(x.dataset.fid).then(f => { x.classList.remove("ld"); if (f) { x.style.backgroundImage = `url("data:${f.mime};base64,${f.b64}")`; x.onclick = () => vediFoto(`data:${f.mime};base64,${f.b64}`, x.getAttribute("aria-label").replace(/^Apri la foto ?/, "")); } else x.classList.add("ko"); }));
-  $$(".fl", b).forEach(x => x.onclick = () => apriFile(x.dataset.fid, x.dataset.nome, x));
-  const pb = $("#pdf"); if (pb) pb.onclick = () => apriFile(idDrive(it.pdf), it.id + ".pdf", pb, it.pdf);
-}
-/* 1.9 azioni sulla pratica secondo il ruolo (come nel Gestionale, in forma semplice) */
-const STATI_C = ["Nuovo", "In lavorazione", "Accettato", "Inoltrato al Comune / ente", "Respinto", "Chiuso"];
-function azioniPratica(it, r) {
-  if (OSPITE()) {
-    if (!assegnata(it)) return "";
-    const presa = r && r.consigliere && r.consigliere.nome === OP.nome;
-    return `<section class="card" id="pr-az"><span class="kick">Segnalazione affidata a te</span>
-      ${presa ? `<p class="hint">L'hai presa in carico il ${esc(String(r.consigliere.presa || "").slice(0, 10))}.</p>` : `<button type="button" class="btn p" id="az-presa">${ic("check")} Prendi in carico</button>`}
-      <div class="f"><label for="az-txt">Aggiornamento dal Comune</label><textarea class="in" id="az-txt" rows="3" maxlength="1500" placeholder="es. L'ufficio ha programmato l'intervento per la prossima settimana"></textarea></div>
-      <button type="button" class="btn s2" id="az-agg">${ic("invio")} Invia l'aggiornamento al Comitato</button></section>`;
+/* ---------------- moduli ---------------- */
+function vis(f, v) { if (!f.showIf) return true; const x = v[f.showIf[0]]; return Array.isArray(x) ? x.includes(f.showIf[1]) : x === f.showIf[1]; }
+function campo(f) {
+  const v = st.values, id = f.id;
+  if (!vis(f, v)) return "";
+  const lab = (t) => `${esc(t)}${f.req ? ' <span class="req" aria-hidden="true">*</span>' : ""}`;
+  const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : "";
+  switch (f.t) {
+    case "text": case "email": case "tel": case "date":
+      return `<div class="f corto" data-f="${id}"><label for="f_${id}">${lab(f.label)}</label><input class="in" id="f_${id}" name="${id}" type="${f.t}" ${f.auto ? `autocomplete="${f.auto}"` : ""} ${f.t === "date" ? `max="${oggi()}"` : ""} value="${esc(v[id] || "")}">${hint}</div>`;
+    case "area":
+      return `<div class="f" data-f="${id}"><label for="f_${id}">${lab(f.label)}</label><textarea class="in" id="f_${id}" name="${id}" rows="${f.rows || 4}">${esc(v[id] || "")}</textarea>${hint}</div>`;
+    case "radio":
+      return `<div class="f" data-f="${id}" role="group" aria-label="${esc(f.label)}"><div class="lb">${lab(f.label)}</div><div class="chips">${f.opts.map(o => `<button type="button" class="chip" data-r="${id}" data-v="${esc(o)}" aria-pressed="${v[id] === o}">${esc(o)}</button>`).join("")}</div>${hint}</div>`;
+    case "check": {
+      const c = v[id] || { sel: [], other: "" };
+      return `<div class="f" data-f="${id}" role="group" aria-label="${esc(f.label)}"><div class="lb">${lab(f.label)}</div><div class="chips">${f.opts.map(o => `<button type="button" class="chip" data-c="${id}" data-v="${esc(o)}" aria-pressed="${(c.sel || []).includes(o)}">${esc(o)}</button>`).join("")}</div>
+        ${f.other ? `<input class="in" data-o="${id}" placeholder="Altro (specifica)" value="${esc(c.other || "")}" aria-label="${esc(f.label)}: altro">` : ""}${hint}</div>`;
+    }
+    case "check1":
+      return `<div class="f" data-f="${id}"><label class="ck"><input type="checkbox" name="${id}" ${v[id] ? "checked" : ""}><span>${esc(f.text)}${f.req ? ' <span class="req">*</span>' : ""}</span></label></div>`;
+    case "info": return `<div class="note">${ic("info")}<span>${esc(f.text)} <a href="#" class="inf-link">Leggi l'informativa completa</a></span></div>`;
+    case "note": return `<div class="note">${ic("info")}<span>${esc(f.text)}</span></div>`;
+    case "geo": {
+      const pp = puntiGeo(v[id]);
+      return `<div class="f" data-f="${id}"><div class="lb">${esc(f.label)}</div>
+        <button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">${pp.length ? "Aggiungi la mia posizione" : "Usa la mia posizione"}</span></button>
+        <div class="map" id="geo-map" ${window.L ? "" : "hidden"}></div>
+        <div id="geo-list">${geoLista(pp)}</div>
+        <div class="hint">Tocca la mappa per indicare il punto. Se il problema riguarda più luoghi tocca di nuovo per aggiungere altri punti (fino a ${GEO_MAX}); tieni premuto e trascina un segnaposto per spostarlo.</div></div>`;
+    }
+    case "photos":
+      return `<div class="f"><div class="lb">${esc(f.label)}</div><div class="ph" id="ph">${st.atts.map((a, i) => `<div class="t" style="background-image:url('${a.kind === "image" ? a.data : ""}')" title="${esc(a.name)}">${a.kind === "image" ? "" : `<span style="font-size:11px;padding:6px;display:block;color:#fff">${esc(a.name)}</span>`}<button type="button" data-delatt="${i}" aria-label="Togli ${esc(a.name)}">×</button></div>`).join("")}
+        ${st.atts.length < MAX_FOTO ? `<label class="add">${ic("plus")}Scatta / scegli<input type="file" id="ph-in" accept="image/*,application/pdf" multiple></label>` : ""}</div><div class="hint">Fino a ${MAX_FOTO} file, 15 MB in tutto. Le foto vengono ridotte in automatico.</div></div>`;
+    case "sign":
+      return `<div class="f"><div class="lb">${esc(f.label)}</div><div class="sig"><canvas id="sig" aria-label="Riquadro per la firma"></canvas><button type="button" id="sig-del">Cancella</button></div><div class="hint">Firma con il dito.</div></div>`;
+    case "summary": {
+      const F = FORMS[st.tipo], righe = [];
+      allFields(F).forEach(x => {
+        if (!x.id || !["zona", "luogo", "tema", "argomento", "titolo", "descrizione", "attivita", "motivo"].includes(x.id)) return;
+        let val = v[x.id]; if (!val) return;
+        if (typeof val === "object") val = [...(val.sel || []), val.other].filter(Boolean).join(", ");
+        if (val) righe.push([x.label || x.id, String(val).slice(0, 90)]);
+      });
+      if (st.atts.length) righe.push(["Allegati", st.atts.length + (st.atts.length === 1 ? " file" : " file")]);
+      { const n = puntiGeo(v.posizione).length; if (n) righe.push(["Posizione", n === 1 ? "1 punto sulla mappa" : n + " punti sulla mappa"]); }
+      return righe.length ? `<dl class="sum" aria-label="Riepilogo"><b>Riepilogo</b>${righe.map(([a, b]) => `<div><dt>${esc(a.replace(/\s*\(.*\)$/, ""))}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>` : "";
+    }
   }
-  if (LETTURA()) return "";
-  const comps = (DCOMP || []).map(c => c.nome).filter(Boolean);
-  return `<section class="card" id="pr-az"><span class="kick">Gestisci la pratica</span>
-    <div class="f"><label for="az-st">Stato</label><select class="in" id="az-st">${STATI_C.map(x => `<option${x === it.stato ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
-    ${GUIDA() ? `<div class="f"><label for="az-ass">Affidata a</label><select class="in" id="az-ass"><option value="">— nessuno —</option>${comps.map(n => `<option${String(it.assegnato || "") === n ? " selected" : ""}>${esc(n)}</option>`).join("")}${it.assegnato && !comps.includes(it.assegnato) ? `<option selected>${esc(it.assegnato)}</option>` : ""}</select></div>` : ""}
-    <div class="f"><label for="az-nota">Nota nello storico (facoltativa)</label><textarea class="in" id="az-nota" rows="2" maxlength="1500"></textarea></div>
-    <button type="button" class="btn p" id="az-salva">${ic("check")} Salva</button></section>`;
-}
-function legaAzioniPratica(it) {
-  const go = async (bt, fn) => { const t = bt.innerHTML; bt.disabled = true; bt.innerHTML = `<span class="spin sm"></span> Invio…`;
-    try { await fn(); toast("Fatto: la pratica è aggiornata."); memRec.clear(); await sincronizza(true); scrPratica(it.id); }
-    catch (e) { bt.disabled = false; bt.innerHTML = t; toast(e instanceof ErrRete ? "Senza rete: riprova appena c'è connessione." : e.message); } };
-  const pr = $("#az-presa"); if (pr) pr.onclick = () => go(pr, () => call("cons_carico", { id: it.id, azione: "presa", testo: ($("#az-txt").value || "").trim() }));
-  const ag = $("#az-agg"); if (ag) ag.onclick = () => { const t = ($("#az-txt").value || "").trim(); if (!t) { toast("Scrivi l'aggiornamento."); return; } go(ag, () => call("cons_carico", { id: it.id, azione: "aggiornamento", testo: t })); };
-  const sv = $("#az-salva"); if (sv) sv.onclick = () => { const st = $("#az-st").value, as = $("#az-ass"), nota = ($("#az-nota").value || "").trim();
-    const d = { id: it.id, soloMeta: true }; if (st !== it.stato) d.stato = st; if (as && as.value !== String(it.assegnato || "")) d.assegnato = as.value; if (nota) d.nota = nota;
-    if (!d.stato && d.assegnato === undefined && !d.nota) { toast("Non hai cambiato nulla."); return; }
-    go(sv, () => call("update", d)); };
-}
-/* 1.10 caricamento degli allegati: una riga con la rotellina mentre l'app legge o riduce i file scelti */
-function allegaInCorso(box, tot) {
-  const r = document.createElement("div"); r.className = "cl-doc cl-load"; r.setAttribute("role", "status"); r.setAttribute("aria-live", "polite");
-  const scrivi = (i, nome) => { r.innerHTML = `<span class="spin sm" aria-hidden="true"></span><span><b>Carico ${tot > 1 ? "l'allegato " + i + " di " + tot : "l'allegato"}…</b><small>${esc(nome || "")}</small></span>`; };
-  scrivi(1, ""); if (box) box.append(r);
-  const lbl = box && box.parentElement ? box.parentElement.querySelectorAll("label.btn, button.btn") : []; lbl.forEach(b => b.classList.add("occ"));
-  return { passo: scrivi, fine: () => { r.remove(); lbl.forEach(b => b.classList.remove("occ")); } };
-}
-const memFile = new Map();
-function fileArchivio(fid) {
-  if (!fid) return Promise.resolve(null);
-  if (!memFile.has(fid)) memFile.set(fid, call("file", { fileId: fid, id: PRAT_FILE }, 60000).then(j => j.file).catch(e => { memFile.delete(fid); return null; }));
-  return memFile.get(fid);
-}
-async function apriFile(fid, nome, btn, link) {
-  const t = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<span class="spin sm"></span> Apertura…`;
-  const f = await fileArchivio(fid);
-  btn.disabled = false; btn.innerHTML = t;
-  if (!f) { if (link) { window.open(link, "_blank", "noopener"); return; } toast("File non disponibile: serve la connessione."); return; }
-  const bin = atob(f.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([u8], { type: f.mime || "application/octet-stream" }));
-  const w = window.open(url, "_blank");
-  if (!w) { const a = document.createElement("a"); a.href = url; a.download = f.name || nome || "file"; document.body.append(a); a.click(); a.remove(); }
-  setTimeout(() => URL.revokeObjectURL(url), 120000);
+  return "";
 }
 
-/* ---------------- documenti interni ---------------- */
-let docFiltro = "tutti", docQ = "";
-function scrDocumenti() {
-  const F = { tutti: INTERNI, verbali: ["verbale_assemblea", "verbale_direttivo"], resoconti: ["verbale_tavolo"], schede: ["scheda"], patti: ["patto"], comunicazioni: ["comunicazione"] };
-  const base = ITEMS.filter(i => INTERNI.includes(i.type));
-  const l = base.filter(i => F[docFiltro].includes(i.type) && (!docQ || [i.id, i.oggetto, i.estratto].join(" ").toLowerCase().includes(docQ))).sort(piuRecenti);
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <div><h2 class="h2">Documenti interni</h2><p class="sub">Tutti i documenti del Direttivo, in sola lettura.</p></div>
-    <form class="cerca" id="dq" role="search"><span>${ic("search")}</span><input class="in" type="search" id="dq-i" placeholder="Cerca per titolo o codice" value="${esc(docQ)}" aria-label="Cerca nei documenti"></form>
-    <div class="tabs" role="group" aria-label="Tipo">${[["tutti", "Tutti"], ["verbali", "Verbali"], ["resoconti", "Resoconti"], ["schede", "Schede"], ["patti", "Patti"], ["comunicazioni", "Comunicazioni"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === docFiltro}">${t}</button>`).join("")}</div>
-    <div class="sec" id="dl">${l.length ? l.map(i => riga(i)).join("") : `<p class="hint">Nessun documento${docQ ? " trovato" : " in questo elenco"}.</p>`}</div>
-    <div class="note">${ic("shield")}<span>Puoi leggere e aprire i PDF. Creare e modificare i documenti spetta ai Coordinatori, nel Gestionale.</span></div>
-  </div>${nav("#documenti")}</main>`;
-  $$("[data-f]").forEach(b => b.onclick = () => { docFiltro = b.dataset.f; scrDocumenti(); });
-  const q = $("#dq-i"); let t0 = 0; q.oninput = () => { clearTimeout(t0); t0 = setTimeout(() => { docQ = q.value.trim().toLowerCase(); scrDocumenti(); const n = $("#dq-i"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
-  $("#dq").onsubmit = (e) => e.preventDefault();
+function scrModulo(tipo, passo) {
+  const F = FORMS[tipo]; if (!F) { go("#home"); return; }
+  if (!st || st.tipo !== tipo) st = bozza(tipo);
+  if (passo != null) st.step = Math.max(0, Math.min(F.steps.length - 1, passo));
+  const S = F.steps[st.step], n = F.steps.length;
+  /* Portale su PC (2.4.9, Figma C-PORT 03): a sinistra la scheda del modulo con i passi, a destra il modulo in due colonne.
+     Sul telefono la colonna di sinistra non si vede e il modulo resta quello dell'app. */
+  const lato = PORT ? `<aside class="pm-side pc-only-b" aria-label="Il modulo"><div class="pm-card ${F.col}"><span class="ic">${ic(F.ic)}</span><b>${esc(F.tit)}</b><small>${esc(F.sub)}</small></div>
+      ${n > 1 ? `<ol class="pm-steps">${F.steps.map((x, i) => `<li class="${i < st.step ? "ok" : i === st.step ? "on" : ""}"${i === st.step ? ' aria-current="step"' : ""}><i>${i < st.step ? "✓" : i + 1}</i><span>${esc(x.tab)}<small>${esc(x.h)}</small></span></li>`).join("")}</ol>` : ""}
+      <p class="pm-nota">La bozza resta salvata in questo browser finché non invii. Ricevi un numero di registrazione e una ricevuta via e-mail; il Comitato risponde di norma entro 15 giorni.</p>
+      <a class="pm-home" href="#home">← Torna ai moduli</a></aside>` : "";
+  app.innerHTML = `<main class="scr${PORT ? " pmod" : ""}">${topbar(F.tit, st.step ? `#modulo/${tipo}/${st.step - 1}` : "#home", `<a class="ib" href="#profilo" aria-label="Informativa">${ic("info")}</a>`)}
+    <div class="pm-wrap">${lato}<div class="pm-main">
+    <form class="cnt" id="frm" novalidate>
+      ${n > 1 ? `<div class="step" aria-label="Passo ${st.step + 1} di ${n}"><div class="bars">${F.steps.map((_, i) => `<i class="${i <= st.step ? "on" : ""}"></i>`).join("")}</div><div class="steplbl">${F.steps.map((x, i) => i === st.step ? `<b>${i + 1}  ${esc(x.tab)}</b>` : `<span>${i + 1}  ${esc(x.tab)}</span>`).join("")}</div></div>` : ""}
+      <div><h2 class="h2">${esc(S.h)}</h2>${S.s ? `<p class="sub">${esc(S.s)}</p>` : ""}</div>
+      ${S.fields.map(campo).join("")}
+      <input type="text" name="website" id="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true">
+      <div id="errs" class="note d" hidden role="alert"></div>
+    </form>
+    <div class="foot">${st.step ? `<a class="btn s" href="#modulo/${tipo}/${st.step - 1}">Indietro</a>` : ""}<button type="button" class="btn p" id="avanti">${st.step < n - 1 ? "Avanti" : "Invia al Comitato"}</button></div></div></div></main>`;
+  legaModulo(F);
+  window.scrollTo(0, 0);
+  if (F.filtro112 && st.step === 0 && !st.filtro) chiediFiltro112();
 }
 
-/* ---------------- mappa ---------------- */
-const tessere = (m) => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Mappa © Esri" }).addTo(m);
-const pinCol = (col, txt) => L.divIcon({ className: "gpin-w", html: `<span class="gpin" style="background:${col}"><b>${esc(txt || "")}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48], popupAnchor: [0, -44] });
-let mapFiltro = "tutto";
-function scrMappa(f, id) {
-  if (f && f !== "punto") mapFiltro = f;
-  app.innerHTML = `<main class="scr">${topbar("Mappa", "#menu", "", "Pratiche assegnate, segnalazioni del Direttivo e criticità")}<div class="cnt" style="gap:12px">
-    <div class="tabs" role="group" aria-label="Cosa vedere">${[["tutto", "Tutto"], ["assegnate", "Assegnate"], ["direttivo", "Direttivo"], ["criticita", "Criticità"], ["documenti", "Documenti"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === mapFiltro}">${t}</button>`).join("")}</div>
-    <div class="map big" id="mm"></div>
-    <div class="leg"><span><i style="background:#254EDB"></i>Assegnate</span><span><i style="background:#16A34A"></i>Del Direttivo</span><span><i style="background:#DC2626"></i>Criticità</span><span><i style="background:#6D4ED8"></i>Documenti</span></div>
-    <div id="mm-n" class="hint"></div>
-  </div>${nav("")}</main>`;
-  $$("[data-f]").forEach(b => b.onclick = () => { mapFiltro = b.dataset.f; scrMappa(); });
-  if (!window.L) return;
-  const m = L.map("mm", { zoomControl: true }).setView([44.333, 8.44], 13); tessere(m); try { confiniSu(m); } catch (e) { }
-  const pts = [], add = (lat, lng, col, txt, html) => { const mk = L.marker([lat, lng], { icon: pinCol(col, txt), keyboard: false }).addTo(m).bindPopup(html); pts.push([lat, lng]); return mk; };
-  const vuoi = (k) => mapFiltro === "tutto" || mapFiltro === k;
-  let focus = null;
-  ITEMS.forEach(it => {
-    const pp = it.punti || (it.pos ? [it.pos] : []); if (!pp.length) return;
-    const k = INTERNI.includes(it.type) ? "documenti" : assegnata(it) ? "assegnate" : "direttivo";
-    if (!vuoi(k) && it.id !== id) return;
-    const col = { assegnate: "#254EDB", direttivo: "#16A34A", documenti: "#6D4ED8" }[k];
-    const html = `<b>${esc(it.id)}</b><br>${esc(it.oggetto || "")}<br><a href="#pratica/${encodeURIComponent(it.id)}">Apri la scheda</a>`;
-    pp.forEach((p, i) => { const mk = add(p.lat, p.lng, col, pp.length > 1 ? i + 1 : "", html); if (it.id === id && !focus) focus = mk; });
+function chiediFiltro112() {
+  modale(`<h2>Prima di iniziare</h2><p><b>È in corso una situazione di pericolo per persone?</b></p>
+    <button type="button" class="btn p" id="f-no">No, continua</button><button type="button" class="btn d" id="f-si">Sì, c'è pericolo</button>`);
+  $("#f-no").onclick = () => { st.filtro = "No"; salvaBozza(); chiudiModale(); };
+  $("#f-si").onclick = () => {
+    modale(`<h2 style="color:var(--danger)">Chiama subito il 112</h2><p>Questo modulo non è un servizio di soccorso: viene letto dal Comitato nei giorni successivi.</p>
+      <a class="btn d" href="tel:112">${ic("tel")} Chiama il 112</a><button type="button" class="btn s" id="f-back">Torna indietro</button>`);
+    $("#f-back").onclick = () => { chiudiModale(); go("#home"); };
+  };
+}
+
+function legaModulo(F) {
+  const frm = $("#frm"), v = st.values;
+  frm.addEventListener("input", e => {
+    const t = e.target;
+    if (t.dataset.o) { const c = v[t.dataset.o] || { sel: [], other: "" }; v[t.dataset.o] = { sel: c.sel || [], other: t.value }; }
+    else if (t.type === "checkbox" && t.name) v[t.name] = t.checked;
+    else if (t.name && t.name !== "website") v[t.name] = t.value;
+    const fw = t.closest(".f"); if (fw) { fw.classList.remove("err"); const em = $(".em", fw); if (em) em.remove(); }
+    salvaBozza();
   });
-  const crit = () => { if (!vuoi("criticita") || !EVT || !EVT.attivo) return; (EVT.criticita || []).forEach(c => { const mm = String(c.pos || "").match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!mm) return;
-    add(+mm[1], +mm[2], "#DC2626", "!", `<b>${esc(c.id)}</b><br>${esc(c.titolo || c.categoria || "")}${c.luogo ? "<br>" + esc(c.luogo) : ""}<br><span style="color:#6B7280">${esc(c.situazione || "")}</span>`); }); };
-  crit();
-  const fine = () => { $("#mm-n").textContent = pts.length ? pts.length + " punti sulla mappa. Tocca un segnaposto per aprire la scheda." : "Nessun punto da mostrare con questo filtro.";
-    if (focus) { m.setView(focus.getLatLng(), 17); focus.openPopup(); } else if (pts.length > 1) m.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 }); else if (pts.length) m.setView(pts[0], 16); };
-  fine();
-  setTimeout(() => m.invalidateSize(), 200);
-  if (vuoi("criticita") && navigator.onLine !== false) eventoStato().then(() => { if ($("#mm")) { crit(); fine(); } });
-}
-
-/* ---------------- segnalazioni del Direttivo ---------------- */
-async function scrSegnala() {
-  await leggiCoda();
-  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome)).sort(piuRecenti);
-  const crit = (EVT && EVT.criticita || []).filter(c => c.inserita_da === (OP && OP.nome) || c.fonte === "Direttivo");
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <div><h2 class="h2">Segnala</h2><p class="sub">Come componente del Direttivo</p></div>
-    <a class="opt c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span style="flex:1"><b>Segnalazione del Direttivo</b><small>Problema, proposta o rifiuti visti durante un sopralluogo. Con foto e posizione, arriva ai Coordinatori come «Nuova».</small></span>${ic("next")}</a>
-    <a class="opt c-blu" href="#cartaceo"><span class="ic">${ic("pen")}</span><span style="flex:1"><b>Modulo cartaceo</b><small>Un cittadino ti ha consegnato un modulo di carta: trascrivilo e fotografa il foglio firmato.</small></span>${ic("next")}</a>
-    <a class="opt c-ara" href="#criticita"><span class="ic">${ic("emergenza")}</span><span style="flex:1"><b>Criticità sul territorio</b><small>Durante un'allerta o dopo un evento: allagamenti, frane, alberi caduti, strade interrotte.</small></span>${ic("next")}</a>
-    <div class="note d">${ic("tel")}<span><b>Se ci sono persone in pericolo chiama subito il 112</b>: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
-    ${CODA.length ? `<section class="sec"><div class="lbl">In attesa di rete</div>${CODA.map(q => `<div class="li"><span class="ic c-ara">${ic("clock")}</span><span style="flex:1"><small>${esc(dataIt(q.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(q.titolo)}</b><em>${esc(q.errore ? "Non accettata: " + q.errore : "Parte appena torna la connessione")}</em></span>${q.errore ? `<button type="button" class="gx" data-del="${esc(q.token)}">Elimina</button>` : ""}</div>`).join("")}</section>` : ""}
-    <section class="sec"><div class="lbl">Le mie ultime segnalazioni</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora inviato segnalazioni.</p>`}</section>
-  </div>${nav("#segnala")}</main>`;
-  $$("[data-del]").forEach(b => b.onclick = async () => { if (await conferma("Eliminare la segnalazione?", "Non è stata accettata dall'archivio e verrà tolta dal telefono.", "Elimina")) { await IDB.del(b.dataset.del); scrSegnala(); } });
-}
-const TEMI = {
-  segnalazione: ["tema", "Tema", ["Illuminazione pubblica", "Strade, marciapiedi e segnaletica", "Verde pubblico", "Decoro e pulizia", "Rifiuti e contenitori", "Arredo urbano", "Veicoli abbandonati", "Acque, fognature, frane", "Sicurezza"]],
-  proposte: ["ambito", "Ambito", ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità", "Cultura ed eventi"]],
-  rifiuti: ["argomento", "Argomento", ["Calendario e orari di raccolta", "Posizione o numero dei contenitori", "Contenitori pieni o danneggiati", "Abbandono di rifiuti", "Ingombranti e sfalci", "Raccolta porta a porta", "Centro di raccolta", "Pulizia e spazzamento strade", "Informazione ai cittadini"]] };
-let st = null;
-function salvaBozza() { if (!st || !st.tipo) return; const c = Object.assign({}, st, { atts: [], docs: [] }); ls.set("bozza", c); }
-function scrNuova(collega, urgente) {
-  const b = ls.get("bozza", null);
-  if (!st || !st.tipo || (collega && st.collega !== collega)) { st = b && b.token && b.tipo ? Object.assign(b, { atts: [], docs: [] }) : { tipo: "segnalazione", values: {}, atts: [], docs: [], token: token(), collega: "", tavoli: [] }; if (collega) st.collega = collega; }
-  st.docs = st.docs || []; st.tavoli = st.tavoli || [];
-  const TA = OSPITE() ? [] : (TV && TV.tavoli || []).filter(t => t.stato === "Attivo");
-  if (urgente) { st.tipo = "segnalazione"; st.values.gravita = "Alta: rischio per persone o cose"; }
-  const v = st.values, T = TEMI[st.tipo], sel = (v[T[0]] || {}).sel || [];
-  const ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i) && !CHIUSI.includes(i.stato));
-  app.innerHTML = `<main class="scr">${topbar(OSPITE() ? "Nuova segnalazione" : "Segnalazione del Direttivo", "#segnala", "", "Arriva ai Coordinatori come «Nuova»")}<div class="cnt" id="frm">
-    <div class="f"><div class="lb">Tipo</div><div class="chips" role="group" aria-label="Tipo">${[["segnalazione", "Problema"], ["proposte", "Proposta"], ["rifiuti", "Rifiuti"]].map(([k, t]) => `<button type="button" class="chip" data-tipo="${k}" aria-pressed="${k === st.tipo}">${t}</button>`).join("")}</div></div>
-    ${st.tipo === "proposte" ? `<div class="f" data-f="titolo"><label for="titolo">Titolo <span class="req">*</span></label><input class="in" id="titolo" data-v="titolo" value="${esc(v.titolo || "")}" maxlength="200"></div>` : ""}
-    <div class="f" data-f="descrizione"><label for="descrizione">Descrizione <span class="req">*</span></label><textarea class="in" id="descrizione" data-v="descrizione" rows="5" maxlength="4000" placeholder="Cosa hai visto, da quando, cosa serve">${esc(v.descrizione || "")}</textarea></div>
-    <div class="f" data-f="${T[0]}" role="group" aria-label="${esc(T[1])}"><div class="lb">${esc(T[1])}${st.tipo !== "proposte" ? ` <span class="req">*</span>` : ""}</div><div class="chips">${T[2].map(o => `<button type="button" class="chip" data-c="${esc(o)}" aria-pressed="${sel.includes(o)}">${esc(o)}</button>`).join("")}</div></div>
-    <div class="f" data-f="zona"><label for="zona">Zona <span class="req">*</span></label><select class="in" id="zona" data-v="zona"><option value="">Scegli la zona</option>${(st.tipo === "proposte" ? [...ZONE, "Tutto il territorio del Comitato"] : ZONE).map(z => `<option ${v.zona === z ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>
-    <div class="f" data-f="luogo"><label for="luogo">Dove ${st.tipo === "segnalazione" ? `<span class="req">*</span>` : ""}</label><div class="inw">${ic("pin")}<input class="in" id="luogo" data-v="luogo" value="${esc(v.luogo || "")}" placeholder="Via e civico, piazza, punto preciso"></div></div>
-    <div class="f" data-f="posizione"><div class="lb">Punti sulla mappa</div><div class="map" id="geo-map"></div><button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">Usa la mia posizione</span></button><div id="geo-list"></div><span class="hint">Tocca la mappa per aggiungere un punto (fino a 10); trascina un segnaposto per spostarlo.</span></div>
-    ${st.tipo === "segnalazione" ? `<div class="f"><div class="lb">Gravità</div><div class="chips" role="group" aria-label="Gravità">${["Bassa", "Media", "Alta: rischio per persone o cose"].map(o => `<button type="button" class="chip" data-g="${esc(o)}" aria-pressed="${v.gravita === o}">${esc(o)}</button>`).join("")}</div></div>` : ""}
-    <div class="f"><div class="lb">Foto (fino a ${MAX_FOTO})</div><div class="ph" id="ph"></div></div>
-    <div class="f" data-f="docs"><div class="lb">Documenti</div><div class="cl-docs" id="sn-docs"></div>
-      <div class="cl-add"><button type="button" class="btn s2" id="sn-scan">${ic("scan")} Scansiona un documento</button>
-        <label class="btn s2" for="sn-file">${ic("doc")} Allega un file<input type="file" id="sn-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
-      <span class="hint">Verbali, lettere, planimetrie, preventivi: PDF, Word, Excel o foto, fino a 8 MB l'uno. Lo scanner crea un PDF dalle foto delle pagine.</span></div>
-    ${TA.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="sn-tav" ${st.tavoli.length ? "checked" : ""}> <span><b>Inoltra anche ai Tavoli tematici</b><small style="display:block;color:var(--muted)">Il Tavolo la vede «da valutare»; l'assegnazione resta a Coordinatori, Referente e vice.</small></span></label>
-      <div class="chips" id="sn-tavl" role="group" aria-label="Tavoli tematici aperti" ${st.tavoli.length ? "" : "hidden"}>${TA.map(t => `<button type="button" class="chip" data-tv="${esc(t.id)}" aria-pressed="${st.tavoli.includes(t.id)}">${esc(t.nome)}</button>`).join("")}</div>` : ""}
-    ${ass.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="col" ${st.collega ? "checked" : ""}> <span><b>Collega alla pratica assegnata</b></span></label>
-      <select class="in" id="col-id" ${st.collega ? "" : "hidden"}>${ass.map(i => `<option value="${esc(i.id)}" ${i.id === st.collega ? "selected" : ""}>${esc(i.id + " · " + (i.oggetto || "")).slice(0, 90)}</option>`).join("")}</select>` : ""}
-    <div class="note d">${ic("tel")}<span>Se ci sono persone in pericolo chiama subito il 112: la segnalazione al Comitato non sostituisce i soccorsi.</span></div>
-    <div id="frm-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="invia">Invia ai Coordinatori</button></div>${laterale("#segnala")}</main>`;
-  const foto = () => { const box = $("#ph"); box.innerHTML = st.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (st.atts.length < MAX_FOTO ? `<label class="add">${ic("foto")}Aggiungi<input type="file" accept="image/*" multiple></label>` : "");
-    $$("[data-x]", box).forEach(b => b.onclick = () => { st.atts.splice(+b.dataset.x, 1); foto(); });
-    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { const FL = Array.from(inp.files).slice(0, MAX_FOTO - st.atts.length), ld = FL.length ? allegaInCorso($("#sn-docs"), FL.length) : null; let k = 0; for (const f of FL) { if (ld) ld.passo(++k, f.name); try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } if (ld) ld.fine(); foto(); }; };
-  foto(); geo();
-  const docs = () => { $("#sn-docs").innerHTML = st.docs.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-sdx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
-    $$("[data-sdx]").forEach(b => b.onclick = () => { st.docs.splice(+b.dataset.sdx, 1); docs(); }); };
-  docs();
-  $("#sn-file").onchange = async (e) => {
-    const FL = Array.from(e.target.files), ld = FL.length ? allegaInCorso($("#sn-docs"), FL.length) : null; let k = 0;
-    try { for (const f of FL) { ld.passo(++k, f.name);
-      if (/^image\//.test(f.type) && st.atts.length < MAX_FOTO) { try { st.atts.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
-      if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
-      if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
-      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
-      st.docs.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
-    } } finally { if (ld) ld.fine(); }
-    e.target.value = ""; foto(); docs();
-  };
-  $("#sn-scan").onclick = () => scanner(pdf => { if (st.docs.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } st.docs.push(pdf); docs(); });
-  const tv = $("#sn-tav");
-  if (tv) { tv.onchange = () => { $("#sn-tavl").hidden = !tv.checked; if (!tv.checked) { st.tavoli = []; $$("[data-tv]").forEach(x => x.setAttribute("aria-pressed", "false")); } salvaBozza(); };
-    $$("[data-tv]").forEach(b => b.onclick = () => { const s2 = new Set(st.tavoli); s2.has(b.dataset.tv) ? s2.delete(b.dataset.tv) : s2.add(b.dataset.tv); st.tavoli = [...s2]; b.setAttribute("aria-pressed", s2.has(b.dataset.tv)); salvaBozza(); }); }
-  $$("[data-tipo]").forEach(b => b.onclick = () => { st.tipo = b.dataset.tipo; salvaBozza(); const y = scrollY; scrNuova(); scrollTo(0, y); });
-  $$("[data-v]").forEach(i => i.oninput = i.onchange = () => { st.values[i.dataset.v] = i.value; salvaBozza(); i.closest(".f").classList.remove("err"); });
-  $$("[data-c]").forEach(b => b.onclick = () => { const k = TEMI[st.tipo][0], c = st.values[k] || { sel: [], other: "" }, s = new Set(c.sel); s.has(b.dataset.c) ? s.delete(b.dataset.c) : s.add(b.dataset.c); st.values[k] = { sel: [...s], other: "" }; b.setAttribute("aria-pressed", s.has(b.dataset.c)); salvaBozza(); b.closest(".f").classList.remove("err"); });
-  $$("[data-g]").forEach(b => b.onclick = () => { st.values.gravita = st.values.gravita === b.dataset.g ? "" : b.dataset.g; $$("[data-g]").forEach(x => x.setAttribute("aria-pressed", x.dataset.g === st.values.gravita)); salvaBozza(); });
-  const col = $("#col"), cid = $("#col-id");
-  if (col) { col.onchange = () => { cid.hidden = !col.checked; st.collega = col.checked ? cid.value : ""; salvaBozza(); }; cid.onchange = () => { st.collega = cid.value; salvaBozza(); }; }
-  $("#invia").onclick = inviaDirettivo;
-}
-let inviando = false;
-async function inviaDirettivo() {
-  if (inviando) return;
-  const v = st.values, k = TEMI[st.tipo][0], e = $("#frm-e");
-  const manca = [];
-  if (st.tipo === "proposte" && !String(v.titolo || "").trim()) manca.push(["titolo", "Titolo"]);
-  if (!String(v.descrizione || "").trim()) manca.push(["descrizione", "Descrizione"]);
-  if (st.tipo !== "proposte" && !((v[k] || {}).sel || []).length) manca.push([k, TEMI[st.tipo][1]]);
-  if (!v.zona) manca.push(["zona", "Zona"]);
-  if (st.tipo === "segnalazione" && !String(v.luogo || "").trim()) manca.push(["luogo", "Dove"]);
-  $$(".f.err").forEach(x => x.classList.remove("err"));
-  if (manca.length) { manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); }); e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => esc(x[1])).join(" · ")}</span>`; const f = $(`.f[data-f="${manca[0][0]}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-  e.hidden = true;
-  const values = { nome: OP.nome, zona: v.zona, luogo: v.luogo || "", descrizione: String(v.descrizione).trim(), data_firma: oggi() };
-  if (v.posizione) values.posizione = v.posizione;
-  if (st.tipo === "segnalazione") { values.tema = v.tema; if (v.gravita) values.gravita = v.gravita; }
-  if (st.tipo === "proposte") { values.titolo = String(v.titolo).trim(); if (v.ambito && v.ambito.sel.length) values.ambito = v.ambito; }
-  if (st.tipo === "rifiuti") { values.tipo = { sel: ["Segnalazione"], other: "" }; values.argomento = v.argomento; }
-  const payload = { type: st.tipo, token: st.token, values, riservato: {}, stato: "Nuovo", sigs: {},
-    atts: st.atts.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: "", b64: a.data.split(",")[1] }))
-      .concat((st.docs || []).map(d => ({ kind: d.kind, name: d.name, mime: d.mime, title: d.name.replace(/\.[^.]+$/, ""), desc: d.desc, b64: d.b64 }))) };
-  const tot = payload.atts.reduce((n, a) => n + a.b64.length * 0.75, 0);
-  if (tot > 18 * 1024 * 1024) { e.hidden = false; e.innerHTML = `${ic("info")}<span>Foto e documenti superano 18 MB: togli qualche file.</span>`; return; }
-  const titolo = (st.tipo === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = st.collega || "", tavoli = (st.tavoli || []).slice();
-  const btn = $("#invia"); inviando = true; btn.disabled = true; btn.textContent = "Invio in corso…";
-  try {
-    const r = await call("create", { payload, origine: "Direttivo" }, 90000);
-    let nota = "";
-    if (collega) { try { await call("collega", { id: r.id, a: collega }); nota = " e collegata a " + collega; } catch (x) { nota = " (collegamento a " + collega + " non riuscito: chiedilo a un Coordinatore)"; } }
-    if (tavoli.length) { try { const j = await call("inoltra_tavoli", { id: r.id, tavoli }); nota += " · inoltrata a: " + j.tavoli.join(", "); } catch (x) { nota += " (inoltro ai Tavoli non riuscito: " + x.message + ")"; } }
-    st = null; ls.del("bozza");
-    sincronizza(true);
-    esito(true, r.id, nota);
-  } catch (x) {
-    if (x instanceof ErrRete) {
-      try { await IDB.put({ token: payload.token, payload, collega, tavoli, titolo, t: new Date().toISOString() }); st = null; ls.del("bozza"); esito(false); }
-      catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
-    } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
-  } finally { inviando = false; const b2 = $("#invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
-}
-function esito(ok, id, nota) {
-  app.innerHTML = `<main class="scr"><div class="cnt ok" style="justify-content:center">
-    <div class="ring"><div>${ic(ok ? "check" : "clock")}</div></div>
-    <h2 class="h2">${ok ? (/^(EST|ADE|ALB)-/.test(id || "") ? "Modulo inviato" : "Segnalazione inviata") : "Salvata sul telefono"}</h2>
-    ${ok ? `<div class="code"><span class="hint">Numero della pratica</span><b>${esc(id)}</b></div><p class="sub">${/^EST-/.test(id || "") ? "I Coordinatori lo esaminano con il Referente del Tavolo e, se accolto, rilasciano la tessera. Consegna il foglio originale al Segretario." : `Arriva ai Coordinatori come «Nuova»${esc(nota || "")}. La trovi in «Pratiche» › «Inserite da me».`}</p>`
-      : `<p class="sub">Manca la connessione: la segnalazione parte da sola appena torna la rete (all'apertura dell'app o con «Aggiorna»).</p>`}
-    <a class="btn p" href="#segnala">Fatto</a><a class="btn t" href="#home">Torna alla Home</a></div>${laterale("#segnala")}</main>`;
-}
-
-/* ---------------- criticità sul territorio (solo con un evento aperto) ---------------- */
-let crSt = null;
-async function scrCriticita() {
-  app.innerHTML = `<main class="scr">${topbar("Criticità sul territorio", "#segnala", "", "Durante l'allerta · va subito ai Coordinatori")}<div class="cnt" id="cr"><div class="spin"></div><p class="hint" style="text-align:center">Controllo se c'è un evento aperto…</p></div>${nav("#segnala")}</main>`;
-  if (navigator.onLine !== false) await eventoStato();
-  const b = $("#cr"); if (!b) return;
-  const E = EVT && EVT.attivo;
-  if (!E) {
-    b.innerHTML = `<div class="note d">${ic("tel")}<span><b>Ci sono persone in pericolo? Chiama subito il 112.</b></span></div>
-      <div class="card"><b style="font-size:16px">${navigator.onLine === false ? "Senza connessione" : "Nessun evento aperto"}</b><p class="sub" style="margin:0">${navigator.onLine === false ? "Le criticità si inviano solo con la rete, perché vanno subito ai Coordinatori e, se serve, alla Protezione civile." : "Le criticità si inseriscono durante un evento o un'esercitazione aperti dai Coordinatori. Puoi inviare comunque una segnalazione urgente: arriva ai Coordinatori con gravità Alta."}</p></div>
-      <a class="btn p" href="#segnala/urgente">Invia come segnalazione urgente</a><a class="btn t" href="#allerta">Vai all'allerta meteo</a>`;
-    return;
-  }
-  crSt = crSt || { categoria: "", evoluzione: "", titolo: "", luogo: "", descrizione: "", urgente: false, posizione: null };
-  const es = E.tipo === "Esercitazione";
-  b.innerHTML = `<div class="evh" style="box-shadow:none"><span class="evh-k">${ic("emergenza")} ${es ? "ESERCITAZIONE" : "EVENTO IN CORSO"}</span><b>${esc(E.titolo || E.id)}</b><span style="font-size:13px">${esc(E.id)}${E.livello ? " · " + esc(E.livello) : ""}</span></div>
-    <div class="card" style="border-color:var(--danger);background:var(--danger-soft)"><b style="color:var(--danger)">Ci sono persone in pericolo adesso?</b><div style="display:flex;gap:10px"><a class="btn d" href="tel:112" style="min-height:48px">Sì, chiamo il 112</a><button type="button" class="btn s" id="no112" style="min-height:48px">No, continua</button></div></div>
-    <div id="cr-f" ${crSt.ok112 ? "" : "hidden"} style="display:flex;flex-direction:column;gap:18px">
-    <div class="f" data-f="categoria"><div class="lb">Tipo di criticità <span class="req">*</span></div><div class="chips red">${(EVT.categorie || []).map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${crSt.categoria === c}">${esc(c)}</button>`).join("")}</div></div>
-    <div class="f"><div class="lb">Come sta cambiando?</div><div class="chips">${(EVT.evoluzioni || []).map(c => `<button type="button" class="chip" data-evo="${esc(c)}" aria-pressed="${crSt.evoluzione === c}">${esc(c)}</button>`).join("")}</div></div>
-    <div class="f"><label for="cr-t">In breve</label><input class="in" id="cr-t" data-k="titolo" maxlength="140" value="${esc(crSt.titolo)}" placeholder="es. Rio esondato in via alla Strà"></div>
-    <div class="f" data-f="luogo"><label for="cr-l">Dove <span class="req">*</span></label><div class="inw">${ic("pin")}<input class="in" id="cr-l" data-k="luogo" maxlength="200" value="${esc(crSt.luogo)}" placeholder="Via, ponte, punto preciso"></div></div>
-    <div class="f"><div class="lb">Punto sulla mappa</div><div class="map" id="geo-map"></div><button type="button" class="pos" id="geo-me">${ic("loc")}<span id="geo-txt">Usa la mia posizione</span></button><div id="geo-list"></div></div>
-    <div class="f"><label for="cr-d">Cosa vedi</label><textarea class="in" id="cr-d" data-k="descrizione" rows="4" maxlength="2000" placeholder="Cosa succede, quanto è esteso, se la strada è percorribile">${esc(crSt.descrizione)}</textarea></div>
-    <label class="ck" style="font-size:14px"><input type="checkbox" id="cr-u" ${crSt.urgente ? "checked" : ""}> <span><b>Da segnalare subito</b><br><span class="hint">Avvisa i Coordinatori anche su Telegram, se attivato.</span></span></label>
-    <div id="cr-e" class="note d" hidden></div>
-    <button type="button" class="btn d" id="cr-inv">Invia la criticità</button>
-    <p class="hint" style="margin:0">Va ai Coordinatori; la Protezione civile la riceve solo se il Comitato la inoltra. Dopo l'invio le foto si mandano ai Coordinatori con una segnalazione collegata, se servono.</p></div>
-    ${(EVT.criticita || []).length ? `<section class="sec"><div class="lbl">Criticità dell'evento (${EVT.criticita.length})</div>${EVT.criticita.slice().reverse().slice(0, 10).map(c => `<div class="li"><span class="ic c-red">${ic("emergenza")}</span><span style="flex:1;min-width:0"><small>${esc(c.id)} · ${esc(dataIt(c.inserita, { hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(c.titolo || c.categoria)}</b><em>${esc([c.luogo, c.situazione, c.trasmissione].filter(Boolean).join(" · "))}</em></span></div>`).join("")}</section>` : ""}`;
-  st = { values: { posizione: crSt.posizione }, atts: [] };
-  const salvaCr = () => { crSt.posizione = st.values.posizione || null; };
-  $("#no112").onclick = () => { crSt.ok112 = true; $("#cr-f").hidden = false; $("#cr-f").style.display = "flex"; geo(); $("#cr-f").scrollIntoView({ behavior: "smooth" }); };
-  if (crSt.ok112) { $("#cr-f").style.display = "flex"; geo(); } else $("#cr-f").style.display = "none";
-  $$("[data-cat]").forEach(x => x.onclick = () => { crSt.categoria = x.dataset.cat; $("#cr-e").hidden = true; $$("[data-cat]").forEach(y => y.setAttribute("aria-pressed", y === x)); x.closest(".f").classList.remove("err"); });
-  $$("[data-evo]").forEach(x => x.onclick = () => { crSt.evoluzione = crSt.evoluzione === x.dataset.evo ? "" : x.dataset.evo; $$("[data-evo]").forEach(y => y.setAttribute("aria-pressed", y.dataset.evo === crSt.evoluzione)); });
-  $$("[data-k]").forEach(x => x.oninput = () => { crSt[x.dataset.k] = x.value; const f = x.closest(".f"); if (f) f.classList.remove("err"); $("#cr-e").hidden = true; });
-  $("#cr-u").onchange = (e) => { crSt.urgente = e.target.checked; };
-  $("#cr-inv").onclick = async () => {
-    salvaCr(); const er = $("#cr-e"); er.hidden = true;
-    const manca = []; if (!crSt.categoria) manca.push(["categoria", "Tipo di criticità"]); if (!crSt.luogo.trim() && !crSt.posizione) manca.push(["luogo", "Dove"]);
-    if (manca.length) { manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); }); er.hidden = false; er.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => x[1]).join(" · ")}</span>`; return; }
-    const bt = $("#cr-inv"); bt.disabled = true; bt.textContent = "Invio in corso…";
-    try {
-      const pp = puntiGeo(crSt.posizione);
-      const r = await call("cr_nuova", { urgente: !!crSt.urgente, criticita: { evento: E.id, categoria: crSt.categoria, titolo: crSt.titolo.trim() || crSt.categoria, luogo: crSt.luogo.trim(), pos: pp[0] || "", descrizione: crSt.descrizione.trim(), evoluzione: crSt.evoluzione || "Non so", n: 1 } });
-      crSt = null; await eventoStato();
-      app.innerHTML = `<main class="scr"><div class="cnt ok" style="justify-content:center"><div class="ring"><div>${ic("check")}</div></div><h2 class="h2">Criticità inviata</h2>
-        <div class="code"><span class="hint">Codice</span><b>${esc(r.criticita && r.criticita.id || "")}</b></div><p class="sub">È già nel Gestionale dei Coordinatori, nell'evento ${esc(E.titolo || E.id)}.</p>
-        <a class="btn p" href="#criticita">Segnala un'altra criticità</a><a class="btn t" href="#allerta">Torna all'allerta</a></div>${laterale("#segnala")}</main>`;
-    } catch (x) { bt.disabled = false; bt.textContent = "Invia la criticità"; er.hidden = false; er.innerHTML = `${ic("info")}<span>${esc(x instanceof ErrRete ? "Connessione assente: la criticità non è partita. Riprova appena c'è rete; se c'è pericolo chiama il 112." : x.message)}</span>`; }
+  frm.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.r) { const id = b.dataset.r; v[id] = v[id] === b.dataset.v ? "" : b.dataset.v; salvaBozza(); ridisegna(); }
+    else if (b.dataset.c) { const id = b.dataset.c, c = v[id] || { sel: [], other: "" }, s = new Set(c.sel || []); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); v[id] = { sel: [...s], other: c.other || "" }; salvaBozza(); b.setAttribute("aria-pressed", s.has(b.dataset.v)); const fw = b.closest(".f"); fw.classList.remove("err"); const em = $(".em", fw); if (em) em.remove(); }
+    else if (b.dataset.delatt != null) { st.atts.splice(+b.dataset.delatt, 1); salvaBozza(); ridisegna(); }
+  });
+  $$(".inf-link", frm).forEach(a => a.onclick = (e) => { e.preventDefault(); informativaCompleta(); });
+  const ph = $("#ph-in"); if (ph) ph.onchange = async () => { await aggiungiFile(ph.files); ridisegna(); };
+  geo(); firma();
+  $("#avanti").onclick = () => {
+    const miss = mancanti(F.steps[st.step].fields);
+    if (miss.length) { segnala(miss); return; }
+    if (st.step < F.steps.length - 1) { st.step++; salvaBozza(); go(`#modulo/${st.tipo}/${st.step}`); }
+    else invia(F);
   };
 }
+function ridisegna() { const y = window.scrollY; scrModulo(st.tipo, st.step); window.scrollTo(0, y); }
 
-/* ---------------- allerta ---------------- */
-function scrAllerta() {
-  app.innerHTML = `<main class="scr"><div class="cnt" style="gap:16px">
-    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Allerta meteo</h2><div class="sub" style="margin:2px 0 0">Zona ${esc(MA().zona)} · ${esc(MA().zonaDescr || "")} · si aggiorna ogni ${AGG_MIN} minuti</div></div><button type="button" class="ib" id="agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
-    <div class="note d">${ic("tel")}<span><b>Pericolo immediato? Chiama il 112.</b> Fanno fede AllertaLiguria e la Protezione Civile.</span></div>
-    <section class="card" id="c-al"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="kick">Protezione Civile · ${esc(MA().ente || "Allerta regionale")}</span><span class="hint" id="al-ts">caricamento…</span></div><div id="al-b"></div></section>
-    <section class="card" id="c-fi"${MA().fiume ? "" : " hidden"}><span class="kick">Torrente ${esc(MA().fiume || "")}</span><b style="font-size:18px">${esc(MA().fiume || "")} a ${esc(MA().stazione || "")}</b><div id="fi-b"><span class="hint">Caricamento dati…</span></div></section>
-    <a class="btn d" href="#criticita">${ic("emergenza")} Segnala una criticità</a>
-    <section class="sec" id="al-cr"></section>
-    <section class="card" id="c-pi"><span class="kick">Pluviometri OMIRL</span><b style="font-size:18px">Pioggia nel quartiere</b><div id="pi-b"><span class="hint">Caricamento dati…</span></div></section>
-    <section class="card"><span class="kick">Canali ufficiali</span>
-      <a class="rowl" href="${AL.fonte}" target="_blank" rel="noopener"><span><b>AllertaLiguria</b><small>allertaliguria.regione.liguria.it · zona B</small></span>${ic("next")}</a>
-      ${(MA().canali || []).map(c => c.url ? `<a class="rowl" href="${esc(c.url)}" target="_blank" rel="noopener"><span><b>${esc(c.t)}</b><small>${esc(c.s || "")}</small></span>${ic("next")}</a>` : `<div class="rowl"><span><b>${esc(c.t)}</b><small>${esc(c.s || "")}</small></span></div>`).join("")}</section>
-  </div>${nav("#allerta")}</main>`;
-  $("#agg").onclick = () => { fiume = null; pioggia = null; caricaAllerta(true); critAllerta(); };
-  caricaAllerta(); critAllerta();
+function mancanti(fields) {
+  const v = st.values, out = [];
+  fields.forEach(f => {
+    if (!f.id || !vis(f, v)) return;
+    const x = v[f.id];
+    let vuoto = f.t === "check" ? !(x && ((x.sel || []).length || (x.other || "").trim())) : f.t === "check1" ? !x : !(x && String(x).trim());
+    if (f.req && vuoto) { out.push([f, "Campo obbligatorio"]); return; }
+    if (!vuoto && f.t === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(x).trim())) out.push([f, "Indirizzo e-mail non valido"]);
+    if (!vuoto && f.t === "tel" && !/^[+\d][\d\s./-]{5,}$/.test(String(x).trim())) out.push([f, "Numero di telefono non valido"]);
+    if (!vuoto && f.minAge) { const d = new Date(x), lim = new Date(); lim.setFullYear(lim.getFullYear() - f.minAge); if (!(d <= lim)) out.push([f, `Servono almeno ${f.minAge} anni compiuti`]); }
+  });
+  return out;
 }
-async function critAllerta() {
-  const dis = () => { const b = $("#al-cr"); if (!b) return; const E = EVT && EVT.attivo, l = (EVT && EVT.criticita || []).slice().reverse();
-    b.innerHTML = E ? `<div class="lbl">Criticità dell'evento · ${esc(E.titolo || E.id)}</div>${l.length ? l.slice(0, 6).map(c => `<div class="li"><span class="ic c-red">${ic("emergenza")}</span><span style="flex:1;min-width:0"><small>${esc(c.id)} · ${esc(dataIt(c.inserita, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><b>${esc(c.titolo || c.categoria)}</b><em>${esc([c.luogo, c.trasmissione].filter(Boolean).join(" · "))}</em></span></div>`).join("") : `<p class="hint">Nessuna criticità registrata finora.</p>`}` : ""; };
-  dis(); if (navigator.onLine !== false) { await eventoStato(); dis(); }
-}
-
-/* ---------------- notifiche e avvisi ---------------- */
-function scrAvvisi() {
-  const n = ls.get("notifiche", []) || [], visto = ls.get("notifVisteT", 0) || 0;
-  app.innerHTML = `<main class="scr">${topbar("Notifiche e avvisi", "#home", `<button type="button" class="ib" id="avv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
-    ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
-    <div id="avv-al"></div>
-    <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it && x.tipo !== "progetto" ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "progetto" && x.id ? "#progetto/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI", progetto: "PROGETTI" };
-      return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
-    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
-    <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
-  </div>${nav("")}</main>`;
-  ls.set("notifVisteT", Date.now());
-  allertaDati().then(d => { const b = $("#avv-al"), l = d && d.zone && d.zone.B && String(d.zone.B.livello || ""); if (b && /arancion|ross/i.test(l))
-    b.innerHTML = `<a class="avv ev" href="#allerta"><span class="ic" style="background:var(--warning-soft);color:var(--warning)">${ic("meteo")}</span><div><small style="color:var(--warning)">ALLERTA</small><p style="color:var(--text);font-weight:700;margin:0">Allerta ${esc(l.toLowerCase())} – Zona B</p><p style="margin:0">Apri l'allerta meteo per i dettagli</p></div></a>`; }).catch(() => { });
-  const dis = (c) => { const b = $("#avv-l"); if (!b) return; const L0 = (c.avvisi || []).slice().sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
-    b.innerHTML = L0.length ? L0.map(avvisoCard).join("") : `<p class="hint">In questo momento il Comitato non ha avvisi pubblicati.</p>`; caricaFotoAvvisi(b); };
-  dis(avvisiCache());
-  avvisiScarica(true).then(dis);
-  $("#avv-agg").onclick = async () => { await sincronizza(); scrAvvisi(); };
+function segnala(miss) {
+  const errs = $("#errs");
+  miss.forEach(([f, m]) => { const w = $(`.f[data-f="${f.id}"]`); if (w) { w.classList.add("err"); if (!$(".em", w)) w.insertAdjacentHTML("beforeend", `<div class="em">${esc(m)}</div>`); } });
+  errs.hidden = false;
+  errs.innerHTML = `${ic("info")}<span><b>${miss.length === 1 ? "Manca una voce" : `Mancano ${miss.length} voci`} per continuare:</b> ${miss.map(([f]) => esc(f.label || f.text || "")).join(" · ")}</span>`;
+  const w = $(`.f[data-f="${miss[0][0].id}"]`); if (w) { w.scrollIntoView({ behavior: "smooth", block: "center" }); const i = $("input,textarea,button", w); if (i) i.focus({ preventScroll: true }); }
 }
 
-/* ---------------- profilo, tessera e QR di contatto ---------------- */
-/* la tessera Direttivo è quella rilasciata da un Coordinatore nel Gestionale (pagina «Aderenti, Albo e Direttivo»):
-   l'app la scarica dall'archivio e la tiene sul telefono per vederla anche senza connessione */
-let TES = ls.get("tessera", null);
-async function tesseraAggiorna() {
-  try { const j = await call("tessera_mia", {}, 20000); TES = j.tessera || null; ls.set("tessera", TES); } catch (e) { }
-  return TES;
-}
-function ruoloBreve() { return /coordinat/i.test(OP.ruolo) ? "Coordinatore" : /segretar/i.test(OP.ruolo) ? "Segretario" : /^\s*invitat/i.test(OP.ruolo) ? "Invitato" : "Consigliere"; }
-/* tessera «mini» 343×215 come su Figma (Tessera/Direttivo – mini): blu notte, logo bianco, ruolo in oro */
-function cartaTessera(t) {
-  return `<div class="tc dir${t ? "" : " vuota"}"><i class="tc-l"></i><i class="tc-g"></i><img class="tc-logo" src="${esc(M.logoBianco || "logo-bianco.png")}" alt="">
-    <span class="tc-k1">${esc(String(M.etichetta || "Comitato").toUpperCase())}</span><span class="tc-k2">${esc([String(M.breve || "").replace(/^Comitato\s+(Territoriale\s+)?/i, ""), M.citta].filter(Boolean).join(" · "))}</span>
-    <span class="tc-ruolo">${esc(ruoloBreve().toUpperCase())}</span><b class="tc-cod">${t ? esc(t.codice) : "NON ANCORA RILASCIATA"}</b>
-    <span class="tc-n">${esc(OP.nome)}</span><span class="tc-s">${esc(OP.ruolo || "Componente del Consiglio Direttivo")}${t && t.dal ? " · in carica dal " + esc(t.dal) : ""}</span></div>`;
-}
-const rigaP = (h, i, t, s, chev) => `<${h ? `a href="${h}"` : "div"} class="prr">${ic(i)}<span><b>${esc(t)}</b><small>${esc(s)}</small></span>${chev === false || !h ? "" : ic("next")}</${h ? "a" : "div"}>`;
-async function scrProfilo(giaAgg) {
-  const t = TES, pr = ls.get("privacyOk", null);
-  app.innerHTML = `<main class="scr gr">${topbar("Profilo", "#menu", "", OP.nome + " · " + (OP.ruolo || ""))}<div class="cnt">
-    <a href="#tessera" class="tc-a" aria-label="La mia tessera Direttivo">${cartaTessera(t)}</a>
-    ${t ? "" : `<div class="note">${ic("info")}<span>La tessera del Consiglio Direttivo la rilascia un Coordinatore dal Gestionale. Appare qui al primo aggiornamento.</span></div>`}
-    <div class="prc">
-      ${rigaP("", "user", "Ruolo", (OP.ruolo || "Componente") + (OP.permessi && OP.permessi.coordinatore ? " · nel Gestionale hai tutte le funzioni" : ""))}
-      ${rigaP("#tessera", "tessera", "La mia tessera Direttivo", "QR tessera e QR contatto")}
-      ${rigaP("#componenti", "persone", "Componenti del Direttivo", mieZone().length ? "Sei referente di zona: " + mieZone().join(", ") : "Referenti di zona e incarichi")}
-      ${rigaP("#avvisi", "bell", "Notifiche", "Solo quelle importanti: assegnazioni, convocazioni, decisioni")}
-      ${rigaP("#condividi", "share", "Condividi l'App Cittadino", "QR code ingrandito e link")}
-      <button type="button" class="prr" id="istr">${ic("shield")}<span><b>Istruzioni privacy</b><small>Accettate al primo accesso: rileggile</small></span>${ic("next")}</button>
-      ${rigaP("", "shield", "Chiave collegata", KEY.slice(0, 7) + "…–" + KEY.slice(-4) + " · su questo dispositivo")}
-      <button type="button" class="prr" id="arch">${ic("doc")}<span><b>Archivio del Comitato</b><small>${esc((API.match(/\/s\/([^/]{6})/) || [])[1] ? "Collegato · …/s/" + API.match(/\/s\/([^/]{6})/)[1] + "…/exec" : API ? "Collegato" : "Non collegato")} · tocca per incollare un altro link</small></span>${ic("next")}</button>
-      ${GUIDA() && !CFG.archivio ? `<button type="button" class="prr" id="arch-inv">${ic("share")}<span><b>Link d'invito per un componente</b><small>Apre l'app già collegata all'archivio: la chiave la consegni a parte</small></span>${ic("next")}</button>` : ""}
-      <button type="button" class="prr" id="agg-p">${ic("refresh")}<span><b>Aggiorna ora</b><small>${SYNC.t ? "Ultimo aggiornamento " + esc(new Date(SYNC.t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "Mai"}</small></span></button>
-    </div>
-    <button type="button" class="btn s" id="esci">Scollega questo dispositivo</button>
-    <div class="note">${ic("info")}<span>Se perdi il telefono o il computer avvisa un Coordinatore: revoca la chiave e l'app smette subito di funzionare.</span></div>
-    ${boxInstalla()}
-    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · ${esc(EMAIL)}</p>
-  </div>${nav("")}</main>`;
-  legaInstalla(app);
-  if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#profilo") scrProfilo(true); });
-  $("#esci").onclick = () => esci();
-  $("#arch").onclick = () => {
-    const o = modale(`<h2>Archivio del Comitato</h2><p>Indirizzo attuale:</p><p class="hint arch-u">${esc(API || "nessuno")}</p>
-      <div class="f"><label for="ar-l">Nuovo link o indirizzo dell'archivio</label><input class="in" id="ar-l" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></div>
-      <button type="button" class="btn t" id="ar-inc">Incolla dagli appunti</button>
-      <button type="button" class="btn p" id="ar-ok">Collega</button><button type="button" class="btn t" id="ar-no">Annulla</button>`);
-    o.querySelector("#ar-no").onclick = () => chiudiModale();
-    o.querySelector("#ar-inc").onclick = async () => { try { o.querySelector("#ar-l").value = (await navigator.clipboard.readText()).trim(); } catch (e) { toast("Tieni premuto nel campo e scegli «Incolla»."); } };
-    o.querySelector("#ar-ok").onclick = async (e) => { const L = leggiLink(o.querySelector("#ar-l").value);
-      if (!L || L.errore) { toast("Il link non è giusto: deve contenere l'indirizzo che termina con /exec."); return; }
-      e.target.disabled = true; e.target.innerHTML = `<span class="spin sm"></span> Controllo…`;
-      try { await provaArchivio(L.api); chiudiModale(); await cambiaArchivio(L.api, L.k); }
-      catch (x) { e.target.disabled = false; e.target.textContent = "Collega"; toast(x instanceof TypeError ? "Non riesco a raggiungere questo indirizzo: controlla il link e la connessione." : x.message); } };
-  };
-  const inv = $("#arch-inv"); if (inv) inv.onclick = async () => { const u = linkInvito();
-    if (navigator.share) { try { await navigator.share({ title: "App Direttivo", text: "Apri questo link per collegare l'App Direttivo all'archivio del " + M.nome + ". La chiave personale te la consegno a parte.", url: u }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    try { await navigator.clipboard.writeText(u); toast("Link d'invito copiato: incollalo in un messaggio."); } catch (e) { const o = modale(`<h2>Link d'invito</h2><p class="hint arch-u">${esc(u)}</p><button type="button" class="btn p" id="inv-ok">Chiudi</button>`); o.querySelector("#inv-ok").onclick = () => chiudiModale(); } };
-  $("#agg-p").onclick = async () => { toast("Aggiornamento in corso…"); await sincronizza(true); await eventoStato(); await tesseraAggiorna(); scrProfilo(true); };
-  $("#istr").onclick = async () => { try { const j = await call("privacy_istruzioni"); const i = j.istruzioni; if (!i) { toast("Nessuna istruzione in vigore."); return; }
-    const o = modale(`<h2>Istruzioni sui dati personali</h2><p class="hint">Versione ${esc(i.versione)}</p><div class="inf-t">${esc(i.testo || "")}</div><button type="button" class="btn p" id="i-ok">Chiudi</button>`); o.classList.add("full"); o.querySelector("#i-ok").onclick = chiudiModale; }
-    catch (e) { toast(e instanceof ErrRete ? "Serve la connessione." : e.message); } };
-}
-/* G1 · Tessera Direttivo */
-async function scrTessera(giaAgg) {
-  const t = TES;
-  app.innerHTML = `<main class="scr gr">${topbar("Tessera Direttivo", "#profilo", "", "Consiglio Direttivo · " + M.breve)}<div class="cnt">
-    ${cartaTessera(t)}
-    ${t && t.qr ? `<div class="pzq"><p>QR tessera: fallo inquadrare per farti riconoscere come componente del Direttivo</p><div class="pzq-c">${QR.svg(t.qr, 4)}</div><b>${esc(t.codice)}</b><a class="btn s2" href="#tessera-qr">Schermo intero</a></div>`
-      : `<div class="note">${ic("info")}<span>La tessera non è ancora stata rilasciata: la rilascia un Coordinatore dal Gestionale, pagina «Aderenti, Albo e Direttivo».</span></div>`}
-    <div class="lbl">Dati della tessera</div>
-    <div class="pdt">${[["Intestatario", OP.nome], ["Ruolo", t ? t.ruolo || OP.ruolo : OP.ruolo], ["In carica dal", t ? t.dal : "—"]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v || "—")}</b></div>`).join("")}
-      <div><span>Stato</span>${t ? `<em class="ppl v">${esc(t.stato)}</em>` : `<em class="ppl">Non rilasciata</em>`}</div><div><span>Validità</span><b>Fino a fine mandato</b></div></div>
-    <div class="lbl">Chiave di accesso</div>
-    <div class="pkey"><div class="pkey-r"><b id="pk-v" class="mono">•••• •••• ••••</b><button type="button" class="btn s2" id="pk-m">Mostra la chiave di accesso</button></div>
-      <p>È la tua chiave personale per entrare nell'App Direttivo${/coordinat/i.test(OP.ruolo || "") ? " e nel Gestionale" : ""} su un altro telefono. Si vede solo qui: non mostrarla a nessuno. Se l'hai persa su tutti i dispositivi, chiedila a un Coordinatore: te la inoltra per e-mail con il codice della tessera.</p>
-      <button type="button" class="btn t" id="pk-c" hidden>Copia la chiave</button></div>
-    <div class="note">${ic("info")}<span>Il codice inizia con il ruolo: COO Coordinatore, SEG Segretario, CON Consigliere, INV Invitato al Consiglio. Lo assegna il Gestionale; se il ruolo cambia, il Coordinatore rilascia una nuova tessera e quella vecchia non vale più.</span></div>
-    <div class="lbl">Azioni</div>
-    <div class="prc">${rigaP("#qr", "qr", "Il mio QR contatto", "Biglietto da visita da far inquadrare")}${rigaP("#qr", "info", "I miei dati di contatto", "Restano solo su questo telefono")}</div>
-  </div>${nav("")}</main>`;
-  let pkVis = false;
-  $("#pk-m").onclick = () => { pkVis = !pkVis; $("#pk-v").textContent = pkVis ? KEY : "•••• •••• ••••"; $("#pk-m").textContent = pkVis ? "Nascondi" : "Mostra la chiave di accesso"; $("#pk-c").hidden = !pkVis; };
-  $("#pk-c").onclick = async () => { try { await navigator.clipboard.writeText(KEY); toast("Chiave copiata."); } catch (e) { toast("Copia non riuscita: selezionala a mano."); } };
-  if (!giaAgg) tesseraAggiorna().then(n => { if (JSON.stringify(n) !== JSON.stringify(t) && location.hash === "#tessera") scrTessera(true); });
-}
-function scrTesseraQr() {
-  const t = TES; if (!t || !t.qr) { location.hash = "#tessera"; return; }
-  app.innerHTML = `<main class="scr pqf"><div class="cnt"><a class="pqf-x" href="#tessera">Chiudi</a>${cartaTessera(t)}<div class="pqf-q">${QR.svg(t.qr, 6)}<b>${esc(t.codice)}</b></div><p class="pqf-l">${ic("info")} Luminosità al massimo finché resti qui</p></div></main>`;
-  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
-}
-function vcard(c, cod) {
-  const e = (s) => String(s || "").replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, " ");
-  const p = String(OP.nome).trim().split(/\s+/), nome = p.slice(0, -1).join(" ") || p[0], cogn = p.length > 1 ? p[p.length - 1] : "";
-  return ["BEGIN:VCARD", "VERSION:3.0", `N:${e(cogn)};${e(nome)};;;`, `FN:${e(OP.nome)}`, "ORG:" + e(M.nome), `TITLE:${e(OP.ruolo || "Componente del Consiglio Direttivo")}`,
-    c.tel ? `TEL;TYPE=CELL:${e(c.tel)}` : "", c.email ? `EMAIL:${e(c.email)}` : "", cod ? `NOTE:Tessera Direttivo ${cod}` : "", "END:VCARD"].filter(Boolean).join("\n");
-}
-async function scrQr() {
-  const cod = TES ? TES.codice : "", c = ls.get("contatto", {}) || {};
-  app.innerHTML = `<main class="scr gr">${topbar("Il mio QR contatto", "#tessera", "", "Da far salvare in rubrica")}<div class="cnt">
-    ${cartaTessera(TES)}
-    <div class="pzq"><p>QR contatto: chi lo inquadra salva il tuo contatto in rubrica</p><div class="qrw" id="qrw">${c.tel || c.email ? QR.svg(vcard(c, cod), 5) : `<p>Scrivi qui sotto telefono o e-mail per creare il QR.</p>`}</div></div>
-    <p class="sub" style="margin:0">Chi inquadra il QR con la fotocamera salva il tuo contatto in rubrica. I dati restano solo su questo telefono: non vengono inviati all'archivio.</p>
-    <div class="f"><label for="ct">Telefono</label><input class="in" id="ct" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c.tel || "")}"></div>
-    <div class="f"><label for="ce">E-mail</label><input class="in" id="ce" type="email" autocomplete="email" value="${esc(c.email || "")}"></div>
-    <button type="button" class="btn p" id="cs">Crea il QR</button>
-  </div>${nav("")}</main>`;
-  $("#cs").onclick = () => { const n = { tel: $("#ct").value.trim(), email: $("#ce").value.trim() }; ls.set("contatto", n); $("#qrw").innerHTML = n.tel || n.email ? QR.svg(vcard(n, cod), 5) : `<p>Scrivi telefono o e-mail per creare il QR.</p>`; toast(n.tel || n.email ? "QR aggiornato." : "QR tolto."); };
-}
-
-/* foto ridotte (dall'App Cittadino) */
+/* foto: lato lungo max 1600 px, JPEG ~0,8, ≤ 1 MB */
 function riduci(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -1009,8 +528,26 @@ function riduci(file) {
     im.src = url;
   });
 }
+const peso = () => st.atts.reduce((s, a) => s + (a.kind === "image" ? a.data.length : (a.b64 || "").length) * 0.75, 0);
+async function aggiungiFile(files) {
+  for (const file of Array.from(files || [])) {
+    if (st.atts.length >= MAX_FOTO) { toast(`Massimo ${MAX_FOTO} file.`); break; }
+    const base = file.name.replace(/\.[^.]+$/, "");
+    try {
+      const tipoF = String(file.type || "").toLowerCase(), immagine = tipoF.indexOf("image/") === 0;   /* niente doppia barra nelle espressioni: Apps Script taglierebbe la riga */
+      if (immagine && !/heic|heif/.test(tipoF)) st.atts.push({ kind: "image", name: base + ".jpg", mime: "image/jpeg", title: base, desc: "", data: await riduci(file) });
+      else if (tipoF === "application/pdf" || immagine) {
+        const b64 = await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.onerror = j; fr.readAsDataURL(file); });
+        st.atts.push({ kind: "file", name: file.name, mime: file.type || "application/pdf", title: base, desc: "", b64 });
+      } else toast("Tipo di file non ammesso: puoi allegare foto o PDF.");
+    } catch (e) { toast("Impossibile leggere " + file.name); }
+    if (peso() > MAX_TOT) { st.atts.pop(); toast("Allegati oltre 15 MB in tutto: l'ultimo file non è stato aggiunto."); break; }
+  }
+  salvaBozza();
+}
 
-/* punti sulla mappa (dall'App Cittadino) */
+/* posizione: uno o più punti (2.7.1), con tocco sulla mappa o posizione del telefono (tessere Esri).
+   Valore: { lat, lng } (primo punto) e, se i punti sono 2 o più, punti: [{ lat, lng }, …]. */
 const GEO_MAX = 10;
 const pinIcon = (n) => L.divIcon({ className: "gpin-w", html: `<span class="gpin"><b>${n || ""}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48] });
 function puntiGeo(v) {
@@ -1063,7 +600,127 @@ function geo() {
   };
 }
 
-/* avvisi ai cittadini (dall'App Cittadino) */
+/* firma con il dito */
+function firma() {
+  const cv = $("#sig"); if (!cv) return;
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.lineWidth = 2.4; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#101623";
+  if (st.sigs.firma) { const im = new Image(); im.onload = () => g.drawImage(im, 0, 0, r.width, r.height); im.src = st.sigs.firma; }
+  let on = false, dirty = false;
+  const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = e => { on = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); g.beginPath(); g.moveTo(x, y); };
+  cv.onpointermove = e => { if (!on) return; const [x, y] = pt(e); g.lineTo(x, y); g.stroke(); dirty = true; };
+  const fine = () => { if (!on) return; on = false; if (dirty) { st.sigs.firma = cv.toDataURL("image/png"); salvaBozza(); } };
+  cv.onpointerup = fine; cv.onpointercancel = fine;
+  $("#sig-del").onclick = () => { g.clearRect(0, 0, cv.width, cv.height); st.sigs.firma = ""; salvaBozza(); };
+}
+
+/* invio all'archivio: stessa azione e stesso formato del Portale */
+let inviando = false;
+async function invia(F) {
+  if (inviando || !st) return;
+  if (!API && !GSR()) { nonInviata("Indirizzo dell'archivio non configurato."); return; }
+  if (navigator.onLine === false) { nonInviata("Il telefono non è connesso a internet."); return; }
+  const values = { ...st.values, data_firma: oggi() };
+  if (st.tipo === "segnalazione") values.pericolo = "No";                   // risposta alla domanda «pericolo per persone?» data all'apertura
+  Object.keys(values).forEach(k => { const f = allFields(F).find(x => x.id === k); if (f && !vis(f, values)) delete values[k]; });
+  const payload = {
+    type: st.tipo, token: st.token, values, canale: PORT ? "portale" : "app", informativa_versione: (STATO && STATO.informativa_versione) || 0, elapsed: Date.now() - (st.t0 || Date.now()), website: ($("#website") || {}).value || "",
+    sigs: st.sigs.firma ? { firma: st.sigs.firma } : {},
+    atts: st.atts.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, title: a.title, desc: a.desc, b64: a.kind === "image" ? a.data.split(",")[1] : a.b64 })),
+  };
+  inviando = true; const b = $("#avanti"); if (b) { b.disabled = true; b.textContent = "Invio in corso…"; }          // 1.14 subito: un secondo tocco non deve partire
+  if (payload.elapsed < 4500) await new Promise(r => setTimeout(r, 4500 - payload.elapsed));
+  if (!st) { inviando = false; return; }
+  payload.elapsed = Date.now() - st.t0;
+  try {
+    let r;
+    if (GSR()) r = await new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => ko(new Error((e && e.message) || "Archivio non raggiungibile."))).inviaModulo(payload));
+    else { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 90000);
+      r = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "submit", payload }), signal: ctl.signal }).then(x => x.json()).finally(() => clearTimeout(to)); }
+    if (!r || !r.ok || !r.id) throw new Error((r && r.error) || "L'archivio non ha restituito il numero.");
+    const ogg = String(values.titolo || values.descrizione || values.cognome || F.nome).slice(0, 80);
+    const elenco = (ls.get("inviate", []) || []).filter(x => x.id !== r.id);
+    elenco.unshift({ id: r.id, tipo: st.tipo, nome: F.nome, ogg, data: new Date().toISOString(), email: values.email || "" });
+    ls.set("inviate", elenco.slice(0, 200));
+    const prof = ls.get("profilo", {}) || {};
+    if (prof.ricorda) { ["nome", "email", "telefono"].forEach(k => { if (values[k] && !(st.tipo === "adesione" && k === "nome")) prof[k] = values[k]; }); ls.set("profilo", prof); }
+    ls.del("bozza_" + st.tipo);
+    const fatto = { id: r.id, email: values.email || "", tipo: st.tipo }; st = null;
+    ls.set("ultimo", fatto);
+    if (fatto.tipo === "albo" && !PORT) { ls.set("volontario", { id: r.id, data: new Date().toISOString(), nome: String([values.nome, values.cognome].filter(Boolean).join(" ")).trim() }); go("#volontari/benvenuto"); }
+    else go("#ok");
+  } catch (e) {
+    nonInviata(e && e.name === "AbortError" ? "L'archivio non ha risposto in tempo." : String((e && e.message) || e));
+  } finally { inviando = false; const b2 = $("#avanti"); if (b2) { b2.disabled = false; b2.textContent = "Invia al Comitato"; } }
+}
+function nonInviata(motivo) {
+  modale(`<h2 style="color:var(--warning)">Non inviata</h2><p>Il Comitato <b>non ha ricevuto</b> il modulo: nessun numero è stato assegnato. ${esc(motivo || "")}</p>
+    <p>I dati restano salvati su questo telefono.${/connession|connesso|tempo\.$|fetch|network/i.test(motivo || "") ? " Riprova quando c'è la connessione." : ""}</p>
+    <p style="color:var(--danger)"><b>Se ci sono persone in pericolo chiama il 112</b> (funziona anche senza internet).</p>
+    <button type="button" class="btn p" id="rp">Riprova l'invio</button><button type="button" class="btn s" id="cl">Chiudi</button>`);
+  $("#rp").onclick = () => { chiudiModale(); const F = st && FORMS[st.tipo]; if (F) invia(F); };
+  $("#cl").onclick = chiudiModale;
+}
+
+function scrOk() {
+  const u = ls.get("ultimo"); if (!u) { go("#home"); return; }
+  app.innerHTML = `<main class="scr"><div class="cnt ok" style="padding-top:48px">
+    <div class="ring"><div>${ic("check")}</div></div>
+    <div><h2 class="h2">Modulo inviato!</h2><p class="sub">Il Comitato lo esaminerà e ti risponderà, di norma entro 15 giorni.</p></div>
+    <div class="code"><span class="hint">Numero di registrazione</span><b id="cod">${esc(u.id)}</b><button type="button" class="copy" id="cp">${ic("copy")} Copia numero</button></div>
+    <div class="note s" style="text-align:left">${ic("check")}<span>${u.email ? `Ricevuta inviata a <b>${esc(u.email)}</b> (controlla anche lo spam). ` : ""}${PORT ? "Indica questo numero in ogni comunicazione con il Comitato." : "Il numero è salvato anche in «Inviate» su questo telefono."}</span></div>
+  </div><div class="foot" style="flex-direction:column">${PORT ? `<a class="btn p" href="#home">Torna ai moduli</a>` : `<a class="btn p" href="#inviate">Le mie segnalazioni</a><a class="btn s" href="#home">Torna alla home</a>`}</div></main>`;
+  $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(u.id); $("#cp").textContent = "Copiato ✓"; } catch (e) { toast("Seleziona il numero e copialo"); } };
+}
+
+function scrInviate() {
+  const l = ls.get("inviate", []) || [];
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div><h2 class="h2" style="font-size:24px">Le mie segnalazioni</h2><p class="sub">Numeri dei moduli inviati da questo telefono. Gli aggiornamenti del Comitato arrivano via e-mail.</p></div>
+    ${l.length ? l.map(x => { const F = FORMS[x.tipo] || (x.tipo === "criticita" ? { ic: "emergenza", col: "c-red" } : {}); return `<div class="li"><span class="ic ${F.col || ""}" style="color:inherit">${ic(F.ic || "list")}</span><div style="flex:1"><small>${esc(x.id)}</small><b>${esc(x.ogg || x.nome)}</b><em>${esc(x.nome)}</em> <span class="hint">· ${esc(new Date(x.data).toLocaleDateString("it-IT"))}</span></div></div>`; }).join("")
+      : `<div class="note">${ic("info")}<span>Non hai ancora inviato moduli da questo telefono.</span></div>`}
+    <div class="note">${ic("info")}<span>Questo elenco resta solo su questo telefono: il Comitato non lo legge e l'app non scarica dati dall'archivio.</span></div>
+  </div>${nav("#inviate")}</main>`;
+}
+
+function scrProfilo(sub) {
+  const p = ls.get("profilo", {}) || {};
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div><h2 class="h2" style="font-size:24px">Profilo</h2><p class="sub">Impostazioni salvate solo su questo telefono.</p></div>
+    ${portafoglio()}
+    <section class="card"><div class="kick">I miei dati</div>
+      <label class="rowl" style="border:0;padding:0"><span><b>Compila i moduli più in fretta</b><small>Ricorda nome, e-mail e telefono su questo telefono</small></span><span class="sw"><input type="checkbox" id="ric" ${p.ricorda ? "checked" : ""} aria-label="Ricorda i miei dati"><i></i></span></label>
+      <div id="dati" ${p.ricorda ? "" : "hidden"} style="display:grid;gap:10px">
+        <div class="f"><label for="p_nome">Nome e cognome</label><input class="in" id="p_nome" autocomplete="name" value="${esc(p.nome || "")}"></div>
+        <div class="f"><label for="p_email">E-mail</label><input class="in" id="p_email" type="email" autocomplete="email" value="${esc(p.email || "")}"></div>
+        <div class="f"><label for="p_tel">Telefono</label><input class="in" id="p_tel" type="tel" autocomplete="tel" value="${esc(p.telefono || "")}"></div></div></section>
+    <section class="card"><div class="kick">Informativa sui dati personali</div><p style="margin:0;font-size:13.5px;line-height:1.5">${esc(INFO("gestire le segnalazioni, le proposte e le altre richieste inviate con questa app"))}</p>
+      <button type="button" class="btn s" id="inf-full">Leggi l'informativa completa${STATO && STATO.informativa_versione ? " (versione " + esc(STATO.informativa_versione) + ")" : ""}</button>
+      <p class="hint" style="margin:0">L'app invia i moduli all'archivio riservato del Comitato e non legge né conserva dati di altre persone.</p></section>
+    <section class="card"><div class="kick">Comitato</div>
+      <a class="rowl" href="mailto:${EMAIL}"><span><b>Scrivi al Comitato</b><small>${EMAIL}</small></span>${ic("next")}</a>
+      <a class="rowl" href="tel:112"><span><b>Emergenze</b><small>Pericolo per persone o cose: 112</small></span>${ic("tel")}</a></section>
+    ${standalone() ? "" : boxInstalla()}
+    <button type="button" class="btn s" id="cancella">Cancella i dati salvati su questo telefono</button>
+    <p class="hint" style="text-align:center">Comitato Lavagnola &amp; limitrofi · App Cittadino ${VERSIONE}</p>
+  </div>${nav("#profilo")}</main>`;
+  legaInstalla(app);
+  if (sub === "tessere") { const t = $("#tes-sec"); if (t) { t.classList.add("evid"); setTimeout(() => t.scrollIntoView({ block: "start", behavior: "smooth" }), 60); } }
+  if (navigator.onLine !== false && tessere().length) aggiornaTessere().then(c => { if (c && /^#profilo/.test(location.hash)) scrProfilo(); });
+  $("#inf-full").onclick = informativaCompleta;
+  const salva = () => { const q = { ricorda: $("#ric").checked, nome: $("#p_nome").value.trim(), email: $("#p_email").value.trim(), telefono: $("#p_tel").value.trim() }; if (!q.ricorda) { q.nome = q.email = q.telefono = ""; } ls.set("profilo", q); $("#dati").hidden = !q.ricorda; };
+  $("#ric").onchange = salva; ["#p_nome", "#p_email", "#p_tel"].forEach(s => $(s).oninput = salva);
+  $("#cancella").onclick = () => {
+    modale(`<h2>Cancellare i dati?</h2><p>Si cancellano da questo telefono le bozze, i tuoi dati salvati, l'elenco dei moduli inviati e le tessere. I moduli già inviati restano al Comitato; le tessere si riattivano solo con un nuovo codice del Comitato.</p><button type="button" class="btn d" id="si">Procedi e cancella</button><button type="button" class="btn s" id="no">Annulla</button>`);
+    $("#si").onclick = () => { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); chiudiModale(); toast("Dati cancellati."); scrProfilo(); };
+    $("#no").onclick = chiudiModale;
+  };
+}
+
+
+/* ---------------- avvisi del Comitato: li pubblica il Direttivo, si leggono dall'archivio (…/exec?avvisi=1) ---------------- */
 const AVV_COL = { Comitato: ["#2563eb", "#e6eefc", "avvisi"], Assemblea: ["#2563eb", "#e6eefc", "adesione"], Sportello: ["#4b5563", "#f1f2f4", "info"], Lavori: ["#6d4ed8", "#eeeafd", "segnala"], "Viabilità": ["#b45309", "#fdf1e3", "loc"], Altro: ["#4b5563", "#f1f2f4", "avvisi"] };
 function avvisiCache() { return ls.get("avvisi", null) || { avvisi: [], t: 0 }; }
 function avvisiNuovi() { const v = new Set(ls.get("avvisiVisti", []) || []); return (avvisiCache().avvisi || []).filter(a => !v.has(a.id)).length; }
@@ -1139,18 +796,214 @@ function caricaFotoAvvisi(box) {
   try { const vive = new Set(((avvisiCache().avvisi) || []).flatMap(a => a.foto || []).map(f => "/__avviso_foto/" + encodeURIComponent(f)));
     caches.open("avvisi-foto").then(c => c.keys().then(ks => ks.forEach(k => { const u = new URL(k.url).pathname; if (!vive.has(u)) c.delete(k); }))).catch(() => { }); } catch (e) { }
 }
-
-/* ---------------- allerta: ARPAL (zona dal marchio), torrente e pioggia OMIRL ----------------
+/* ================= 2.9.2 pagina «Volontari» =================
+   Si apre a chi si iscrive all'Albo dei Volontari da questo telefono (o si è iscritto prima: si riconosce dalle «Inviate»).
+   Mostra gli avvisi che il Direttivo pubblica «Solo per i volontari dell'Albo» (…/exec?avvisi=volontari): attività con giorno,
+   orario, ritrovo, cosa portare e referente; si aggiungono al calendario del telefono e si risponde al Comitato per e-mail. */
+function sonoVolontario() {
+  if (PORT) return false;
+  if (tesVol()) return true;
+  const v = ls.get("volontario", null); if (v) return !v.nascosto;
+  const x = (ls.get("inviate", []) || []).find(i => i.tipo === "albo");
+  if (x) { ls.set("volontario", { id: x.id, data: x.data, nome: "" }); return true; }
+  return false;
+}
+function volCache() { return ls.get("avvisiVol", null) || { avvisi: [], t: 0 }; }
+function volNuovi() { const v = new Set(ls.get("avvisiVolVisti", []) || []); return (volCache().avvisi || []).filter(a => !v.has(a.id)).length; }
+async function volScarica(forza) {
+  const c = volCache();
+  if (!forza && Date.now() - (c.t || 0) < 10 * 60000) return c;
+  if (!API) return c;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(API + (API.includes("?") ? "&" : "?") + "avvisi=volontari&t=" + Date.now(), { cache: "no-store", signal: ctl.signal }).then(x => x.json());
+    if (r && r.ok) { const n = { avvisi: r.avvisi || [], t: Date.now() }; ls.set("avvisiVol", n); return n; }
+  } catch (e) { } finally { clearTimeout(to); }
+  return c;
+}
+const volOggi = () => oggi();
+function volAttivita(c) {          // attività con una data (prossime, poi passate) e comunicazioni senza data
+  const L = (c.avvisi || []).slice(), o = volOggi();
+  const prossime = L.filter(a => a.att && a.att.data && a.att.data >= o).sort((x, y) => (x.att.data + (x.att.inizio || "")).localeCompare(y.att.data + (y.att.inizio || "")));
+  const comunic = L.filter(a => !(a.att && a.att.data)).sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
+  return { prossime, comunic };
+}
+function volQuando(t) {
+  const g = new Date(t.data + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+  return g.replace(/^./, x => x.toUpperCase()) + (t.inizio ? ", dalle " + t.inizio + (t.fine ? " alle " + t.fine : "") : "");
+}
+/* 1.7 casella della tessera in Home (al posto di «Allerta meteo», che resta nella striscia in alto e nel menu):
+   senza tessera porta al Profilo per aggiungerla; 1.8: con almeno una tessera diventa «Attività Comitato» (volontari e Tavoli tematici) */
+function casellaTessera() {
+  const l = tessere().filter(attiva), n = (tesVol() ? volNuovi() : 0) + msgNuovi();
+  return l.length ? `<a class="mc c-att" href="#attivita" id="mc-att"><span class="ic lgo"><img src="logo-comitato.png" alt="">${n ? `<i class="dot" aria-label="${n} novità"></i>` : ""}</span><span><b>Attività Comitato</b><small>${msgNuovi() ? "Hai una risposta dal Direttivo" : "Volontari, Tavoli e Direttivo"}</small></span></a>`
+    : `<a class="mc c-tes" href="#profilo/tessere" id="mc-tes"><span class="ic">${ic("tessera")}</span><span><b>Aggiungi la tessera</b><small>Aderenti, volontari, esterni: scrivi il codice</small></span></a>`;
+}
+const tesVol = () => PORT ? null : tessere().find(t => t.tipo === "volontario" && t.stato === "Attiva");
+function volHomeHtml() {
+  if (!sonoVolontario()) return "";
+  const { prossime } = volAttivita(volCache()), p = prossime[0], n = volNuovi();
+  return `<a class="vol-home" id="vol-home" href="#volontari"><span class="ic">${ic("volontari")}</span><span style="flex:1"><small>VOLONTARI DELL'ALBO${n ? " · " + n + (n === 1 ? " NOVITÀ" : " NOVITÀ") : ""}</small>
+    <b>${p ? esc(p.titolo) : "Attività e comunicazioni per i volontari"}</b><span>${p ? esc(volQuando(p.att)) : "Qui trovi gli avvisi del Comitato dedicati ai volontari"}</span></span>${n ? `<i class="dot"></i>` : ""}${ic("next")}</a>`;
+}
+function volCard(a) {
+  const t = a.att || {}, d = t.data ? new Date(t.data + "T12:00") : null;
+  const righe = [["Quando", t.data ? volQuando(t) : ""], ["Ritrovo", t.ritrovo], ["Cosa portare", t.portare], [(t.referenti && t.referenti.length > 1) || / e /.test(t.referente || "") ? "Referenti" : "Referente", t.referente], ["Servono", +t.posti ? t.posti + " volontari" : ""]].filter(x => x[1]);
+  return `<article class="vol-c${a.evidenza ? " ev" : ""}">
+    ${d ? `<div class="vol-d" aria-hidden="true"><small>${d.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", "").toUpperCase()}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString("it-IT", { month: "short" }).replace(".", "").toUpperCase()}</small></div>` : `<span class="ic vol-i">${ic("avvisi")}</span>`}
+    <div class="vol-b"><small>${esc((t.ambito || a.tipo || "Volontari").toUpperCase())}${a.evidenza ? " · IN EVIDENZA" : ""}</small><b>${esc(a.titolo)}</b>
+      ${righe.length ? `<dl class="vol-dl">${righe.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+      ${a.testo ? `<p class="lungo">${esc(a.testo)}</p>` : ""}<button type="button" class="leggi" data-vol="${esc(a.id)}" data-nf="${(a.foto || []).length}" hidden>Leggi tutto</button>
+      ${volMiaHtml(a)}
+      <div class="vol-az">${tesVol() && t.data && !volMie()[a.id] ? `<div class="vq" role="group" aria-label="Partecipi?">${Object.keys(VDISP).map(k => `<button type="button" class="vol-risp vd-${VDISP[k][1]}" data-risp="${esc(a.id)}" data-pre="${k}">${esc(VDISP[k][0])}</button>`).join("")}</div>` : tesVol() ? `<button type="button" class="btn ${volMie()[a.id] ? "s" : "p"} vol-risp" data-risp="${esc(a.id)}">${ic("avvisi")} ${volMie()[a.id] ? "Cambia la risposta" : t.data ? "Rispondi: partecipi?" : "Rispondi al Comitato"}</button>`
+          : `<a class="btn s" href="${esc(volMail(a))}">${ic("avvisi")} ${t.data ? "Ci sono / scrivi al Comitato" : "Rispondi al Comitato"}</a>`}
+        ${t.data ? `<button type="button" class="btn s vol-ics" data-ics="${esc(a.id)}">${ic("plus")} Aggiungi al calendario</button>` : ""}${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">Approfondisci →</a>` : ""}</div></div></article>`;
+}
+/* 1.7 risposte dei volontari con la tessera: disponibilità (attività con una data) e testo, inviati all'archivio
+   (azione pubblica «vol_risposta», controllata con la tessera e il telefono collegato). Restano anche su questo telefono. */
+const VDISP = { si: ["Partecipo", "v"], forse: ["Forse", "a"], no: ["Non posso", "r"] };
+const volMie = () => ls.get("risposteVol", {}) || {};
+function volMiaHtml(a) { const r = volMie()[a.id]; if (!r) return "";
+  return `<div class="vol-mia"><small>LA TUA RISPOSTA · ${esc(r.agg || "")}</small>${r.disp ? `<b class="vd-${VDISP[r.disp][1]}">${esc(VDISP[r.disp][0])}</b>` : ""}${r.testo ? `<p>${esc(r.testo)}</p>` : ""}</div>`; }
+async function volSincMie() {
+  const t = tesVol(); if (!t || !API || navigator.onLine === false) return false;
+  try { const r = await pubblica("vol_mie", { codice: t.codice }); const m = {}; (r.risposte || []).forEach(x => { m[x.avviso] = { disp: x.disp, testo: x.testo, agg: x.agg }; });
+    const prima = JSON.stringify(volMie()); ls.set("risposteVol", m); return prima !== JSON.stringify(m); } catch (e) { return false; }
+}
+function volRispondi(id, dopo, pre) {
+  const a = (volCache().avvisi || []).find(x => String(x.id) === String(id)), t = tesVol(); if (!a || !t) return;
+  const att = !!(a.att && a.att.data), r0 = volMie()[a.id] || {}; let disp = pre || r0.disp || "";
+  const o = modale(`<h2>${att ? "Partecipi all'attività?" : "Rispondi al Comitato"}</h2><p class="sub" style="margin:0 0 6px">${esc(a.titolo)}${att ? " · " + esc(volQuando(a.att)) : ""}</p>
+    ${att ? `<div class="vr-d" role="radiogroup" aria-label="Disponibilità">${Object.keys(VDISP).map(k => `<button type="button" class="vr-o vd-${VDISP[k][1]}" data-d="${k}" aria-pressed="${disp === k}">${esc(VDISP[k][0])}</button>`).join("")}</div>` : ""}
+    <label class="vr-l" for="vr-t">${att ? "Messaggio per i referenti (facoltativo)" : "Il tuo messaggio"}</label>
+    <textarea class="in" id="vr-t" rows="4" maxlength="500" placeholder="${att ? "es. arrivo alle 9:30, porto due rastrelli" : "Scrivi qui la tua risposta"}">${esc(r0.testo || "")}</textarea>
+    <p class="hint" style="margin:0">La risposta arriva ai Coordinatori e ai referenti dell'attività con il nome della tessera ${esc(t.codice)}. Puoi cambiarla finché l'attività è in programma.</p>
+    <button type="button" class="btn p" id="vr-ok">Invia la risposta</button><button type="button" class="btn s" id="vr-no">Annulla</button>`);
+  const ok = o.querySelector("#vr-ok"), ta = o.querySelector("#vr-t");
+  const agg = () => { ok.disabled = att ? !disp : !ta.value.trim(); };
+  o.querySelectorAll(".vr-o").forEach(b => b.onclick = () => { disp = b.dataset.d; o.querySelectorAll(".vr-o").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); agg(); });
+  ta.oninput = agg; agg();
+  o.querySelector("#vr-no").onclick = chiudiModale;
+  ok.onclick = async () => { ok.disabled = true; ok.textContent = "Invio…";
+    try { const r = await pubblica("vol_risposta", { codice: t.codice, avviso: a.id, disp, testo: ta.value.trim() });
+      const m = volMie(); m[a.id] = { disp: r.risposta.disp, testo: r.risposta.testo, agg: r.risposta.agg }; ls.set("risposteVol", m);
+      chiudiModale(); toast("Risposta inviata al Comitato."); if (dopo) dopo(); }
+    catch (e) { toast(e.rete ? "Senza rete la risposta non parte: riprova quando sei connesso." : e.message); ok.disabled = false; ok.textContent = "Invia la risposta"; if (/non è più|non è collegata|tessera volontario attiva/.test(e.message)) aggiornaTessere(); } };
+}
+function volMail(a) {
+  const v = ls.get("volontario", {}) || {}, p = ls.get("profilo", {}) || {}, nome = v.nome || (p.ricorda ? p.nome : "") || "";
+  const sogg = (a.att && a.att.data ? "Ci sono: " : "Volontari: ") + a.titolo + (a.att && a.att.data ? " (" + new Date(a.att.data + "T12:00").toLocaleDateString("it-IT") + ")" : "");
+  const corpo = "Buongiorno,\n" + (a.att && a.att.data ? "partecipo all'attività «" + a.titolo + "» del " + volQuando(a.att) + ".\n" : "scrivo per l'avviso «" + a.titolo + "».\n") + "\n" + (nome ? nome + "\n" : "") + (v.id ? "Iscrizione all'Albo n. " + v.id + "\n" : "");
+  return "mailto:" + EMAIL + "?subject=" + encodeURIComponent(sogg) + "&body=" + encodeURIComponent(corpo);
+}
+function volIcs(a) {
+  const t = a.att || {}; if (!t.data) return;
+  const d = t.data.replace(/-/g, ""), hh = (x) => x ? x.replace(":", "") + "00" : "";
+  const esc2 = (x) => String(x || "").replace(/\\/g, "\\\\").replace(/[,;]/g, m => "\\" + m).replace(/\n/g, "\\n");
+  const fine = t.inizio ? (t.fine || (String(Math.min(23, +t.inizio.slice(0, 2) + 2)).padStart(2, "0") + t.inizio.slice(2))) : "";
+  const giornoDopo = (() => { const x = new Date(t.data + "T12:00"); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10).replace(/-/g, ""); })();
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Comitato Lavagnola//App Cittadino//IT", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
+    "UID:" + a.id + "@comitato-lavagnola", "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""),
+    t.inizio ? "DTSTART;TZID=Europe/Rome:" + d + "T" + hh(t.inizio) : "DTSTART;VALUE=DATE:" + d,
+    t.inizio ? "DTEND;TZID=Europe/Rome:" + d + "T" + hh(fine) : "DTEND;VALUE=DATE:" + giornoDopo,
+    "SUMMARY:" + esc2(a.titolo), t.ritrovo ? "LOCATION:" + esc2(t.ritrovo) : "",
+    "DESCRIPTION:" + esc2([a.testo, t.portare ? "Cosa portare: " + t.portare : "", t.referente ? "Referente: " + t.referente : "", "Comitato Lavagnola & limitrofi"].filter(Boolean).join("\n")),
+    "BEGIN:VALARM", "TRIGGER:-PT12H", "ACTION:DISPLAY", "DESCRIPTION:" + esc2(a.titolo), "END:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const u = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" })), l = document.createElement("a");
+  l.href = u; l.download = "attivita-volontari-" + t.data + ".ics"; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
+function apriAvvisoVol(id) {
+  const a = (volCache().avvisi || []).find(x => String(x.id) === String(id)); if (!a) return;
+  const o = modale(`<div class="avv-full"><small style="color:#0f6b3a">${esc(((a.att && a.att.ambito) || "VOLONTARI").toUpperCase())}</small><h2>${esc(a.titolo)}</h2>
+    ${a.att && a.att.data ? `<p><b>${esc(volQuando(a.att))}</b>${a.att.ritrovo ? "<br>Ritrovo: " + esc(a.att.ritrovo) : ""}</p>` : ""}
+    ${(a.foto || []).length ? `<div class="avvf-l">${a.foto.map((f, i) => `<button type="button" class="avvf" data-foto="${esc(f)}" aria-label="Apri la foto ${i + 1}"><img alt="" hidden></button>`).join("")}</div>` : ""}
+    <div class="avv-full-t">${esc(a.testo)}</div></div><button type="button" class="btn p" id="avv-full-ok">Chiudi</button>`);
+  o.classList.add("full"); o.querySelector("#avv-full-ok").onclick = chiudiModale; o.onclick = (e) => { if (e.target === o) chiudiModale(); };
+  o.querySelectorAll(".avvf[data-foto]").forEach(b => { const im = b.querySelector("img"); fotoAvviso(b.dataset.foto).then(d => { if (d) { im.src = d; im.hidden = false; b.classList.add("ok"); } else b.classList.add("ko"); }); b.onclick = () => { if (im.src) b.classList.toggle("grande"); }; });
+}
+function volLega(box) {
+  box.querySelectorAll(".vol-c .leggi").forEach(b => { const p = b.previousElementSibling, nf = +b.dataset.nf || 0, oltre = !!(p && p.classList.contains("lungo") && p.scrollHeight > p.clientHeight + 2);
+    b.hidden = !oltre && !nf; b.textContent = (oltre ? "Leggi tutto" : "Apri la comunicazione") + (nf ? ` · ${nf} foto` : ""); b.onclick = () => apriAvvisoVol(b.dataset.vol); });
+  box.querySelectorAll(".vol-risp").forEach(b => b.onclick = () => volRispondi(b.dataset.risp, () => { if (/^#volontari/.test(location.hash)) route(); }, b.dataset.pre));
+  box.querySelectorAll(".vol-ics").forEach(b => b.onclick = () => { const a = (volCache().avvisi || []).find(x => x.id === b.dataset.ics); if (a) { volIcs(a); toast("Apri il file scaricato per aggiungerla al calendario."); } });
+}
+let VTAB = "p";
+function scrVolontari(benvenuto) {
+  if (!sonoVolontario() && !benvenuto) {
+    pagina(`${testata("Volontari dell'Albo", "Attività Comitato", "#attivita")}${parteVolontario()}
+      ${nota("Questa pagina si apre a chi si iscrive all'Albo dei Volontari da questo telefono o aggiunge la tessera volontario: qui arrivano le attività e le comunicazioni del Comitato.")}
+      ${ls.get("volontario", null) ? `<button type="button" class="pbt ps" id="vol-mostra">Mostra di nuovo la pagina (sono già iscritto)</button>` : ""}`, "#home", true);
+    const m = $("#vol-mostra"); if (m) m.onclick = () => { const v = ls.get("volontario", {}); delete v.nascosto; ls.set("volontario", v); scrVolontari(); };
+    return;
+  }
+  const v = ls.get("volontario", {}) || {}, u = ls.get("ultimo", null), tv = tesVol();
+  pagina(`<div class="vh"><div class="vh-t"><a class="pbk" href="#attivita" aria-label="Indietro">${ic("back")}</a><h1>Volontari dell'Albo</h1><button type="button" class="pbk" id="vol-agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
+      ${tv ? `<a class="vh-c" href="#tessera/${tessere().indexOf(tv)}">${ic("tessera")}<span><b>${esc(tv.nome)}</b><small>Tessera ${esc(tv.codice)} · mostra il QR al referente</small></span>${ic("next")}</a>` : `<p>Attività e comunicazioni del Comitato per chi dà una mano nel quartiere.</p>`}
+      <div class="vh-n" id="vol-num"></div></div>
+    ${benvenuto && u && u.tipo === "albo" ? `<section class="vol-ok"><div class="ring sm"><div>${ic("check")}</div></div><div><b>Iscrizione inviata!</b><p>Il Comitato la esamina e ti conferma l'iscrizione all'Albo${u.email ? " via e-mail (ricevuta inviata a <b>" + esc(u.email) + "</b>)" : ""}. Da adesso in questa pagina trovi le attività e le comunicazioni per i volontari.</p>
+      <div class="code sm"><span class="hint">Numero di registrazione</span><b>${esc(u.id)}</b></div></div></section>` : ""}
+    <div class="vtab" role="tablist"><button type="button" role="tab" data-vt="p" id="vt-p">Attività</button><button type="button" role="tab" data-vt="c" id="vt-c">Comunicazioni</button></div>
+    <div id="vol-p" class="avvl" role="tabpanel" aria-labelledby="vt-p"><p class="hint">Caricamento…</p></div><div id="vol-c" class="avvl" role="tabpanel" aria-labelledby="vt-c" hidden></div>
+    <a class="pbt po" href="#modulo/proposte">Proponi un'attività nel quartiere</a>
+    ${tv ? nota("Le attività le pubblica il Direttivo. Rispondi da qui: «Partecipo», «Forse» o «Non posso» e un messaggio per i referenti. I minorenni partecipano con un adulto di riferimento.")
+      : `${nota("Le attività le pubblica il Direttivo. «Ci sono» prepara un'e-mail al Comitato con il tuo nome" + (v.id ? " e il numero d'iscrizione " + esc(v.id) : "") + ": la invii tu. Con la tessera volontario rispondi direttamente dall'app.")}<a class="pbt ps" href="#tessera-aggiungi">Aggiungi la tessera volontario</a>`}
+    <p class="phint" id="vol-n">Gli avvisi si aggiornano quando apri questa pagina (serve la connessione); senza rete vedi gli ultimi scaricati.</p>
+    <div class="vfoot"><a href="#avvisi">Avvisi per tutti i cittadini</a>${tv ? "" : `<button type="button" class="link" id="vol-nasc">Non sono più volontario: togli questa pagina</button>`}</div>`, "#home", true);
+  const tab = (k) => { $$(".vtab button").forEach(b => b.setAttribute("aria-selected", b.dataset.vt === k ? "true" : "false")); $("#vol-p").hidden = k !== "p"; $("#vol-c").hidden = k !== "c"; VTAB = k; volLega(app); };
+  const disegna = (c, rete) => {
+    const { prossime, comunic } = volAttivita(c), mie = volMie(), si = prossime.filter(a => (mie[a.id] || {}).disp === "si").length;
+    $("#vol-p").innerHTML = prossime.length ? prossime.map(volCard).join("") : `<div class="vv">${ic("cal")}<b>Nessuna attività in programma</b><p>${rete === false ? "Controlla la connessione." : "Quando il Comitato ne organizza una la trovi qui."}</p></div>`;
+    $("#vol-c").innerHTML = comunic.length ? comunic.map(volCard).join("") : `<div class="vv">${ic("avvisi")}<b>Nessuna comunicazione</b><p>Qui arrivano i messaggi del Comitato ai volontari.</p></div>`;
+    $("#vol-num").innerHTML = `<span><b>${prossime.length}</b>${prossime.length === 1 ? "attività in programma" : "attività in programma"}</span>${tv ? `<span><b>${si}</b>a cui partecipi</span>` : `<span><b>${comunic.length}</b>${comunic.length === 1 ? "comunicazione" : "comunicazioni"}</span>`}`;
+    $("#vt-p").innerHTML = `Attività <em>${prossime.length}</em>`; $("#vt-c").innerHTML = `Comunicazioni <em>${comunic.length}</em>`;
+    if (c.t) $("#vol-n").textContent = "Aggiornati il " + new Date(c.t).toLocaleString("it-IT", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + ".";
+    ls.set("avvisiVolVisti", (c.avvisi || []).map(a => a.id)); tab(VTAB);
+  };
+  if (benvenuto) VTAB = "p"; $$(".vtab button").forEach(b => b.onclick = () => tab(b.dataset.vt));
+  disegna(volCache());
+  volScarica(true).then(c => { if ($("#vol-p")) disegna(c, c.t ? true : false); });
+  volSincMie().then(c => { if (c && /^#volontari/.test(location.hash)) disegna(volCache()); });
+  $("#vol-agg").onclick = async () => { toast("Aggiornamento…"); disegna(await volScarica(true)); };
+  if ($("#vol-nasc")) $("#vol-nasc").onclick = () => { const o = modale(`<h2>Togliere la pagina dei volontari?</h2><p>La pagina sparisce da questo telefono. Per uscire davvero dall'Albo scrivi al Comitato: l'iscrizione resta finché non la cancelli.</p>
+      <a class="btn p" href="mailto:${EMAIL}?subject=${encodeURIComponent("Cancellazione dall'Albo dei Volontari" + (v.id ? " – " + v.id : ""))}">Scrivi al Comitato per uscire dall'Albo</a>
+      <button type="button" class="btn s" id="vn-si">Togli solo la pagina</button><button type="button" class="btn s" id="vn-no">Annulla</button>`);
+    o.querySelector("#vn-no").onclick = chiudiModale; o.querySelector("#vn-si").onclick = () => { ls.set("volontario", Object.assign({}, v, { nascosto: true })); chiudiModale(); go("#home"); }; };
+}
+function scrAvvisi() {
+  app.innerHTML = `<main class="scr"><div class="cnt">
+    <div class="hello"><div style="flex:1"><h2>Avvisi</h2><div class="sub" style="margin:2px 0 0">Avvisi pubblicati dal Direttivo del Comitato e allerta meteo per la zona B.</div></div>
+      <button type="button" class="ib" id="avv-agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
+    <div id="avv-al"></div>${sonoVolontario() ? `<a class="vol-home sm" href="#volontari"><span class="ic">${ic("volontari")}</span><span style="flex:1"><b>Avvisi per i volontari dell'Albo</b><span>Attività in programma e comunicazioni dedicate</span></span>${ic("next")}</a>` : ""}<div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div>
+    <p class="hint" id="avv-n">Gli avvisi si aggiornano quando apri questa pagina (serve la connessione); senza rete vedi gli ultimi scaricati.</p>
+  </div>${nav("#avvisi")}</main>`;
+  const disegna = (c, rete) => {
+    const L = (c.avvisi || []).slice().sort((x, y) => (y.evidenza ? 1 : 0) - (x.evidenza ? 1 : 0) || String(y.dal || "").localeCompare(String(x.dal || "")));
+    const sp = prossimiSportelli(1)[0];
+    const spo = sp ? `<article class="avv"><span class="ic" style="background:#f1f2f4;color:#4b5563">${ic("info")}</span><div><small style="color:#4b5563">SPORTELLO · CALENDARIO</small><b>Prossimo sportello: ${esc(fmtG(sp.d, { weekday: "long", day: "numeric", month: "long" }))}</b><p>${esc("Ore " + (sp.ora || "17–18"))}, Ex 1ª Circoscrizione. ${sp.recupero ? esc("Data spostata: al posto di " + fmtG(new Date(sp.recupero + "T12:00"), { weekday: "long", day: "numeric", month: "long" }) + ".") : "Il secondo e l'ultimo martedì di ogni mese."}</p></div></article>` : "";
+    $("#avv-l").innerHTML = (L.length ? L.map(avvisoCard).join("") : `<p class="hint">${rete === false ? "Nessun avviso scaricato: controlla la connessione." : "In questo momento il Comitato non ha avvisi."}</p>`) + spo;
+    caricaFotoAvvisi($("#avv-l"));
+    if (c.t) $("#avv-n").textContent = "Aggiornati il " + new Date(c.t).toLocaleString("it-IT", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + ". Gli avvisi li pubblica il Direttivo; l'allerta arriva da AllertaLiguria.";
+    ls.set("avvisiVisti", (c.avvisi || []).map(a => a.id));
+  };
+  disegna(avvisiCache());
+  const carica = async (forza) => { const prima = avvisiCache().t; const c = await avvisiScarica(forza); if ($("#avv-l")) disegna(c, c.t !== prima || !forza ? undefined : false); };
+  $("#avv-agg").onclick = () => carica(true);
+  carica(true);
+  // allerta in corso (dati AllertaLiguria già usati dalla striscia della Home)
+  allertaDati().then(d => { const lv = (d.zone.B || {}).livello, b = $("#avv-al"); if (!b || !lv || lv === "verde") return;
+    b.innerHTML = `<a class="avv al" href="#allerta"><span class="ic" style="background:#fdf1e3;color:#ea580c">${ic("meteo")}</span><div><small style="color:#B4430A">ALLERTA METEO · ZONA B</small><b>${esc(riassunto(d.zone.B).titolo)}</b><p>${esc([riassunto(d.zone.B).periodo, d.emissione ? "messaggio del " + emIt(d.emissione) : ""].filter(Boolean).join(" · "))}. Livelli, Letimbro e pioggia nella sezione Allerta. Fa fede AllertaLiguria.</p></div></a>`; }).catch(() => { });
+}
+/* ---------------- allerta: ARPAL (zona B), Letimbro a Santuario, pioggia OMIRL ----------------
    2.8.1: l'allerta si legge prima dall'archivio del Comitato (?meteo=1: lettura unica ogni 5 minuti, ultimo dato buono se la
    pagina regionale non risponde); se l'archivio non risponde si legge la pagina regionale con il vecchio collegamento.
    Oggi e domani vengono dalle tabelle ora per ora del messaggio regionale. Ogni richiesta ha un tempo massimo; i dati
    del torrente e dei pluviometri più vecchi di 60 minuti sono segnalati come fermi. Tutto si aggiorna da solo ogni 10 minuti. */
-const AL = { get proxy() { return CFG.allertaProxy || (M.allerta || {}).proxy || ""; }, get fiumi() { return CFG.fiumiApi || (M.allerta || {}).fiumiApi || ""; }, fonte: "https://allertaliguria.regione.liguria.it/" };
+const AL = { proxy: CFG.allertaProxy || "", fiumi: CFG.fiumiApi || "https://fiumi-liguria.matteo156.workers.dev/api", fonte: "https://allertaliguria.regione.liguria.it/" };
 const ZN = { A: ["Ponente", "Imperiese e ponente savonese"], B: ["Savona-Genova", "Savonese e riviera centro (Savona, Varazze, Genova)"], C: ["Levante", "Levante e Spezzino"], D: ["Val Bormida", "Entroterra di ponente e Val Bormida"], E: ["Entroterra levante", "Entroterra di levante"] };
 const LIV = { V: "verde", G: "giallo", A: "arancione", R: "rosso" }, PESO = { none: 0, verde: 1, giallo: 2, arancione: 3, rosso: 4 }, AGG = { verde: "verde", giallo: "gialla", arancione: "arancione", rosso: "rossa" };
 const FERMO_MIN = 60, AGG_MIN = 10;
 let cacheAl = null, cacheAlT = 0, cacheAlErr = null;
-const hm = (d) => { try { return new Date(d).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+const hm = (d) => { try { const x = new Date(d), o = x.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); return x.toDateString() === new Date().toDateString() ? o : o + " del " + x.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }); } catch (e) { return ""; } };
 const durata = (ms) => { const m = Math.round(ms / 60000); return m < 90 ? m + " min" : Math.round(m / 60) + " h"; };
 function fT(url, ms, opt) { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms || 15000); return fetch(url, Object.assign({ cache: "no-store", signal: ctl.signal }, opt || {})).finally(() => clearTimeout(to)); }
 function oreDa(s) { return String(s || "").split("").slice(0, 24).map(c => LIV[c] || null); }
@@ -1202,7 +1055,8 @@ async function allertaDati(forza) {
   if (!forza && cacheAl && Date.now() - cacheAlT < AGG_MIN * 60000) return cacheAl;
   let d = null, err = null;
   try { const j = await meteoArchivio(); if (j && j.zone && Object.values(j.zone).some(z => z && z.livello)) d = normMeteo(j); else err = new Error((j && j.errore) || "archivio"); } catch (e) { err = e; }
-  if (!d || d.vecchio) { try { d = await meteoDiretto(); } catch (e) { if (!d) { cacheAlErr = e; throw err || e; } } }
+  if (!d) { try { d = await meteoDiretto(); } catch (e) { cacheAlErr = e; throw err || e; } }
+  else if (d.vecchio) meteoDiretto().then(n => { cacheAl = n; cacheAlT = Date.now(); dispatchEvent(new Event("allerta-nuova")); }).catch(() => { });          // 1.14 l'ultimo dato buono si vede subito; la lettura diretta arriva dopo
   cacheAl = d; cacheAlT = Date.now(); cacheAlErr = null; return d;
 }
 /* data «10/12/2026» → oggi / domani / il 12/12 */
@@ -1227,30 +1081,35 @@ function riassunto(info) {
 }
 const emIt = (s) => { const m = String(s || "").match(/(\d{2})\/(\d{2})\/\d{4}\s+(\d{1,2}:\d{2})/); return m ? m[1] + "/" + m[2] + " ore " + m[3] : ""; };
 async function fiumeDati() {
-  const [a, h] = await Promise.all([fT(AL.fiumi + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json()), fT(AL.fiumi + "/history?b=" + ((M.allerta || {}).bacino || "") + "&c=1&hours=168", 15000).then(r => r.json())]);
-  const st2 = (a.stations || []).find(s => s.id === (M.allerta || {}).idStazione) || null;
-  const hist = (((h.s || {})[(M.allerta || {}).idStazione]) || []).filter(p => p[1] != null).map(p => [new Date(p[0]), p[1]]);
+  const [a, h] = await Promise.all([fT(AL.fiumi + "/latest?b=centa", 15000).then(r => r.json()), fT(AL.fiumi + "/history?b=centa&c=1&hours=168", 15000).then(r => r.json())]);
+  const st2 = (a.stations || []).find(s => s.id === "SANTU") || null;
+  const hist = (((h.s || {}).SANTU) || []).filter(p => p[1] != null).map(p => [new Date(p[0]), p[1]]);
   return { st: st2, hist, t: Date.now() };
 }
-async function pioggiaDati() { const j = await fT(AL.fiumi + "/rain?b=" + ((M.allerta || {}).bacino || "") + "&hours=1", 15000).then(r => r.json()); const g = j.gauges || j || []; return ((M.allerta || {}).pluviometri || []).map(id => g.find(x => x.id === id)).filter(Boolean); }
+async function pioggiaDati() { const j = await fT(AL.fiumi + "/rain?b=centa&hours=1", 15000).then(r => r.json()); const g = j.gauges || j || []; return ["SANTU", "LAVAG", "INASV", "CCADB"].map(id => g.find(x => x.id === id)).filter(Boolean); }
 const nf = (v, d = 2) => v == null ? "–" : v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
 const eta = (ts) => ts ? Date.now() - Date.parse(ts) : Infinity;
-/* riga del torrente: livello, posizione rispetto alle soglie idrometriche, ora del dato o «dato fermo» */
+/* riga del Letimbro: livello, posizione rispetto alle soglie idrometriche, ora del dato o «dato fermo» */
 function rigaFiume(s) {
-  if (!s || s.level == null) return { t: ((M.allerta || {}).fiume || "Torrente") + ": dato non disponibile", fermo: true };
+  if (!s || s.level == null) return { t: "Letimbro: dato non disponibile", fermo: true };
   const e = eta(s.ts);
-  if (e > FERMO_MIN * 60000) return { t: ((M.allerta || {}).fiume || "Torrente") + ": dato fermo da " + durata(e) + " (ultimo alle " + hm(s.ts) + ")", fermo: true };
+  if (e > FERMO_MIN * 60000) return { t: "Letimbro: dato fermo da " + durata(e) + " (ultimo alle " + hm(s.ts) + ")", fermo: true };
   const pos = s.level >= s.liv2 ? "sopra la 2ª soglia" : s.level >= s.liv1 ? "sopra la 1ª soglia" : "sotto la 1ª soglia";
-  return { t: ((M.allerta || {}).fiume || "Torrente") + " a " + ((M.allerta || {}).stazione || "") + " " + nf(s.level) + " m · " + pos + " · ore " + hm(s.ts), fermo: false };
+  return { t: "Letimbro a Santuario " + nf(s.level) + " m · " + pos + " · ore " + hm(s.ts), fermo: false };
 }
 
 /* striscia della Home: sempre presente */
 async function striscia() {
   const s = $("#strip"); if (!s) return;
   let d = null; try { d = await allertaDati(); } catch (e) { }
-  let f = null; try { f = (await fT(AL.fiumi + "/latest?b=" + ((M.allerta || {}).bacino || ""), 15000).then(r => r.json())).stations.find(x => x.id === (M.allerta || {}).idStazione); } catch (e) { }
-  if (!$("#strip")) return;
-  const rf = rigaFiume(f), info = d && d.zone.B;
+  strisciaScrivi(d, undefined);                                    // 1.14 prima l'allerta, poi il torrente: una lettura lenta non blocca l'altra
+  let f = null; try { f = (await fT(AL.fiumi + "/latest?b=centa", 15000).then(r => r.json())).stations.find(x => x.id === "SANTU"); } catch (e) { }
+  strisciaScrivi(cacheAl || d, f || null);
+}
+window.addEventListener("allerta-nuova", () => { if ($("#al-b")) caricaAllerta(); else if ($("#strip")) striscia(); });
+function strisciaScrivi(d, f) {
+  const s = $("#strip"); if (!s) return;
+  const rf = f === undefined ? { t: "Torrente: lettura in corso…", fermo: false } : rigaFiume(f), info = d && d.zone.B;
   let cls, h, sub;
   if (!d || !info || !info.livello) {
     cls = "lv-nd"; h = "ALLERTA: DATO NON DISPONIBILE";
@@ -1270,6 +1129,24 @@ async function striscia() {
 }
 
 let zonaSel = "B", giornoSel = -1, oreFiume = 48, chiavePioggia = "h1";
+function scrAllerta() {
+  app.innerHTML = `<main class="scr"><div class="cnt" style="gap:16px">
+    <div class="hello"><img src="${LOGO}" alt=""><div style="flex:1"><h2>Allerta meteo</h2><div class="sub" style="margin:2px 0 0">Zona B · Savona e riviera centro · si aggiorna ogni ${AGG_MIN} minuti</div></div><button type="button" class="ib" id="agg" aria-label="Aggiorna">${ic("refresh")}</button></div>
+    <div class="note d">${ic("tel")}<span><b>Pericolo immediato? Chiama il 112.</b> Questa pagina riassume dati pubblici e non è un servizio di allerta: fanno fede AllertaLiguria e la Protezione Civile.</span></div>
+    <section class="card" id="c-al"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="kick">Protezione Civile · ARPAL Liguria</span><span class="hint" id="al-ts">caricamento…</span></div><div id="al-b"></div></section>
+    <section class="card" id="c-fi"><span class="kick">Torrente Letimbro</span><b style="font-size:18px">Letimbro a Santuario di Savona</b><div id="fi-b"><span class="hint">Caricamento dati…</span></div></section>
+    <section class="card" id="c-pi"><span class="kick">Pluviometri OMIRL</span><b style="font-size:18px">Pioggia nel quartiere</b><div id="pi-b"><span class="hint">Caricamento dati…</span></div></section>
+    <section class="card"><span class="kick">Canali ufficiali</span><b style="font-size:16px;line-height:22px">Per allerte, ordinanze e strade chiuse fanno fede questi canali</b>
+      <a class="rowl" href="${AL.fonte}" target="_blank" rel="noopener"><span><b>AllertaLiguria</b><small>allertaliguria.regione.liguria.it · zona B</small></span>${ic("next")}</a>
+      <div class="rowl"><span><b>Protezione civile Comune di Savona</b><small>Canale Telegram ufficiale: cerca «Protezione Civile Savona» su Telegram</small></span></div>
+      <a class="rowl" href="${HS}www.comune.savona.it" target="_blank" rel="noopener"><span><b>Comune di Savona</b><small>Albo pretorio, ordinanze e pannelli Infocity</small></span>${ic("next")}</a>
+      <a class="rowl" href="${HS}www.it-alert.gov.it" target="_blank" rel="noopener"><span><b>IT-alert</b><small>Avvisi di emergenza sul telefono</small></span>${ic("next")}</a>
+      <p class="hint" style="margin:0">Il Comitato non dà indicazioni sulla percorribilità delle strade né sulla sicurezza dei luoghi.</p></section>
+    <a class="btn s" href="tel:112">${ic("tel")} Chiama il 112</a>
+  </div>${nav("#allerta")}</main>`;
+  $("#agg").onclick = () => { fiume = null; pioggia = null; caricaAllerta(true); };
+  caricaAllerta();
+}
 async function caricaAllerta(forza) {
   const b = $("#al-b");
   try {
@@ -1331,7 +1208,7 @@ function grafico() {
   g += th(o, "#5A6B7A", "1ª soglia") + th(r, "#4C338C", "2ª soglia");
   const line = pts.map((p, i) => (i ? "L" : "M") + x(p[0].getTime()).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" ");
   const last = pts[pts.length - 1];
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Livello del ${esc((M.allerta || {}).fiume || "torrente")} a ${esc((M.allerta || {}).stazione || "")}, ultime ${oreFiume} ore">${g}<path d="${line} L${x(last[0].getTime()).toFixed(1)} ${H - B0} L${x(pts[0][0].getTime()).toFixed(1)} ${H - B0} Z" fill="#CFE3EA" opacity=".7"/><path d="${line}" fill="none" stroke="#1B6E8C" stroke-width="2"/><circle cx="${x(last[0].getTime())}" cy="${y(last[1])}" r="4" fill="#1B6E8C"/></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Livello del Letimbro a Santuario, ultime ${oreFiume} ore">${g}<path d="${line} L${x(last[0].getTime()).toFixed(1)} ${H - B0} L${x(pts[0][0].getTime()).toFixed(1)} ${H - B0} Z" fill="#CFE3EA" opacity=".7"/><path d="${line}" fill="none" stroke="#1B6E8C" stroke-width="2"/><circle cx="${x(last[0].getTime())}" cy="${y(last[1])}" r="4" fill="#1B6E8C"/></svg>`;
 }
 let pioggia = null;
 async function caricaPioggia() {
@@ -1350,6 +1227,20 @@ async function caricaPioggia() {
   $$("[data-k]", b).forEach(x => x.onclick = () => { chiavePioggia = x.dataset.k; caricaPioggia(); });
 }
 
+/* aggiornamento automatico dell'allerta ogni 10 minuti, con l'app aperta in Home, Allerta o Avvisi */
+setInterval(() => {
+  if (document.visibilityState !== "visible") return;
+  const h = location.hash.replace("#", "").split("/")[0] || "home";
+  if (h === "home" && $("#strip")) { cacheAl = null; striscia(); }
+  else if (h === "allerta" && $("#al-b")) { fiume = null; pioggia = null; caricaAllerta(true); }
+}, AGG_MIN * 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cacheAlT && Date.now() - cacheAlT > AGG_MIN * 60000 && $("#strip")) striscia(); });
+
+/* La segnalazione delle criticità esiste solo nell'App Cittadino Sperimentale. */
+
+/* ---------------- percorsi ---------------- */
+let HASH = "";
+function go(h) { h = String(h || "").replace(/^#/, ""); if (PORT) { HASH = h; route(); window.scrollTo(0, 0); } else location.hash = "#" + h; }
 /* ---------------- QR (codifica byte, correzione M), sul telefono: nessun dato esce dall'app ----------------
    Riduzione dell'algoritmo pubblico di Project Nayuki (licenza MIT). */
 const QR = (() => {
@@ -1415,756 +1306,236 @@ const QR = (() => {
   return { make, svg };
 })();
 
+/* ================= 1.7 TESSERE nell'App Cittadino (grafica Figma: «Le mie tessere», sezioni 1, 5, 6 e 8) =================
+   Inserito in tutte le costruzioni dell'App Cittadino (non nel Portale, dove le pagine non si aprono).
+   Tessera aderente e tessera volontario: si aggiungono con il codice di attivazione (azione pubblica «tessera_attiva»),
+   si mostrano con il QR, si possono cancellare. La tessera aderente per ora non dà altre funzioni nell'app; la tessera
+   volontario apre la pagina «Volontari dell'Albo», dove si risponde agli avvisi del Comitato con la disponibilità e un testo. */
+const LOGO_B = "logo-bianco.png";
+/* ---------- pezzi comuni (stile Figma) ---------- */
+/* pagina: g = fondo grigio (#F6F7F9) come le voci del menu, altrimenti bianco come i passaggi */
+let NAVF = (on) => nav(on === "#tessere" ? "#profilo" : on), TES_BACK = "#profilo";      // il Prototipo usa il suo menu
+const pagina = (corpo, navOn, g) => { app.innerHTML = `<main class="scr ps${g ? " g" : ""}"><div class="pc">${corpo}</div>${navOn === false ? "" : NAVF(navOn)}</main>`; window.scrollTo(0, 0); };
+const titolo = (t, s) => `<div class="pzh"><h1>${esc(t)}</h1>${s ? `<p>${esc(s)}</p>` : ""}</div>`;
+const testata = (t, s, back) => `<div class="pzt"><a class="pbk" href="${back}" aria-label="Indietro">${ic("back")}</a><div><h1>${esc(t)}</h1>${s ? `<p>${esc(s)}</p>` : ""}</div></div>`;
+const sez = (t) => `<h2 class="psz">${esc(t)}</h2>`;
+const nota = (t, tono) => `<div class="pno${tono ? " " + tono : ""}">${t}</div>`;
+/* righe: { h: href | b: id pulsante, i: icona, bg/col: colori dell'icona, t, s, rosso, chev } */
+function righe(L) {
+  return `<div class="prc">${L.map(r => {
+    const tag = r.h ? `a href="${r.h}"` : r.b ? `button type="button" id="${r.b}"` : `div style="cursor:default"`, fine = r.h ? "a" : r.b ? "button" : "div";
+    return `<${tag} class="prr"><span class="pri" style="${r.sw ? "background:none;" : r.bg ? "background:" + r.bg + ";" : ""}${r.col ? "color:" + r.col : ""}">${r.sw ? `<i style="background:${r.sw}"></i>` : ic(r.i)}</span><span class="prt"><b${r.rosso ? ' class="ro"' : ""}>${esc(r.t)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ""}</span>${r.pill || ""}${r.chev === false ? "" : ic("next", "prch")}</${fine}>`;
+  }).join("")}</div>`;
+}
+const pill = (t, tono) => `<span class="ppl ${tono || ""}">${esc(t)}</span>`;
+const dati = (L) => `<div class="pdt">${L.filter(r => r[1] !== "" && r[1] != null).map(([k, v, raw]) => `<div><span>${esc(k)}</span>${raw ? v : `<b>${esc(v)}</b>`}</div>`).join("")}</div>`;
+const ricevuta = (L) => `<div class="prv">${L.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+const pFatto = (t, s, grigio) => `<div class="pok"><span class="pokc${grigio ? " gr" : ""}"><i>${ic("check")}</i></span><h1>${esc(t)}</h1>${s ? `<p>${esc(s)}</p>` : ""}</div>`;
+const dIt = (d) => { const s = String(d || ""); const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + "/" + m[2] + "/" + m[1] : s.slice(0, 10); };
+const pOra = () => new Date().toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " ·");
+const profilo = () => ls.get("profilo", {}) || {};
 
-/* aggiornamento automatico dell'allerta ogni 10 minuti e dei dati al ritorno nell'app */
-setInterval(() => {
-  if (document.visibilityState !== "visible" || !KEY) return;
-  const h = location.hash.replace("#", "").split("/")[0] || "home";
-  if (h === "home" && $("#strip")) { cacheAl = null; striscia(); }
-  else if (h === "allerta" && $("#al-b")) { fiume = null; pioggia = null; caricaAllerta(true); critAllerta(); }
-}, AGG_MIN * 60000);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || !KEY) return;
-  if (Date.now() - (SYNC.t || 0) > 5 * 60000) sincronizza().then(ok => { const h = location.hash.replace("#", "") || "home"; if (ok && (h === "home" || h === "assegnate" || h === "documenti")) route(); });
-});
-window.addEventListener("online", () => { if (KEY) sincronizza(); });
-
-/* ---------------- 1.3 riunioni del Direttivo e Tavoli tematici (regole di lavoro: Regolamento interno in bozza) ----------------
-   Dall'archivio arrivano le sedute del Direttivo, le richieste di convocazione e i Tavoli. Qui ogni componente risponde alla
-   convocazione (Ci sono · In video · Non posso, con il motivo che arriva al Segretario), firma le richieste di convocazione
-   (un terzo dei componenti) e vede i propri Tavoli. Referente e vice possono convocare il Tavolo; il resoconto (modulo VTA)
-   si scrive dal Gestionale. Convocare il Direttivo, registrare presenze e decisioni resta ai Coordinatori. */
-let TV = ls.get("tavoli", null);
-async function tavoliScarica() {
-  try { const j = await call("tavoli_list", {}, 30000);
-    TV = { tavoli: j.tavoli || [], sedute: j.sedute || [], richieste: j.richieste || [], direttivo: j.direttivo || [], soglia: j.soglia || 1, regole: j.regole || {}, coordinatore: !!j.coordinatore, t: Date.now() };
-    ls.set("tavoli", TV); } catch (e) { if (!(e instanceof ErrRete)) TV = TV || null; }
-  return TV;
+/* ---------- tessere sul telefono ---------- */
+function telefonoId() { let d = ls.get("telefono", ""); if (!d) { const a = new Uint8Array(16); crypto.getRandomValues(a); d = "T" + Array.from(a, b => b.toString(16).padStart(2, "0")).join(""); ls.set("telefono", d); } return d; }
+const tessere = () => ls.get("tessere", []) || [];
+const salvaTessere = (l) => ls.set("tessere", l);
+const attiva = (t) => t && (t.stato === "Attiva" || t.stato === "Cancellazione richiesta");
+const tesAderente = () => tessere().find(t => t.tipo === "aderente" && attiva(t));
+async function pubblica(azione, dati) {
+  if (!API) throw new Error("Indirizzo dell'archivio mancante in config.js.");
+  let r;
+  try { r = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ action: azione, telefono: telefonoId() }, dati)) }).then(x => x.json()); }
+  catch (e) { const x = new Error("Connessione non disponibile: riprova quando sei in rete."); x.rete = true; throw x; }
+  if (!r || !r.ok) throw new Error((r && r.error) || "L'archivio non ha accettato la richiesta.");
+  return r;
 }
-const mieiTavoli = () => (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso" && (t.ruolo || t.membro || (OP && String(t.nucleo || "").includes(OP.nome))));
-const dtSed = (s) => { const g = giorno(s.data); if (!g) return null; const [h, m] = String(s.ora || "0:0").split(":"); g.setHours(+h || 0, +m || 0); return g; };
-const quandoSed = (s) => { const d = dtSed(s); return d ? d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + (s.ora ? ", ore " + s.ora : "") : "—"; };
-function prossimaSeduta() {
-  const ora = Date.now() - 3 * 36e5;
-  return (TV && TV.sedute || []).filter(s => s.stato === "Convocata" || s.stato === "In corso").filter(s => (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b))[0] || null;
+async function aggiornaTessere() {
+  const l = tessere(); let cambio = false;
+  for (const t of l) { try { const r = await pubblica("tessera_stato", { codice: t.codice }); if (r.tessera.stato !== t.stato || r.tessera.qr !== t.qr) { Object.assign(t, r.tessera); cambio = true; } } catch (e) { } }
+  if (cambio) salvaTessere(l);
+  return cambio;
 }
-const PL_RISP = { "Ci sono": "pv", "In video": "pb", "Non posso": "pa" };
-const PL_SED = { Bozza: "pg", Convocata: "pb", "In corso": "pa", Chiusa: "pv", "Richiesta in firma": "pa", "Richiesta completa": "pr2", "Richiesta evasa": "pv" };
-const plx = (t, c) => `<span class="pl ${c || "pg"}">${esc(t)}</span>`;
-function bannerSeduta(s) {
-  const d = dtSed(s), mia = s.mia;
-  return `<a class="spo" href="#riunione/${encodeURIComponent(s.id)}" id="spo-sed"><span class="k">RIUNIONE DEL DIRETTIVO · CONVOCATA${s.tipo === "Urgente" ? " · URGENTE" : ""}</span><div class="row"><div class="tile"><small>${esc(d.toLocaleDateString("it-IT", { weekday: "short" }).toUpperCase())}</small><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString("it-IT", { month: "short" }).toUpperCase())}</small></div>
-    <div><b style="font-size:18px;line-height:24px;display:block">${esc(d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</b><span style="font-size:13px;opacity:.9">${s.ora ? "Ore " + esc(s.ora) + " · " : ""}seduta n. ${esc(s.numero)} · ${s.odg.length} ${s.odg.length === 1 ? "punto" : "punti"} all'ordine del giorno</span></div></div>
-    <div class="ft"><span>${mia ? "Hai risposto: " + esc(mia.r) : "Rispondi: ci sei?"}</span><span>${ic("next")}</span></div></a>`;
+const TT = { aderente: { k: "ADERENTE", c: "ade", tit: "Tessera aderente", sw: "#8B1E1E", sub: "Assemblee, sportello e consultazioni", grande: "TESSERA ADERENTE" },
+             volontario: { k: "VOLONTARIO", c: "vol", tit: "Tessera volontario", sw: "#0B4D2E", sub: "Attività dell'Albo dei Volontari", grande: "TESSERA VOLONTARIO" },
+             esterno: { k: "ESTERNO", c: "est", tit: "Tessera partecipante esterno", sw: "#4B2E6B", sub: "Solo per i Tavoli tematici", grande: "PARTECIPANTE ESTERNO" } };
+const tt = (t) => TT[t.tipo] || TT.aderente;
+/* tessera «mini» 343×215 (Figma: Tessera/Aderente – mini, Tessera/Volontario – mini) */
+function carta(t, extra) {
+  const T = tt(t), chiusa = !attiva(t);
+  const riga = t.tipo === "volontario" ? "Albo dei Volontari · nell'Albo dal " + dIt(t.dal) : t.tipo === "esterno" ? (t.ruolo ? t.ruolo + " · " : "") + "Tavoli tematici dal " + dIt(t.dal) : (t.zona ? "Zona " + t.zona + " · " : "") + "aderente dal " + dIt(t.dal);
+  return `<div class="tc ${T.c}${chiusa ? " chiusa" : ""}${extra ? " " + extra : ""}"><i class="tc-l"></i><i class="tc-g"></i>
+    <img class="tc-logo" src="${LOGO_B}" alt=""><span class="tc-k1">COMITATO TERRITORIALE</span><span class="tc-k2">Lavagnola &amp; limitrofi · Savona</span>
+    <span class="tc-tipo">${T.k}</span><b class="tc-cod">${esc(t.codice)}</b><span class="tc-n">${esc(t.nome)}</span><span class="tc-s">${esc(riga)}</span>
+    ${chiusa ? `<span class="tc-st">${esc(t.stato)}</span>` : ""}</div>`;
 }
-function bloccoTavoli(senza) {
-  const M = mieiTavoli();
-  if (!M.length) return "";
-  return `<section class="sec"><div class="lbl" style="display:flex;justify-content:space-between">I miei Tavoli ${senza ? "" : `<a class="lbl-a" href="#riunioni">Riunioni</a>`}</div>${M.map(t => {
-    const r = t.relazione || {}, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
-    return `<a class="li pr" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || "Nucleo stabile")}</small><b>${esc(t.nome)}</b>
-      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"}</em>${t.stato !== "Attivo" ? plx(t.stato) : r.scaduta ? plx("Relazione scaduta", "pr2") : r.giorni == null ? plx("Nessun resoconto", "pa") : plx("Relazione entro " + r.mancano + " gg", r.mancano <= 7 ? "pa" : "pv")}</span></span>${ic("next")}</a>`; }).join("")}</section>`;
-}
-/* elenco riunioni del Direttivo e richieste di convocazione */
-function scrRiunioni() {
-  const S0 = (TV && TV.sedute || []).filter(s => s.stato !== "Bozza"), ora = Date.now() - 3 * 36e5;
-  const prossime = S0.filter(s => /Convocata|In corso/.test(s.stato) && (dtSed(s) || 0) >= ora).sort((a, b) => dtSed(a) - dtSed(b));
-  const passate = S0.filter(s => !prossime.includes(s)).sort((a, b) => dtSed(b) - dtSed(a)).slice(0, 12);
-  const R = (TV && TV.richieste || []).filter(r => r.stato !== "Richiesta evasa");
-  const rigaS = (s) => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Seduta n. ${esc(s.numero)}${s.tipo === "Urgente" ? " · urgente" : ""}</small><b>${esc(quandoSed(s))}</b>
-    <span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : /Convocata/.test(s.stato) ? `<span class="pl pr2">Da rispondere</span>` : ""}</span></span>${ic("next")}</a>`;
-  app.innerHTML = `<main class="scr">${topbar("Riunioni del Direttivo", "#direttivo", `<button type="button" class="ib" id="rn-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
-    ${lgTop("logoDirettivo")}
-    ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare le convocazioni.</p>` : ""}
-    <section class="sec"><div class="lbl">Prossime sedute</div>${prossime.length ? prossime.map(rigaS).join("") : `<p class="hint">Nessuna seduta convocata. Il Direttivo si riunisce di norma una volta al mese e comunque almeno ogni due mesi.</p>`}</section>
-    ${mieiTavoli().length ? bloccoTavoli(true) : ""}
-    <section class="sec"><div class="lbl">Richieste di convocazione</div>${R.map(r => { const f = (r.rich_firme || []).some(x => OP && x.nome === OP.nome);
-      return `<div class="li" style="display:block"><small>${plx(r.stato, PL_SED[r.stato])} ${(r.rich_firme || []).length} ${(r.rich_firme || []).length === 1 ? "firma" : "firme"} su ${esc(r.soglia)}${r.entro ? " · da convocare entro il " + esc(r.entro) : ""}</small><b style="display:block;margin:4px 0">${esc(r.rich_arg)}</b>${r.motivo ? `<p class="sub" style="margin:0 0 6px">${esc(r.motivo)}</p>` : ""}
-        ${r.stato === "Richiesta in firma" ? (f ? `<span class="hint">Hai già firmato.</span>` : `<button type="button" class="btn s2" data-firma="${esc(r.id)}">Firma anch'io</button>`) : ""}</div>`; }).join("")}
-      <button type="button" class="btn t" id="rn-chiedi">Chiedi la convocazione del Direttivo</button>
-      <span class="hint">Se lo chiede almeno un terzo dei componenti${TV ? " (" + TV.soglia + " su " + TV.direttivo.filter(o => !o.invitato).length + ")" : ""}, i Coordinatori convocano il Direttivo entro 20 giorni (art. 9 del Regolamento comunale).</span></section>
-    ${passate.length ? `<section class="sec"><div class="lbl">Sedute passate</div>${passate.map(rigaS).join("")}</section>` : ""}
-  </div>${nav("")}</main>`;
-  $("#rn-agg").onclick = async () => { await tavoliScarica(); scrRiunioni(); };
-  $$("[data-firma]").forEach(b => b.onclick = async () => { b.disabled = true; try { const j = await call("seduta_richiesta", { id: b.dataset.firma }); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Firmata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); } catch (e) { b.disabled = false; toast(e.message); } });
-  $("#rn-chiedi").onclick = () => {
-    const o = modale(`<h2>Chiedi la convocazione</h2><p class="sub">La firmi tu per primo; gli altri componenti la vedono qui e possono firmarla.</p>
-      <div class="f"><label for="rc-arg">Argomento da trattare <span class="req">*</span></label><input class="in" id="rc-arg" maxlength="200"></div>
-      <div class="f"><label for="rc-mot">Motivo</label><textarea class="in" id="rc-mot" rows="3" maxlength="1000"></textarea></div>
-      <button type="button" class="btn p" id="rc-ok">Firma e invia</button><button type="button" class="btn t" id="rc-no">Annulla</button>`);
-    o.querySelector("#rc-no").onclick = chiudiModale;
-    o.querySelector("#rc-ok").onclick = async (e) => { e.target.disabled = true;
-      try { const j = await call("seduta_richiesta", { argomento: $("#rc-arg").value.trim(), motivo: $("#rc-mot").value.trim() }); chiudiModale(); toast(j.completa ? "Richiesta completa: i Coordinatori sono avvisati." : "Richiesta inviata: " + j.firme + (j.firme === 1 ? " firma" : " firme") + " su " + j.soglia + "."); await tavoliScarica(); scrRiunioni(); }
-      catch (x) { e.target.disabled = false; toast(x.message); } };
-  };
-}
-/* una seduta (del Direttivo o di un Tavolo): ordine del giorno, risposta, chi c'è */
-function trovaSeduta(id) { if (!TV) return null; const s = (TV.sedute || []).find(x => x.id === id); if (s) return s; for (const t of TV.tavoli || []) { const x = (t.sedute || []).find(y => y.id === id); if (x) return Object.assign({ tavolo: t }, x); } return null; }
-function scrSeduta(id) {
-  const s = trovaSeduta(id);
-  if (!s) { app.innerHTML = `<main class="scr">${topbar("Riunione", "#riunioni")}<div class="cnt"><p class="hint">Seduta non trovata. Tocca Aggiorna nella pagina delle riunioni.</p></div>${nav("")}</main>`; return; }
-  const tav = s.tavolo, back = tav ? "#tavolo/" + encodeURIComponent(tav.id) : "#riunioni", R = s.risposte || {}, aperta = /Convocata|In corso/.test(s.stato);
-  const persone = tav ? [tav.referente, tav.vice].filter(Boolean).map(n => ({ nome: n, ruolo: n === tav.referente ? "Referente" : "Vice" })) : (TV.direttivo || []);
-  const cnt = (k) => Object.values(R).filter(x => x.r === k).length;
-  app.innerHTML = `<main class="scr">${topbar(tav ? "Riunione del Tavolo" : "Riunione del Direttivo", back, "", tav ? tav.nome : "Seduta n. " + s.numero)}<div class="cnt">
-    <div class="spo" style="cursor:default"><span class="k">${tav ? "TAVOLO " + esc(tav.nome.toUpperCase()) : "CONSIGLIO DIRETTIVO"} · ${esc(s.stato.toUpperCase())}${s.tipo === "Urgente" ? " · URGENTE" : ""}</span>
-      <b style="font-size:19px;line-height:25px;display:block;margin-top:6px">${esc(quandoSed(s))}</b><span style="font-size:13.5px;opacity:.92">${esc([s.luogo, s.modalita].filter(Boolean).join(" · "))}</span>
-      ${s.tipo === "Urgente" && s.motivo ? `<span style="display:block;font-size:13px;margin-top:6px">Motivo dell'urgenza: ${esc(s.motivo)}</span>` : ""}
-      ${s.link ? `<div class="ft"><a href="${esc(s.link)}" target="_blank" rel="noopener" style="color:#fff;font-weight:700">Apri il collegamento video</a><span>${ic("next")}</span></div>` : ""}</div>
-    <section class="sec"><div class="lbl">Ordine del giorno</div><ol class="odg">${(s.odg || []).map(p => `<li>${esc(p)}</li>`).join("")}</ol>${s.aperta ? `<span class="hint">Seduta aperta: gli aderenti possono assistere senza voto.</span>` : ""}</section>
-    <div id="sd-all"></div>
-    ${aperta ? `<section class="sec" id="risp"><div class="lbl">Ci sei?</div><div class="chips" role="group" aria-label="La tua risposta">${["Ci sono", "In video", "Non posso"].map(k => `<button type="button" class="chip" data-r="${k}" aria-pressed="${!!(s.mia && s.mia.r === k)}">${k}</button>`).join("")}</div>
-      <div class="f" id="mot-f" ${s.mia && s.mia.r === "Non posso" ? "" : "hidden"}><label for="mot">Motivo dell'assenza <span class="req">*</span></label><input class="in" id="mot" maxlength="300" value="${esc(s.mia && s.mia.motivo || "")}" placeholder="Arriva al Segretario"><button type="button" class="btn p" id="mot-ok" style="margin-top:8px">Invia la risposta</button></div>
-      ${s.mia ? `<span class="hint">Hai risposto «${esc(s.mia.r)}» il ${esc(String(s.mia.t || "").slice(0, 16))}. Puoi cambiare risposta fino alla seduta.</span>` : `<span class="hint">La risposta arriva ai Coordinatori e serve a sapere se ci sarà il numero legale.</span>`}</section>` : ""}
-    <section class="sec"><div class="lbl">${aperta ? `Risposte · ${cnt("Ci sono")} ci sono · ${cnt("In video")} in video · ${cnt("Non posso")} non ${cnt("Non posso") === 1 ? "può" : "possono"}` : "Presenze"}</div>
-      ${persone.map(p => { const r = R[p.nome], pr = (s.presenze || {})[p.nome];
-        return `<div class="li"><span class="av" style="width:38px;height:38px;font-size:13px">${esc(iniziali(p.nome))}</span><span style="flex:1;min-width:0"><b>${esc(p.nome)}</b><small style="display:block;color:var(--muted)">${esc(p.ruolo || "")}</small></span>${s.stato === "Chiusa" ? plx(pr || "—", /Presente|Collegato/.test(pr) ? "pv" : pr === "Assente" ? "pr2" : "pa") : r ? plx(r.r, PL_RISP[r.r]) : plx("Nessuna risposta")}</div>`; }).join("")}</section>
-    <div class="note">${ic("shield")}<span>${tav ? "Aderenti e volontari del nucleo vengono avvisati dal Referente." : "Presenze, numero legale e verbale li registrano i Coordinatori nel Gestionale. La seduta è valida con la maggioranza dei componenti e almeno un Coordinatore."}</span></div>
-  </div>${nav("")}</main>`;
-  const al = APPUNTI.allegatiSeduta(s); if (al) $("#sd-all").append(al);                                   // 1.13 appunti allegati alla convocazione
-  const manda = async (r, b) => { if (b) b.disabled = true;
-    try { await call("seduta_risposta", { id: s.id, risposta: r, motivo: r === "Non posso" ? $("#mot").value.trim() : "" }); toast("Risposta inviata: " + r + "."); await tavoliScarica(); scrSeduta(id); }
-    catch (e) { if (b) b.disabled = false; toast(e.message); } };
-  $$("[data-r]").forEach(b => b.onclick = () => { if (b.dataset.r === "Non posso") { $("#mot-f").hidden = false; $("#mot").focus(); $$("[data-r]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; } manda(b.dataset.r, b); });
-  const mo = $("#mot-ok"); if (mo) mo.onclick = () => manda("Non posso", mo);
-}
-/* un Tavolo: pratiche, riunioni, resoconti e proposte; Referente e vice convocano */
-function scrTavolo(id) {
-  const t = (TV && TV.tavoli || []).find(x => x.id === id);
-  if (!t) { app.innerHTML = `<main class="scr">${topbar("Tavolo", "#home")}<div class="cnt"><p class="hint">Tavolo non trovato. Tocca Aggiorna nella Home.</p></div>${nav("")}</main>`; return; }
-  const r = t.relazione || {}, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a));
-  const dentro = sonoNelTavolo(t), mr = t.mia_richiesta, RQ = (t.richieste || []).filter(x => x.stato === "In attesa"), INO = t.inoltri || [], SC = t.schede || [];
-  app.innerHTML = `<main class="scr">${topbar(t.nome, "#tavoli", "", t.ruolo ? "Sei " + t.ruolo : dentro ? "Fai parte del Tavolo" : "Tavolo tematico")}<div class="cnt">
-    <div class="card" style="padding:16px"><div class="tvh">${t.logo ? `<button type="button" class="tvl-z" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t, "l")}<span class="tvl-zi" aria-hidden="true">${ic("search")}</span></button>` : logoTav(t, "l")}<span><b>${esc(t.nome)}</b><small class="sub">${esc(t.materia || "")}</small></span></div>
-      <p style="margin:6px 0 0;font-size:14px">Referente <b>${esc(t.referente || "—")}</b>${t.vice ? " · vice <b>" + esc(t.vice) + "</b>" : ""}</p>
-      ${t.nucleo ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
-      ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
-      <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
-    ${!OSPITE() && !dentro && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<div class="note">${ic("clock")}<span>Hai chiesto di entrare il ${esc(String(mr.t || "").slice(0, 10))}: decidono il Referente o il vice.</span></div>` : `<button type="button" class="btn p" id="tv-entra">${ic("persone")} Chiedi di entrare nel Tavolo</button>${mr && mr.stato === "Non accolta" ? `<span class="hint">La richiesta precedente non è stata accolta${mr.nota ? ": " + esc(mr.nota) : ""}.</span>` : ""}`) : ""}
-    ${t.guida && t.stato === "Attivo" ? `<div class="tva"><button type="button" class="btn p" id="tv-conv">${ic("cal")} Convoca una riunione</button><a class="btn s2" href="#tavolo/${encodeURIComponent(t.id)}/resoconto">${ic("doc")} Scrivi il resoconto</a><a class="btn s2" href="#progetti/${encodeURIComponent(t.id)}/nuovo">${ic("proposta")} Nuovo progetto</a></div>` : ""}
-    ${t.guida && RQ.length ? `<section class="sec"><div class="lbl">Chiedono di entrare · ${RQ.length}</div>${RQ.map(r => `<div class="li" style="display:block"><b>${esc(r.nome)}</b><span class="meta"><em>${esc({ Aderente: "Aderente", Volontario: "Volontario dell'Albo", Esterno: "Partecipante esterno" + (r.ente ? " (" + r.ente + ")" : "") }[r.tipo] || r.ruolo || "Nucleo stabile")} · ${esc(String(r.t || "").slice(0, 10))}</em></span>${r.motivo ? `<p style="margin:6px 0 0;font-size:13.5px">${esc(r.motivo)}</p>` : ""}
-      <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
-    ${t.guida && INO.length ? `<section class="sec"><div class="lbl">Inoltrate dai componenti · da valutare</div>${INO.map(x => `<div class="li" style="display:block"><a href="#pratica/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit"><small>${esc(x.id)} · da ${esc(x.da)}</small><b style="display:block">${esc(x.oggetto || "(senza oggetto)")}</b></a>
-      ${t.stato === "Attivo" ? `<button type="button" class="btn s2" style="margin-top:8px" data-prendi="${esc(x.id)}">Assegna al Tavolo</button>` : ""}</div>`).join("")}</section>` : ""}
-    <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
-    <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
-    <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
-      ${t.guida ? `<span class="hint">Le proposte scritte nel resoconto vanno da sole al Direttivo. Firma e trasmissione al Segretario dal Gestionale.</span>` : ""}</section>
-    <section class="sec"><div class="lbl">Progetti del Tavolo · ${SC.length}</div>${OSPITE() ? (SC.length ? SC.map(x => `<a class="li pr" href="#pratica/${encodeURIComponent(x.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><small>${esc(x.id)}${x.zona ? " · " + esc(x.zona) : ""}</small><b>${esc(x.titolo)}</b></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun progetto.</p>`)
-      : `<a class="li pr" id="tv-prg" href="#progetti/${encodeURIComponent(t.id)}"><span class="ic c-ver">${ic("proposta")}</span><span style="flex:1;min-width:0"><b>Apri i progetti</b><span class="meta"><em>Dall'idea ai risultati: chi fa che cosa, ed entro quando</em></span></span>${ic("next")}</a>`}</section>
-    ${OSPITE() ? "" : `<div id="tv-app"></div>`}
-    <section class="sec"><div class="lbl">Proposte al Direttivo</div>${(t.proposte || []).length ? t.proposte.map(p => `<div class="li" style="display:block"><small>${plx(p.stato, { Approvata: "pv", Respinta: "pr2", Rinviata: "pb" }[p.stato] || "pa")}</small><b style="display:block;margin-top:4px">${esc(p.titolo)}</b>${p.motivo ? `<span class="sub">${esc(p.motivo)}</span>` : ""}</div>`).join("") : `<p class="hint">Nessuna proposta. Decide il Direttivo; il Tavolo non scrive al Comune.</p>`}</section>
-  </div>${nav("")}</main>`;
-  const ta = $("#tv-app"); if (ta) ta.append(APPUNTI.perTavolo(t, t.guida && t.stato === "Attivo", async () => { await tavoliScarica(); scrTavolo(t.id); }));
-  const b = $("#tv-conv"); if (b) b.onclick = () => convocaTavolo(t);
-  const be = $("#tv-entra"); if (be) be.onclick = () => chiediIngresso(t, () => scrTavolo(t.id));
-  $$("[data-acc]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.acc, true, x.dataset.tp));
-  $$("[data-rif]").forEach(x => x.onclick = () => decidiIngresso(t, x.dataset.rif, false, x.dataset.tp));
-  $$("[data-prendi]").forEach(x => x.onclick = () => { x.disabled = true; prendiInoltro(t, x.dataset.prendi); });
-}
-function convocaTavolo(t) {
-  const d = new Date(Date.now() + 3 * 864e5), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  const odg = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).map(p => p.id + " · " + (p.oggetto || "")), attesa = (t.appunti || []).filter(p => p.attesa);
-  odg.push(...attesa.map(p => p.punto));                                                                   // 1.13 gli appunti inoltrati entrano da soli
-  const o = modale(`<h2>Convoca il Tavolo</h2><p class="sub">${esc(t.nome)}: l'e-mail arriva a Referente, vice e componenti del Direttivo nel nucleo.</p>
-    <div class="f"><label for="cv-d">Giorno</label><input class="in" type="date" id="cv-d" value="${iso}"></div>
-    <div class="f"><label for="cv-o">Ora</label><input class="in" type="time" id="cv-o" value="18:00"></div>
-    <div class="f"><label for="cv-l">Luogo</label><input class="in" id="cv-l" value="${esc(M.luogoSedute || "")}"></div>
-    <div class="f"><label for="cv-g">Ordine del giorno (un punto per riga)</label><textarea class="in" id="cv-g" rows="${attesa.length ? 7 : 4}">${esc(odg.concat("Varie ed eventuali").join("\n"))}</textarea>${attesa.length ? `<span class="hint">${attesa.length === 1 ? "L'appunto inoltrato parte allegato in PDF. Se cancelli la sua riga resta" : "I " + attesa.length + " appunti inoltrati partono allegati in PDF. Se cancelli la riga di un appunto, resta"} in attesa per la prossima riunione.</span>` : ""}</div>
-    <button type="button" class="btn p" id="cv-ok">Invia la convocazione</button><button type="button" class="btn t" id="cv-no">Annulla</button>`);
-  o.querySelector("#cv-no").onclick = chiudiModale;
-  o.querySelector("#cv-ok").onclick = async (e) => { e.target.disabled = true;
-    try { const j = await call("seduta_salva", { invia: true, seduta: { organo: "Tavolo " + t.id, tipo: "Ordinaria", data: $("#cv-d").value, ora: $("#cv-o").value, luogo: $("#cv-l").value.trim(), modalita: "In presenza", odg: $("#cv-g").value.split("\n").map(x => x.trim()).filter(Boolean), appunti_no: attesa.filter(p => !$("#cv-g").value.includes(p.id)).map(p => p.id) } }, 120000);
-      chiudiModale(); toast("Riunione n. " + j.numero + " convocata" + (j.appunti ? ", con " + j.appunti + (j.appunti === 1 ? " appunto allegato" : " appunti allegati") : "") + "."); await tavoliScarica(); scrTavolo(t.id); }
-    catch (x) { e.target.disabled = false; toast(x.message); } };
+/* tessera grande con QR (Figma: Tessera/Aderente – dettaglio con QR) */
+function cartaQr(t) {
+  const T = tt(t);
+  return `<div class="tq ${T.c}"><i class="tc-l"></i><i class="tc-g"></i><i class="tq-n nl"></i><i class="tq-n nr"></i>
+    <div class="tq-h"><img src="${LOGO_B}" alt=""><span><b>COMITATO TERRITORIALE</b><small>Lavagnola – Santuario – Montemoro<br>Cantagalletto – Marmorassi · Savona</small></span></div>
+    <h2>${T.grande}</h2>
+    <div class="tq-r"><div><small>NOME</small><b>${esc(t.nome)}</b></div><div class="dx"><small>${t.tipo === "esterno" ? "ENTE" : "ZONA"}</small><b>${esc((t.tipo === "esterno" ? t.ruolo : t.zona) || "—")}</b></div></div>
+    <div class="tq-r"><div><small>CODICE</small><b>${esc(t.codice)}</b></div></div>
+    <div class="tq-r"><div><small>${t.tipo === "volontario" ? "NELL'ALBO DAL" : t.tipo === "esterno" ? "AI TAVOLI DAL" : "ADERENTE DAL"}</small><b>${esc(dIt(t.dal))}</b></div><div class="dx"><small>STATO</small><b>${esc(t.stato)}</b></div></div>
+    <p>${t.tipo === "volontario" ? "Mostra il QR al referente dell'attività." : t.tipo === "esterno" ? "Mostra il QR al Referente del Tavolo." : "Mostra il QR allo sportello, in assemblea e al ritiro delle schede."} Il codice non contiene dati personali.</p>
+    <div class="tq-qr">${t.qr ? QR.svg(t.qr, 4) : ""}</div></div>`;
 }
 
-/* ---------------- 1.5 condividere l'App Cittadino: QR ingrandito, link e messaggio pronto ---------------- */
-const APP_CIT_ = () => CFG.appCittadino || M.appCittadino || "";
-const MSG_CIT_ = () => "Ciao! Il " + M.nome + " ha un'app per segnalare i problemi del quartiere, fare proposte e ricevere gli avvisi e l'allerta meteo. Si installa da qui:";
-async function copiaLink() { try { await navigator.clipboard.writeText(APP_CIT_()); toast("Link copiato."); } catch (e) { toast("Copia non riuscita: tieni premuto sul link per copiarlo."); } }
-function scrCondividi() {
-  const q = QR.svg(APP_CIT_(), 8), m = encodeURIComponent(MSG_CIT_() + " " + APP_CIT_());
-  app.innerHTML = `<main class="scr">${topbar("Condividi l'App Cittadino", "#menu", "", "Fai installare l'app ai cittadini")}<div class="cnt cnd">
-    <div class="cnd-a">
-      <div class="cnd-qr"><span class="k">APP CITTADINO · ${esc(String(M.breve).toUpperCase())}</span><div class="qrbig" id="cnd-qr">${q}</div>
-        <div class="cnd-link"><span id="cnd-url">${esc(APP_CIT_())}</span><button type="button" class="ib" id="cnd-cp" aria-label="Copia il link">${ic("copia")}</button></div>
-        <p class="hint" style="text-align:center;margin:0">Inquadra con la fotocamera: si apre l'App Cittadino, da installare sul telefono.</p></div>
-      <a class="btn p" href="#condividi-qr" id="cnd-full">Mostra il QR a schermo intero</a>
-      ${navigator.share ? `<button type="button" class="btn s2" id="cnd-share">${ic("share")} Condividi il link…</button>` : ""}
-    </div>
-    <div class="cnd-b">
-      <div class="lbl">Altri modi per condividerla</div>
-      <a class="li pr" href="https://wa.me/?text=${m}" target="_blank" rel="noopener" id="cnd-wa"><span class="ic c-ver">${ic("invio")}</span><span style="flex:1"><b>WhatsApp</b><span class="meta">Messaggio pronto con il link</span></span>${ic("next")}</a>
-      <a class="li pr" href="sms:?&body=${m}" id="cnd-sms"><span class="ic c-blu">${ic("tel")}</span><span style="flex:1"><b>SMS</b><span class="meta">Per chi non usa WhatsApp</span></span>${ic("next")}</a>
-      <a class="li pr" href="mailto:?subject=${encodeURIComponent("App Cittadino del " + M.breve)}&body=${m}" id="cnd-mail"><span class="ic c-ara">${ic("mail")}</span><span style="flex:1"><b>E-mail</b><span class="meta">Oggetto e testo già scritti</span></span>${ic("next")}</a>
-      <button type="button" class="li pr" id="cnd-cp2"><span class="ic c-vio">${ic("copia")}</span><span style="flex:1;text-align:left"><b>Copia il link</b><span class="meta">Da incollare in gruppi, social o sul sito</span></span>${ic("next")}</button>
-      <button type="button" class="li pr" id="cnd-loc"><span class="ic c-ros">${ic("doc")}</span><span style="flex:1;text-align:left"><b>Locandina A4 con il QR</b><span class="meta">Da stampare o salvare in PDF per bacheche e negozi</span></span>${ic("next")}</button>
-      <div class="cnd-msg"><small>MESSAGGIO PRONTO</small><p>${esc(MSG_CIT_())} ${esc(APP_CIT_())}</p></div>
-      <div class="note ok2">${ic("shield")}<span>Il QR e il link aprono solo l'App Cittadino: non contengono dati personali e si possono condividere con tutti.</span></div>
-    </div>
-  </div>${nav("#condividi")}</main>`;
-  $("#cnd-cp").onclick = copiaLink; $("#cnd-cp2").onclick = copiaLink;
-  const sh = $("#cnd-share"); if (sh) sh.onclick = async () => { try { await navigator.share({ title: "App Cittadino – " + M.breve, text: MSG_CIT_(), url: APP_CIT_() }); } catch (e) { } };
-  $("#cnd-loc").onclick = () => { location.hash = "#stampa/locandina-app-cittadino"; };
+/* 2.14 / 1.9 · Profilo: le tessere aggiunte come in un portafoglio, una dietro l'altra; quella davanti si vede intera */
+const inOrdine = () => tessere().map((t, i) => [t, i]).sort((a, b) => (attiva(a[0]) - attiva(b[0])) || ((a[0].tipo === "aderente") - (b[0].tipo === "aderente")));
+const pila = (cl) => `<div class="tstack ${cl || ""}">${inOrdine().map(([t, i]) => `<a href="#tessera/${i}" aria-label="${esc(tt(t).tit)}, codice ${esc(t.codice)}">${carta(t)}</a>`).join("")}</div>`;
+function portafoglio() {
+  const n = tessere().length;
+  return `<section class="waf" id="tes-sec"><div class="waf-h"><h3>Le mie tessere</h3>${n ? `<a href="#tessera-aggiungi">${ic("plus")} Aggiungi</a>` : ""}</div>
+    ${n ? pila("wal") + `<p class="waf-p">Tocca una tessera per aprirla e mostrare il QR.</p>`
+      : `<div class="waf-v"><p>Se sei aderente, volontario dell'Albo o partecipante esterno, aggiungi qui la tessera con il codice di attivazione che ti ha dato il Comitato. Con la tessera in Home compare «Attività Comitato».</p><a class="btn p" href="#tessera-aggiungi">${ic("plus")} Aggiungi una tessera</a></div>`}</section>`;
 }
-function scrCondividiQr() {
-  app.innerHTML = `<main class="scr qrfull"><div class="qf">
-    <a class="qf-x" href="#condividi" aria-label="Chiudi">${ic("close")}</a>
-    ${M.logoAppCittadino ? `<img class="qf-logo" src="${esc(M.logoAppCittadino)}" alt="App Cittadino">` : ""}<h2>Scarica l'App Cittadino</h2><p class="qf-s">${esc(M.nome)}</p>
-    <div class="qf-q">${QR.svg(APP_CIT_(), 10)}</div>
-    <b>Inquadra con la fotocamera del telefono</b><span>${esc(APP_CIT_().replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
-    <small>Tieni la luminosità al massimo. Tocca × per tornare.</small></div></main>`;
+
+/* ================= P1 · Le mie tessere / A2 vuoto ================= */
+function scrTessere() {
+  const l = tessere();
+  if (!l.length) {
+    pagina(`${testata("Le mie tessere", "Tessere", TES_BACK)}
+      <div class="pvu tr"><span class="rs">${ic("adesione")}</span><b>Non hai ancora una tessera</b><p>La tessera del Comitato vive in questa app e funziona anche senza rete.</p></div>
+      <a class="pbt pb" href="#tessera-aggiungi">Scrivi il codice</a>
+      ${sez("Dove trovo il codice di attivazione?")}
+      ${righe([{ i: "doc", bg: "#F6F7F9", col: "#101623", t: "Sulla ricevuta di adesione", s: "Consegnata allo sportello o arrivata via e-mail", chev: false }, { i: "volontari", bg: "#F6F7F9", col: "#101623", t: "Volontari dell'Albo", s: "Codice di attivazione nella conferma di iscrizione all'Albo", chev: false }])}`, "#tessere");
+    return;
+  }
+  pagina(`${testata("Le mie tessere", "Tessere", TES_BACK)}
+    ${pila()}
+    ${righe(l.map((t, i) => ({ h: "#tessera/" + i, sw: tt(t).sw, t: tt(t).tit, s: attiva(t) ? (t.stato === "Attiva" ? tt(t).sub : "Cancellazione richiesta") : t.stato })))}
+    <a class="pbt po" href="#tessera-aggiungi">Aggiungi una tessera</a>
+    ${nota("Le tessere non scadono: valgono finché resti iscritta/o. Funzionano anche senza rete.")}`, "#tessere");
+  aggiornaTessere().then(c => { if (c && location.hash === "#tessere") scrTessere(); });
+}
+
+/* ================= P2 / P3 · Tessera ================= */
+function scrTessera(i) {
+  const l = tessere(), t = l[+i]; if (!t) { location.hash = "#tessere"; return; }
+  const T = tt(t), vol = t.tipo === "volontario", est = t.tipo === "esterno", ok = attiva(t);
+  const stato = t.stato === "Attiva" ? pill("Attiva", "v") : t.stato === "Cancellazione richiesta" ? pill("Cancellazione richiesta", "a") : pill(t.stato, "r");
+  pagina(`${testata(T.tit, "Comitato Lavagnola & limitrofi", "#tessere")}
+    ${carta(t)}
+    ${ok ? `<div class="pzq"><p>${est ? "Mostra questo codice al Referente del Tavolo" : vol ? "Mostra questo codice al referente dell'attività" : "Mostra questo codice allo sportello, in assemblea e al ritiro delle schede"}</p>
+      <div class="pzq-c">${t.qr ? QR.svg(t.qr, 4) : ""}</div><b>${esc(t.codice)}</b><a class="pbt ps" href="#tessera-qr/${i}">Schermo intero</a></div>`
+      : `<div class="prev"><b>Tessera ${esc(String(t.stato).toLowerCase())}</b><p>${t.stato === "Revocata" ? "Il Direttivo ha revocato la tessera. Il QR non è più valido." : "La tessera non è più valida e il QR non funziona più."}</p><small>Se pensi sia un errore, scrivi al Comitato.</small></div>`}
+    ${sez("Dati della tessera")}
+    ${dati([["Intestataria/o", t.nome], ["Tipo", est ? "Partecipante esterno ai Tavoli tematici" : vol ? "Albo dei Volontari" : "Aderente al Comitato"], ["Zona", t.zona], ["Ente o competenza", est ? t.ruolo : ""], [est ? "Ai Tavoli dal" : vol ? "Nell'Albo dal" : "Aderente dal", dIt(t.dal)], ["Stato", stato, true], ["Validità", ok ? (est ? "Finché partecipi ai Tavoli" : vol ? "Finché resti nell'Albo" : "Finché resti iscritta/o") : "Tessera non più valida"]])}
+    ${t.stato === "Cancellazione richiesta" ? nota("Hai chiesto la cancellazione: il Segretario la registra e ti scrive. Fino ad allora la tessera resta valida.", "am") : nota(est ? "Vale solo per i Tavoli tematici, con funzione consultiva: non dà diritto di voto." : vol ? "Non dà diritto di voto. I minorenni partecipano alle attività con un adulto di riferimento." : "Con questa tessera partecipi e voti in assemblea e nelle consultazioni degli aderenti.")}
+    ${sez("Azioni")}
+    ${t.stato === "Attiva" ? righe([{ h: "#attivita", i: "tavoli", t: "Attività Comitato", s: est ? "I tuoi Tavoli tematici e le riunioni" : "Volontari e Tavoli tematici" }, vol ? { h: "#volontari", i: "cal", t: "Attività e comunicazioni", s: "Gli avvisi del Comitato per i volontari" } : null, vol ? { h: "#modulo/albo", i: "volontari", bg: "#F6F7F9", col: "#101623", t: "Cambia le mie disponibilità", s: "Ambiti, giorni e zona" } : null,
+        { h: "#lascia/" + i, i: "close", bg: "#FEF2F2", col: "#C0262D", rosso: true, t: est ? "Esci dai Tavoli tematici" : vol ? "Cancella l'iscrizione all'Albo" : "Cancella la mia adesione", s: vol || est ? "In ogni momento, con effetto immediato" : "Recesso dal Comitato, in ogni momento" }].filter(Boolean))
+      : righe([{ b: "t-tog", i: "close", bg: "#F6F7F9", col: "#101623", t: "Togli la tessera da questo telefono", s: "Resta nell'archivio del Comitato" }])}`, "#tessere", true);
+  const tg = $("#t-tog"); if (tg) tg.onclick = () => { salvaTessere(l.filter((_, j) => j !== +i)); location.hash = "#tessere"; };
+  if (navigator.onLine) pubblica("tessera_stato", { codice: t.codice }).then(r => { if (r.tessera.stato !== t.stato) { Object.assign(t, r.tessera); salvaTessere(l); if (location.hash === "#tessera/" + i) scrTessera(i); } }).catch(() => { });
+}
+/* P4 / P5 · QR a schermo intero */
+function scrTesseraQr(i) {
+  const t = tessere()[+i]; if (!t || !attiva(t)) { location.hash = "#tessere"; return; }
+  app.innerHTML = `<main class="scr pqf"><div class="pc"><a class="pqf-x" href="#tessera/${i}">Chiudi</a>${cartaQr(t)}<p class="pqf-l">${ic("info")} Luminosità al massimo finché resti qui</p></div></main>`;
+  window.scrollTo(0, 0);
   try { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => { }); } catch (e) { }
 }
 
-/* ---------------- 1.5 modulo cartaceo: trascrizione di un modulo compilato a mano, con la foto del foglio firmato ----------------
-   Arriva ai Coordinatori come pratica «Nuova» con origine «Cartaceo / punto di ascolto». Il foglio originale va consegnato
-   al Segretario: i dati del documento d'identità (adesione) restano solo sul foglio. */
-const CART = { segnalazione: ["Segnalazione di un problema", "segnala", "c-blu", "Strade, illuminazione, verde, sicurezza…"], proposte: ["Proposta", "proposta", "c-ver", "Un'idea per il quartiere"],
-  rifiuti: ["Rifiuti e igiene urbana", "rifiuti", "c-ara", "Cassonetti, abbandoni, pulizia"], adesione: ["Dichiarazione di adesione", "adesione", "c-vio", "Diventare aderente al Comitato"],
-  albo: ["Iscrizione all'Albo dei Volontari", "volontari", "c-ros", "Disponibilità per attività e progetti"],
-  esterno: ["Partecipante esterno ai Tavoli", "persone", "c-vio", "Esperti e associazioni per i Tavoli tematici"] };
-const tavAttivi = () => ((TV && TV.tavoli) || []).filter(t => t.stato === "Attivo");
-const ORIG_CART = "Cartaceo / punto di ascolto", MAX_FOGLI = 4;
-let cs = null;
-function scrCartaceo() {
-  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome) && i.origine === ORIG_CART).sort(piuRecenti);
-  app.innerHTML = `<main class="scr">${topbar("Modulo cartaceo", "#segnala", "", "Trascrivi un modulo compilato a mano")}<div class="cnt">
-    <div class="note">${ic("info")}<span>Quando un cittadino ti consegna un modulo di carta, lo trascrivi qui e fotografi il foglio firmato. Arriva ai Coordinatori come pratica «Nuova» con origine «Modulo cartaceo». L'originale va consegnato al Segretario.</span></div>
-    <section class="sec"><div class="lbl">Che modulo hai ricevuto?</div>
-      ${Object.entries(CART).filter(([k]) => k !== "esterno" || !OSPITE()).map(([k, [t, i, c, s]]) => `<a class="li pr" href="#cartaceo/${k}" data-cart="${k}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1"><b>${esc(t)}</b><span class="meta">${esc(s)}</span></span>${ic("next")}</a>`).join("")}</section>
-    <section class="sec"><div class="lbl">Moduli vuoti da stampare</div>
-      ${CARTA.elenco(cartaM()).map(m => `<button type="button" class="li pr" data-vuoto="${m.tipo}"><span class="ic c-gri">${ic("pen")}</span><span style="flex:1;text-align:left;min-width:0"><b>${esc(m.titolo)}</b><span class="meta">Da compilare a penna · A4</span></span>${ic("doc")}</button>`).join("")}
-      <span class="hint">Versione per la penna: riquadri, righe per scrivere, caselle da barrare e firma. Si apre il PDF A4: lo stampi, lo scarichi o lo condividi.</span></section>
-    <section class="sec"><div class="lbl">Trascritti da te</div>${mie.length ? mie.slice(0, 8).map(i => riga(i)).join("") : `<p class="hint">Non hai ancora trascritto moduli di carta.</p>`}</section>
-    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("clock")}<span>Senza rete la trascrizione resta sul telefono e parte da sola appena torna la connessione.</span></div>
-  </div>${nav("#cartaceo")}</main>`;
-  $$("[data-vuoto]").forEach(b => b.onclick = () => { location.hash = "#stampa/modulo-" + b.dataset.vuoto; });
+/* ================= A3–A7 · Attiva la tessera ================= */
+let ATT = null;   // { codice, tessera, errore }
+function scrTesseraAggiungi() {
+  pagina(`${testata("Attiva la tessera", "Passo 1 di 3 · codice", tessere().length ? "#tessere" : "#tessere")}
+    <label class="pcl">Codice di attivazione<input class="pcode" id="att" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="14" value="${esc(ATT && ATT.codice || "")}"></label>
+    <p class="perr" id="att-e" ${ATT && ATT.errore ? "" : "hidden"}>${esc(ATT && ATT.errore || "")}</p>
+    <p class="phint">Lo trovi sulla ricevuta: 12 lettere e numeri. Non è il codice della tessera (LAV-…, VOL-… o EST-…), che invece si mostra a schermo.</p>
+    <button type="button" class="pbt pb" id="att-ok" disabled>Continua</button>
+    ${ATT && ATT.errore ? `<a class="pbt ps" href="#profilo/aiuto">Chiedi aiuto allo sportello</a>${nota("Dopo troppi tentativi sbagliati l'attivazione si blocca per qualche minuto.", "am")}` : ""}`, false);
+  const inp = $("#att"), b = $("#att-ok");
+  const fmt = () => { const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); inp.value = v.replace(/(.{4})(?=.)/g, "$1-"); b.disabled = v.length !== 12; inp.classList.toggle("ko", !!(ATT && ATT.errore)); };
+  inp.oninput = () => { if (ATT) ATT.errore = ""; $("#att-e").hidden = true; inp.classList.remove("ko"); fmt(); };
+  fmt(); inp.focus();
+  b.onclick = () => { ATT = { codice: inp.value, tessera: null, errore: "" }; scrControllo(); };
 }
-function fC(k, lab, req, tipo, ph, alto) {
-  const v = cs.v[k] || "";
-  const inp = alto ? `<textarea class="in" id="c_${k}" data-k="${k}" rows="4" maxlength="4000" placeholder="${esc(ph || "")}">${esc(v)}</textarea>`
-    : tipo === "zona" ? `<select class="in" id="c_${k}" data-k="${k}"><option value="">Scegli la zona</option>${ZONE.map(z => `<option ${v === z ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`
-    : `<input class="in" id="c_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(v)}" placeholder="${esc(ph || "")}">`;
-  return `<div class="f" data-f="${k}"><label for="c_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${inp}</div>`;
-}
-function scrCartaceoForm(tipo) {
-  if (!CART[tipo]) { nav("#cartaceo"); scrCartaceo(); return; }
-  if (!cs || cs.tipo !== tipo) cs = { tipo, v: { ricevuto: oggi() }, atts: [], token: token(), ok: false };
-  const pers = tipo === "adesione" || tipo === "albo";
-  app.innerHTML = `<main class="scr">${topbar(CART[tipo][0], "#cartaceo", "", "Da modulo cartaceo · arriva ai Coordinatori")}<div class="cnt cart" id="frm">
-    <div class="card cart-f"><b>Foto del modulo firmato <span class="req">*</span></b><div class="ph" id="ph"></div>
-      <span class="hint">Fronte e retro: è la prova della firma del cittadino e del consenso al trattamento dei dati.</span></div>
-    <div class="card cart-d"><b>Dati del modulo (come scritti sul foglio)</b>
-      ${fC("ricevuto", "Ricevuto il", true, "date")}
-      ${fC("nome", "Nome", true)}${fC("cognome", "Cognome", true)}
-      ${pers ? fC("nascita", "Data di nascita", true, "date") : ""}
-      ${tipo === "adesione" ? fC("luogo_nascita", "Nato/a a") + fC("comune_residenza", "Residente in (Comune)", true) + fC("indirizzo", "Via e numero civico", true) : ""}
-      ${fC("telefono", tipo === "albo" ? "Cellulare" : "Telefono", tipo === "albo", "tel")}${fC("email", "E-mail", false, "email")}
-      ${tipo === "esterno" ? fC("ente", "Ente o associazione") + fC("qualifica", "Competenza o professione") + `<div class="f" data-f="tavoli"><span class="lb2">A quali Tavoli vuole partecipare</span>${tavAttivi().map(t => `<label class="ck tv-ck"><input type="checkbox" data-tav="${esc(t.id)}" ${(cs.v.tavoli || []).includes(t.id) ? "checked" : ""}> <span>${esc(t.nome)}</span></label>`).join("") || `<span class="hint">Elenco dei Tavoli non disponibile: li scelgono i Coordinatori.</span>`}</div>` + fC("motivo", "Perché vuole partecipare", false, "", "", true) + `<span class="hint">Serve almeno una voce tra ente e competenza, e almeno un recapito.</span>` : ""}
-      ${tipo !== "adesione" && tipo !== "esterno" ? fC("zona", tipo === "albo" ? "Zona di riferimento" : "Zona", true, "zona") : ""}
-      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("luogo", "Dove (via, civico, punto preciso)", tipo === "segnalazione") : ""}
-      ${tipo === "proposte" ? fC("titolo", "Titolo della proposta", true) : ""}
-      ${["segnalazione", "rifiuti", "proposte"].includes(tipo) ? fC("descrizione", "Descrizione (come scritta sul foglio)", true, "", "Riporta il testo del cittadino", true) : ""}
-      ${tipo === "albo" ? fC("attivita", "Attività, giorni e orari indicati", true, "", "Es. pulizia giardini, sabato mattina", true) + fC("competenze", "Competenze o limitazioni scritte sul foglio", false, "", "", true) : ""}
-      ${tipo === "adesione" ? `<span class="hint">Il numero del documento d'identità resta solo sul foglio: non va trascritto.</span>` : ""}</div>
-    <label class="ck cart-ck" id="ck-l"><input type="checkbox" id="c_ok" ${cs.ok ? "checked" : ""}> <span><b>Ho controllato il foglio</b>: è firmato dal cittadino${tipo === "adesione" ? ", con le dichiarazioni spuntate," : ""} e c'è il consenso al trattamento dei dati.</span></label>
-    <div id="frm-e" class="note d" hidden></div>
-    <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("shield")}<span>I dati del cittadino restano sul telefono solo fino all'invio. Dopo li vedono i Coordinatori e, se la pratica ti viene assegnata, anche tu.</span></div>
-  </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${laterale("#cartaceo")}</main>`;
-  const foto = () => { const box = $("#ph"); box.innerHTML = cs.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cs.atts.length < MAX_FOGLI ? `<label class="add">${ic("foto")}${cs.atts.length ? "Retro / altra" : "Fronte"}<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
-    $$("[data-x]", box).forEach(b => b.onclick = () => { cs.atts.splice(+b.dataset.x, 1); foto(); });
-    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOGLI - cs.atts.length)) { try { cs.atts.push({ data: await riduci(f), name: "modulo_" + (cs.atts.length + 1) + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); $(".cart-f").classList.remove("err"); }; };
-  foto();
-  $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { cs.v[i.dataset.k] = i.value; i.closest(".f").classList.remove("err"); if (tipo === "esterno") $$(`.f[data-f="ente"],.f[data-f="email"]`).forEach(f => f.classList.remove("err")); });
-  $$("[data-tav]").forEach(i => i.onchange = () => { cs.v.tavoli = $$("[data-tav]").filter(x => x.checked).map(x => x.dataset.tav); });
-  $("#c_ok").onchange = (e) => { cs.ok = e.target.checked; $("#ck-l").classList.remove("err"); };
-  $("#c-invia").onclick = inviaCartaceo;
-}
-let inviandoC = false;
-async function inviaCartaceo() {
-  if (inviandoC) return;
-  const t = cs.tipo, v = cs.v, e = $("#frm-e"), man = [];
-  const req = ["ricevuto", "nome", "cognome"].concat(t === "adesione" ? ["nascita", "comune_residenza", "indirizzo"] : t === "albo" ? ["nascita", "telefono", "zona", "attivita"] : t === "proposte" ? ["zona", "titolo", "descrizione"] : t === "segnalazione" ? ["zona", "luogo", "descrizione"] : t === "esterno" ? [] : ["zona", "descrizione"]);
-  req.forEach(k => { if (!String(v[k] || "").trim()) man.push(k); });
-  $$(".err").forEach(x => x.classList.remove("err"));
-  const lab = (k) => { const l = $(`label[for="c_${k}"]`); return l ? l.textContent.replace("*", "").trim() : k; };
-  const vuoti = man.map(lab);
-  if (!cs.atts.length) { vuoti.unshift("Foto del modulo firmato"); $(".cart-f").classList.add("err"); }
-  if (!cs.ok) { vuoti.push("Controllo di firma e consenso"); $("#ck-l").classList.add("err"); }
-  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) vuoti.push("E-mail non valida");
-  if (t === "esterno" && !String(v.ente || "").trim() && !String(v.qualifica || "").trim()) { vuoti.push("Ente o competenza"); $(`.f[data-f="ente"]`).classList.add("err"); }
-  if (t === "esterno" && !String(v.email || "").trim() && !String(v.telefono || "").trim()) { vuoti.push("E-mail o telefono"); $(`.f[data-f="email"]`).classList.add("err"); }
-  man.forEach(k => { const f = $(`.f[data-f="${k}"]`); if (f) f.classList.add("err"); });
-  if (vuoti.length) { e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${vuoti.map(esc).join(" · ")}</span>`; e.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
-  e.hidden = true;
-  const nome = (String(v.nome).trim() + " " + String(v.cognome).trim()).trim(), tel = String(v.telefono || "").trim(), em = String(v.email || "").trim();
-  let values;
-  if (t === "adesione") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), luogo_nascita: v.luogo_nascita || "", nascita: v.nascita, comune_residenza: v.comune_residenza.trim(), indirizzo: v.indirizzo.trim(), email: em, telefono: tel,
-    chiede_adesione: true, dic_eta: true, dic_unico: true, dic_445: true, consenso_dati: true, data_firma: v.ricevuto };
-  else if (t === "albo") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), nascita: v.nascita, cellulare: tel, email: em, zona: v.zona, attivita: { sel: [], other: String(v.attivita).trim() }, competenze: v.competenze || "", consenso_dati: true, data_firma: v.ricevuto };
-  else if (t === "esterno") values = { nome: v.nome.trim(), cognome: v.cognome.trim(), email: em, telefono: tel, ente: String(v.ente || "").trim(), qualifica: String(v.qualifica || "").trim(), motivo: String(v.motivo || "").trim(), tavoli: v.tavoli || [], ricevuto: v.ricevuto, consenso: true };
-  else { values = { nome, email: em, telefono: tel, zona: v.zona, luogo: v.luogo || "", descrizione: String(v.descrizione).trim(), consenso_dati: true, data_firma: v.ricevuto };
-    if (t === "proposte") values.titolo = String(v.titolo).trim();
-    if (t === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" }; }
-  const payload = { type: t, token: cs.token, values, riservato: {}, stato: "Nuovo", sigs: {},
-    atts: cs.atts.map((a, i) => ({ kind: "image", name: a.name, mime: "image/jpeg", title: "Modulo cartaceo firmato – foto " + (i + 1), desc: "Ricevuto il " + v.ricevuto + " da " + OP.nome, b64: a.data.split(",")[1] })),
-    nota: "Trascritto da modulo cartaceo da " + OP.nome + " (ricevuto il " + v.ricevuto + "). L'originale va consegnato al Segretario." };
-  const titolo = CART[t][0] + " · " + nome, btn = $("#c-invia"); inviandoC = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+async function scrControllo() {
+  const step = (s, t) => `<div class="pst ${s}"><i>${s === "ok" ? "✓" : s === "on" ? "…" : ""}</i><span>${esc(t)}</span></div>`;
+  const disegna = (a, b) => pagina(`${testata("Attiva la tessera", "Passo 2 di 3 · controllo", "#tessera-aggiungi")}
+    <div class="pchk"><span class="spin2"></span><h1>Sto controllando il codice…</h1><p>Ci vogliono pochi secondi.</p></div>
+    <div class="pstl">${step(a, "Codice di attivazione valido")}${step(b, "Confronto con i tuoi dati salvati")}${step("", "Salvataggio della tessera sul telefono")}</div>
+    ${nota("Il codice di attivazione viene controllato dall'archivio del Comitato: i dati del tuo profilo restano su questo telefono.")}`, false);
+  disegna("on", "");
   try {
-    const r = await call("create", { payload, origine: ORIG_CART }, 90000);
-    cs = null; sincronizza(true); esito(true, r.id, " come modulo cartaceo. Ricordati di consegnare il foglio originale al Segretario");
-  } catch (x) {
-    if (x instanceof ErrRete) {
-      try { await IDB.put({ token: payload.token, payload, origine: ORIG_CART, collega: "", titolo, t: new Date().toISOString() }); cs = null; esito(false); }
-      catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); }
-    } else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
-  } finally { inviandoC = false; const b2 = $("#c-invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia ai Coordinatori"; } }
+    const r = await pubblica("tessera_attiva", { attivazione: ATT.codice.replace(/-/g, "") });
+    ATT.tessera = r.tessera; disegna("ok", "on");
+    setTimeout(scrConfermaDati, 900);
+  } catch (e) { ATT.errore = e.message; location.hash === "#tessera-aggiungi" ? scrTesseraAggiungi() : (location.hash = "#tessera-aggiungi"); }
+}
+function scrConfermaDati() {
+  const t = ATT && ATT.tessera; if (!t) { location.hash = "#tessera-aggiungi"; return; }
+  const p = profilo(), norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const coincide = p.nome && norm(p.nome) === norm(t.nome);
+  pagina(`${testata("Attiva la tessera", "Passo 3 di 3 · conferma", "#tessera-aggiungi")}
+    <label class="pcl">Tessera trovata<span class="pcode si">${esc(t.codice)}</span></label>
+    ${sez("Controllo con i tuoi dati")}
+    ${righe([{ i: "user", t: "Nome e cognome", s: t.nome, chev: false, b: "c1", pill: coincide ? pill("coincide", "v") : pill(p.nome ? "diverso" : "da controllare", "a") },
+      { i: "loc", t: t.tipo === "esterno" ? "Ente o competenza" : "Zona", s: (t.tipo === "esterno" ? t.ruolo : t.zona) || "—", chev: false, b: "c2", pill: pill("dalla tessera", "g") },
+      { i: "tessera", t: tt(t).tit, s: (t.tipo === "volontario" ? "Nell'Albo dal " : t.tipo === "esterno" ? "Tavoli tematici dal " : "Aderente dal ") + dIt(t.dal), chev: false, b: "c3" }])}
+    ${nota("La tessera è collegata solo a questo telefono. I tuoi dati restano qui: al Comitato non arrivano.", "vd")}
+    <button type="button" class="pbt pb" id="c-si">Salva la tessera</button>
+    <button type="button" class="pbt ps" id="c-no">Non sono io / annulla</button>`, false);
+  $("#c-si").onclick = () => { const l = tessere().filter(x => x.codice !== t.codice); l.push(t); salvaTessere(l); scrPronta(l.length - 1); };
+  $("#c-no").onclick = () => { const o = modale(`<h2>Non è la tua tessera?</h2><p class="sub">La tessera non viene salvata su questo telefono. Il codice di attivazione però è già stato usato: avvisa il Comitato, che ti darà un nuovo codice.</p><a class="pbt pb" href="mailto:${EMAIL}?subject=Tessera%20${encodeURIComponent(t.codice)}">Scrivi al Comitato</a><button type="button" class="pbt ps" id="nn">Chiudi</button>`);
+    o.querySelector("#nn").onclick = () => { chiudiModale(); ATT = null; location.hash = "#tessere"; }; };
+}
+function scrPronta(i) {
+  const t = tessere()[i]; ATT = null;
+  const vol = t && t.tipo === "volontario";
+  pagina(`${pFatto("La tua tessera è pronta", TES_BACK === "#profilo" ? "Da adesso in Home trovi «Attività Comitato»: " + (vol ? "le attività dei volontari e i Tavoli tematici." : "i Tavoli tematici, con referenti e riunioni.") : TES_BACK === "#home" ? "La trovi nella voce Tessere del menu." : "La trovi nel Profilo, in «Le mie tessere».")}${carta(t)}
+    ${vol ? `<a class="pbt pb" href="#volontari">Apri la pagina dei volontari</a><a class="pbt ps" href="#tessera/${i}">Vedi la tessera</a>` : `<a class="pbt pb" href="#attivita">Apri Attività Comitato</a><a class="pbt ps" href="#tessera/${i}">Vedi la tessera</a>`}`, "#tessere");
 }
 
-/* ---------------- 1.5 notifiche: solo quelle importanti ----------------
-   Sì: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste di convocazione da firmare, decisioni sulle proposte del
-   tuo Tavolo, documento approvato (una sola volta, a firme complete), evento o esercitazione avviati.
-   No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
-function importante(n) {
-  const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "progetto", "esterno"].includes(t)) return true;
-  if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
-  if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
-  return false;
-}
-/* cose da fare ricavate dalle riunioni e dalle richieste (non sono notifiche dell'archivio) */
-function daFare() {
-  const out = [], s = prossimaSeduta();
-  if (s && !s.mia) out.push({ h: "#riunione/" + encodeURIComponent(s.id), k: "DA RISPONDERE", t: "Ci sei alla riunione del Direttivo?", s: "Seduta n. " + s.numero + " · " + quandoSed(s) });
-  ((TV && TV.richieste) || []).filter(r => r.stato === "Richiesta in firma" && !(r.rich_firme || []).some(f => OP && f.nome === OP.nome))
-    .forEach(r => out.push({ h: "#riunioni", k: "DA FIRMARE", t: "Richiesta di convocazione del Direttivo", s: "«" + r.rich_arg + "» · " + (r.rich_firme || []).length + " firme su " + r.soglia }));
-  ((MCT && MCT.c) || []).filter(c => c.nuovi).slice(0, 3).forEach(c => out.push({ h: "#cittadini/" + encodeURIComponent(c.id), k: "DA UN CITTADINO", t: "Messaggio da " + c.nome, s: c.tipo }));
-  (MDIR || []).filter(m => !m.letto).slice(0, 3).forEach(m => out.push({ h: "#messaggi", k: "DAI COORDINATORI · " + String(m.tipo || "").toUpperCase(), t: m.oggetto, s: m.da }));
-  mieiTavoli().filter(t => t.guida && t.relazione && (t.relazione.scaduta || (t.relazione.mancano != null && t.relazione.mancano <= 7)))
-    .forEach(t => out.push({ h: "#tavolo/" + encodeURIComponent(t.id), k: "TAVOLO", t: "Relazione del Tavolo «" + t.nome + "» " + (t.relazione.scaduta ? "scaduta" : "in scadenza"), s: t.relazione.scaduta ? "Scrivi il resoconto dal Gestionale" : "Entro " + t.relazione.mancano + " giorni" }));
-  return out;
-}
-
-/* ---------------- 1.5 versione PC: menu laterale (sopra i 1024 px di larghezza) ---------------- */
-let LOGO_APP = "logo-app.png";
-function laterale(on) {
-  const h = on || "#" + (location.hash.replace(/^#/, "").split("/")[0] || "home");
-  const map = { "#collega": "#assegnate", "#pratica": "#assegnate", "#riunione": "#riunioni", "#tavolo": "#tavoli", "#qr": "#tessera", "#criticita": "#segnala", "#tessera-qr": "#tessera", "#condividi-qr": "#condividi" };
-  if (h === "#stampa") map["#stampa"] = /locandina/.test(location.hash) ? "#condividi" : "#cartaceo";
-  if (h === "#pratica") { const it = ITEMS.find(i => i.id === decodeURIComponent(location.hash.split("/")[1] || "")); if (it && INTERNI.includes(it.type)) map["#pratica"] = "#documenti"; }
-  const att = map[h] || h, nn = notifNuove() + daFare().length;
-  if (OSPITE()) { const G2 = [["", [["#home", "home", "Home"]]], ["Il mio lavoro", [["#assegnate", "list", "Affidate a me", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"]]],
-      ["Comitato", [["#tavoli", "persone", "Tavoli tematici"], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"]]]];
-    const a2 = ([hh, i, l, b]) => `<a href="${hh}" class="${hh === att ? "on" : ""}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em>${b}</em>` : ""}</a>`;
-    return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
-      <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>Consigliere comunale · ospite</small></span></a>
-      ${G2.map(([t, V]) => `${t ? `<div class="side-g">${esc(t)}</div>` : ""}<nav class="side-n">${V.map(a2).join("")}</nav>`).join("")}<span style="flex:1"></span>
-      <nav class="side-n side-f">${a2(["#avvisi", "bell", "Notifiche", nn])}</nav></aside>`; }
-  const G = [["", [["#home", "home", "Home"]]],
-    ["Il mio lavoro", [["#assegnate", "list", "Pratiche", daVedere().length], ["#mappa", "map", "Mappa"], ["#segnala", "segnala", "Segnala"], ["#cartaceo", "pen", "Modulo cartaceo"]]],
-    ["Consiglio Direttivo", [["#direttivo", "direttivo", "Panoramica"], ["#messaggi", "mail", "Dai Coordinatori", nonLetti()], ["#cittadini", "chat", "Messaggi dai cittadini", mctNuovi()], ["#riunioni", "cal", "Riunioni"], ["#appunti", "nota", "Appunti"], ["#tavoli", "persone", "Tavoli tematici", (TV && TV.tavoli || []).filter(t => t.ruolo && (t.richieste || []).length).reduce((n, t) => n + t.richieste.length, 0)], ["#componenti", "persone", "Componenti e zone"], ["#documenti", "doc", "Documenti interni"]]],
-    ["Territorio", [["#volontari", "volontari", "Attività dei volontari", volDaVedere()], ["#allerta", "meteo", "Allerta meteo"], ["#condividi", "share", "Condividi l'App Cittadino"], ["#menu", "griglia", "Tutte le funzioni"]]]];
-  const a = ([hh, i, l, b], cl = "") => `<a href="${hh}" class="${hh === att ? "on" : ""}${cl}" ${hh === att ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(l)}</span>${b ? `<em${cl ? ' class="b"' : ""}>${b}</em>` : ""}</a>`;
-  return `<aside class="side" aria-label="Menu laterale"><img class="side-logo" src="${LOGO_APP}" alt="App Direttivo" draggable="false" oncontextmenu="return false">
-    <a class="side-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")}</small></span></a>
-    ${G.map(([t, V]) => `${t ? `<div class="side-g">${esc(t)}</div>` : ""}<nav class="side-n">${V.map(v => a(v)).join("")}</nav>`).join("")}
-    <span style="flex:1"></span>
-    <nav class="side-n side-f">${a(["#tessera", "tessera", "La mia tessera"])}${a(["#avvisi", "bell", "Notifiche", nn], " nb")}</nav>
-    <small class="side-v">App Direttivo ${VERSIONE} · versione PC</small></aside>`;
-}
-
-/* ---------------- 1.7 scheda «Direttivo» e scheda «Menu» ---------------- */
-function vce(h, i, c, t, d, b) {
-  return `<a class="li pr vce" href="${h}"><span class="ic ${c}">${icL(i)}</span><span style="flex:1;min-width:0"><b>${esc(t)}</b><em>${esc(d)}</em></span>${b ? `<span class="vce-n">${b}</span>` : ""}${ic("next")}</a>`;
-}
-function scrDirettivo() {
-  const ps = prossimaSeduta(), nDoc = ITEMS.filter(i => INTERNI.includes(i.type)).length, M = mieiTavoli(), z = mieZone(), nl = nonLetti();
-  const firme = daFare().filter(d => /^#riun/.test(d.h)).length;
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <div class="lg-h">${lgTop("logoDirettivo")}<div><h2 class="h2">Consiglio Direttivo</h2><p class="sub">Messaggi, riunioni, Tavoli, componenti e documenti</p></div></div>
-    ${ps ? bannerSeduta(ps) : ""}
-    <section class="sec"><div class="lbl">Comunicazioni e riunioni</div>
-      ${vce("#messaggi", "mail", "c-blu", "Dai Coordinatori", nl ? nl + (nl === 1 ? " messaggio da leggere" : " messaggi da leggere") : "Comunicazioni interne al Direttivo", nl)}
-      ${vce("#cittadini", "chat", "c-ver", "Messaggi dai cittadini", mctNuovi() ? mctNuovi() + (mctNuovi() === 1 ? " conversazione da leggere" : " conversazioni da leggere") : "Scritti a te dall'App Cittadino", mctNuovi())}
-      ${vce("#riunioni", "cal", "c-vio", "Riunioni del Direttivo", ps ? "Prossima: " + quandoSed(ps) : firme ? firme + " richieste da firmare" : "Convocazioni, presenze e richieste di convocazione", firme)}
-      ${vce("#tavoli", "@tav", "c-ver", "Tavoli tematici", M.length ? "I tuoi Tavoli: " + M.map(t => t.nome).join(", ") : "Chiedi di entrare in un Tavolo", (TV && TV.tavoli || []).filter(t => t.ruolo).reduce((n, t) => n + (t.richieste || []).length + (t.inoltri || []).length, 0))}
-    </section>
-    ${M.length ? bloccoTavoli() : ""}
-    <section class="sec"><div class="lbl">Persone e documenti</div>
-      ${vce("#appunti", "nota", "c-ara", "Appunti", "Idee, problemi e cose da fare: personali o del Direttivo")}
-      ${vce("#componenti", "@dir", "c-ver", "Componenti e zone", z.length ? "Sei referente di zona: " + z.join(", ") : "Referenti di zona e incarichi")}
-      ${vce("#documenti", "doc", "c-ros", "Documenti interni", (nDoc ? nDoc + " documenti · " : "") + "verbali, resoconti, schede, patti")}
-    </section>
-  </div>${nav("#direttivo")}</main>`;
-}
-function scrHomeOspite() {
-  const nome = OP ? String(OP.nome).split(" ")[0] : "", ass = ITEMS.filter(i => CITTADINI.includes(i.type) && assegnata(i)), aperte = ass.filter(i => !CHIUSI.includes(i.stato));
-  const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && (i.inserito === (OP && OP.nome) || i.nome === (OP && OP.nome))).length;
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <div class="hello"><div style="flex:1;min-width:0"><h2>Buongiorno${nome ? " " + esc(nome) : ""}!</h2><div class="sub" style="margin:2px 0 0">${esc(OP ? OP.ruolo : "")} · ospite del Comitato</div></div>
-      <a class="ib bel" href="#avvisi" aria-label="Notifiche">${ic("bell")}</a><a class="av" href="#profilo" aria-label="Profilo">${esc(iniziali(OP && OP.nome))}</a></div>
-    <div class="note">${ic("shield")}<span>Accesso da consigliere comunale: puoi inviare segnalazioni come i cittadini, leggere pratiche e Tavoli <b>senza i dati personali dei cittadini</b> e seguire le segnalazioni che il Comitato ti affida per portarle al ${esc(M.comune || "Comune")}.</span></div>
-    <section class="sec"><div class="lbl">Cosa vuoi fare?</div><div class="grid">
-      <a class="mc c-blu" href="#assegnate"><span class="ic">${ic("list")}</span><span><b>Affidate a me</b><small>${aperte.length} in corso</small></span></a>
-      <a class="mc c-ver" href="#segnala/nuova"><span class="ic">${ic("segnala")}</span><span><b>Invia una segnalazione</b><small>Problemi, proposte, rifiuti${mie ? " · " + mie + " inviate" : ""}</small></span></a>
-      <a class="mc c-vio" href="#mappa"><span class="ic">${ic("map")}</span><span><b>Mappa</b><small>Pratiche e confini dei comitati</small></span></a>
-      <a class="mc c-ara" href="#tavoli"><span class="ic">${icL("@tav")}</span><span><b>Tavoli tematici</b><small>Lavori e proposte del Comitato</small></span></a>
-    </div></section>
-    ${ass.length ? `<section class="sec"><div class="lbl">Affidate a me</div>${ass.sort((x, y) => tms(y.aggiornato || y.ricevuto) - tms(x.aggiornato || x.ricevuto)).slice(0, 6).map(i => riga(i)).join("")}</section>` : ""}
-  </div>${nav("#home")}</main>`;
-}
-function scrMenu() {
-  if (OSPITE()) { app.innerHTML = `<main class="scr"><div class="cnt"><a class="side-u menu-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span style="flex:1"><b>${esc(OP ? OP.nome : "")}</b><small>Consigliere comunale · ospite</small></span>${ic("next")}</a>
-    <section class="sec"><div class="lbl">Funzioni</div><div class="mgr">${[["#assegnate", "list", "c-blu", "Affidate a me", "Segnalazioni da portare al Comune"], ["#segnala/nuova", "segnala", "c-ver", "Invia una segnalazione", "Come i cittadini"], ["#mappa", "map", "c-vio", "Mappa", "Pratiche e confini"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Sola lettura"], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR e link"], ["#avvisi", "bell", "c-ara", "Notifiche", "Incarichi e aggiornamenti"], ["#profilo", "key", "c-vio", "Profilo", "Chiave e dispositivo"]].map(([h, i, c, l, d]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${icL(i)}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>
-    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE} · accesso ospite</p></div>${nav("#menu")}</main>`; return; }
-  const nn = notifNuove(), nd = daVedere().length, nl = nonLetti();
-  const G = [["Il mio lavoro", [["#assegnate", "list", "c-blu", "Pratiche dei cittadini", nd ? nd + " affidate a te da vedere" : "Tutte le pratiche e quelle affidate a te", nd], ["#mappa", "map", "c-vio", "Mappa", "Pratiche, segnalazioni e criticità"], ["#segnala/nuova", "segnala", "c-ver", "Segnala come Direttivo", "Problema, proposta o rifiuti"], ["#criticita", "emergenza", "c-ara", "Criticità sul territorio", "Durante un'allerta o un evento"], ["#cartaceo", "pen", "c-ara", "Modulo cartaceo", "Moduli vuoti e trascrizione"]]],
-    ["Consiglio Direttivo", [["#messaggi", "mail", "c-blu", "Dai Coordinatori", "Comunicazioni interne", nl], ["#cittadini", "chat", "c-ver", "Messaggi dai cittadini", "Scritti a te dall'App Cittadino", mctNuovi()], ["#riunioni", "cal", "c-vio", "Riunioni", "Convocazioni e richieste"], ["#appunti", "nota", "c-ara", "Appunti", "Personali e del Direttivo"], ["#tavoli", "@tav", "c-ver", "Tavoli tematici", "Tavoli e progetti"], ["#componenti", "@dir", "c-ver", "Componenti e zone", "Referenti di zona e incarichi"], ["#documenti", "doc", "c-ros", "Documenti interni", "Verbali, resoconti, patti"]]],
-    ["Territorio e cittadini", [["#volontari", "volontari", "c-ver", "Attività dei volontari", volSub(), volDaVedere()], ["#allerta", "meteo", "c-red", "Allerta meteo", AL_SUB()], ["#condividi", "share", "c-blu", "Condividi l'App Cittadino", "QR code e link"]]],
-    ["Il mio profilo", [["#tessera", "tessera", "c-blu", "La mia tessera", "QR tessera e QR contatto"], ["#avvisi", "bell", "c-ara", "Notifiche", "Assegnazioni, convocazioni, decisioni", nn], ["#profilo", "key", "c-vio", "Profilo e dispositivo", "Chiave, installazione, scollega"]]]];
-  app.innerHTML = `<main class="scr"><div class="cnt">
-    <a class="side-u menu-u" href="#profilo"><span class="av">${esc(iniziali(OP && OP.nome))}</span><span style="flex:1"><b>${esc(OP ? OP.nome : "")}</b><small>${esc(OP ? OP.ruolo || "Componente" : "")} · Consiglio Direttivo</small></span>${ic("next")}</a>
-    ${G.map(([t, V]) => `<section class="sec"><div class="lbl">${esc(t)}</div><div class="mgr">${V.map(([h, i, c, l, d, b]) => `<a class="mvo" href="${h}"><span class="ic ${c}">${icL(i)}${b ? `<span class="mvo-n">${b}</span>` : ""}</span><b>${esc(l)}</b><small>${esc(d)}</small></a>`).join("")}</div></section>`).join("")}
-    <p class="hint" style="text-align:center">App Direttivo ${VERSIONE}</p>
-  </div>${nav("#menu")}</main>`;
-}
-
-/* ---------------- 1.10 attività dei volontari (avvisi «Solo volontari» con una data) ----------------
-   Il componente vede le attività in programma, chi ne è referente (1 o 2 del Direttivo) e quanti volontari hanno risposto
-   dall'App Cittadino. Può aggiungersi come referente (fino a 2) o togliersi (se ne resta uno), e segnarsi tra i partecipanti.
-   Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività. */
-const volDaVedere = () => ((VOL && VOL.attivita) || []).filter(a => a.sonoRef && ((a.conta || {}).si + (a.conta || {}).forse + (a.conta || {}).msg) > ((ls.get("volVisti", {}) || {})[a.id] || 0)).length;
-function volSub() { const p = ((VOL && VOL.attivita) || []).filter(a => a.att && a.att.data).sort((x, y) => x.att.data.localeCompare(y.att.data))[0];
-  return p ? "Prossima: " + p.titolo : "Attività con i volontari e referenti"; }
-async function volScaricaDir() { try { const j = await call("vol_attivita", {}, 30000); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); return true; } catch (e) { if (!(e instanceof ErrRete)) toast(e.message); return false; } }
-const volQuandoD = (t) => { const g = new Date(t.data + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }); return g.replace(/^./, x => x.toUpperCase()) + (t.inizio ? ", dalle " + t.inizio + (t.fine ? " alle " + t.fine : "") : ""); };
-function volCardDir(a, aperta) {
-  const t = a.att || {}, d = t.data ? new Date(t.data + "T12:00") : null, c = a.conta || { si: 0, forse: 0, no: 0, msg: 0 }, R = a.risposte;
-  const righe = [["Quando", t.data ? volQuandoD(t) : ""], ["Ritrovo", t.ritrovo], ["Cosa portare", t.portare], ["Servono", +t.posti ? t.posti + " volontari" : ""], ["Ambito", t.ambito]].filter(x => x[1]);
-  const ref = a.referenti || [], P = VOL || {};
-  const azRef = !t.data || !P.puoiRef ? "" : a.sonoRef ? (ref.length > 1 ? `<button type="button" class="btn t" data-vref="0" data-id="${esc(a.id)}">Non sono più referente</button>` : `<p class="hint" style="margin:0">Sei l'unico referente: per toglierti deve prima aggiungersi un altro componente.</p>`)
-    : ref.length < 2 ? `<button type="button" class="btn s2" data-vref="1" data-id="${esc(a.id)}">${ic("plus")} Diventa referente</button>` : "";
-  const azPar = t.data && P.puoiPartecipare ? `<button type="button" class="btn ${a.partecipo ? "t" : "p"}" data-vpar="${a.partecipo ? 0 : 1}" data-id="${esc(a.id)}">${a.partecipo ? "Non partecipo più" : ic("check") + " Partecipo anch'io"}</button>` : "";
-  const DP = { Partecipo: "pv", Forse: "pa", "Non posso": "pr2" };
-  return `<article class="vat${a.evidenza ? " ev" : ""}" id="va-${esc(a.id)}">
-    <div class="vat-h">${d ? `<div class="vat-d" aria-hidden="true"><small>${d.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", "").toUpperCase()}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString("it-IT", { month: "short" }).replace(".", "").toUpperCase()}</small></div>` : `<span class="ic c-ver">${ic("volontari")}</span>`}
-      <div style="flex:1;min-width:0"><small class="vat-k">${esc((t.ambito || (t.data ? "Attività" : "Comunicazione")).toUpperCase())}${a.sonoRef ? " · SEI REFERENTE" : a.partecipo ? " · PARTECIPI" : ""}</small><b>${esc(a.titolo)}</b></div></div>
-    ${righe.length ? `<dl class="vat-dl">${righe.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-    ${a.testo ? `<p class="vat-t">${esc(a.testo)}</p>` : ""}
-    ${t.data ? `<div class="vat-ref"><span>Referenti</span>${ref.length ? ref.map(n => `<span class="cmp-chip${OP && n === OP.nome ? " io" : ""}">${esc(n)}</span>`).join("") : `<em>nessuno</em>`}</div>` : ""}
-    <div class="vat-n">${t.data ? `<span class="pl pv">${c.si} partecipano</span><span class="pl pa">${c.forse} forse</span><span class="pl pg">${c.no} non possono</span>` : ""}${c.msg ? `<span class="pl pb">${c.msg} messaggi</span>` : ""}${(a.direttivo || []).length ? `<span class="pl pb">Direttivo: ${esc(a.direttivo.join(", "))}</span>` : ""}</div>
-    ${R ? (R.length ? `<details class="vat-r"${aperta ? " open" : ""}><summary>Risposte dei volontari (${R.length})</summary>${R.map(r => `<div class="vat-ri"><div><b>${esc(r.nome)}</b>${r.disp ? `<span class="pl ${DP[r.disp] || "pg"}">${esc(r.disp)}</span>` : ""}</div>${r.testo ? `<p>${esc(r.testo)}</p>` : ""}<small>${esc(r.tessera)} · ${esc(r.agg)}</small></div>`).join("")}</details>` : `<p class="hint" style="margin:0">Nessun volontario ha ancora risposto dall'app.</p>`)
-      : t.data ? `<p class="hint" style="margin:0">Nomi e messaggi dei volontari li vedono i Coordinatori, il Segretario e i referenti dell'attività.</p>` : ""}
-    ${azRef || azPar ? `<div class="vat-az">${azPar}${azRef}</div>` : ""}
-  </article>`;
-}
-async function scrVolontariDir(id) {
-  const disegna = () => {
-    const L = (VOL && VOL.attivita) || [], att = L.filter(a => a.att && a.att.data).sort((x, y) => (x.att.data + (x.att.inizio || "")).localeCompare(y.att.data + (y.att.inizio || ""))), com = L.filter(a => !(a.att && a.att.data));
-    app.innerHTML = `<main class="scr">${topbar("Attività dei volontari", "#menu", `<button type="button" class="ib" id="va-agg" aria-label="Aggiorna">${ic("refresh")}</button>`)}<div class="cnt">
-      <p class="sub" style="margin:0">Le attività che i Coordinatori pubblicano per i volontari dell'Albo. Ogni attività ha 1 o 2 referenti del Direttivo; i volontari con la tessera rispondono dall'App Cittadino.</p>
-      ${!VOL ? `<p class="hint">Caricamento…</p>` : ""}
-      <section class="sec"><div class="lbl">In programma</div>${att.length ? att.map(a => volCardDir(a, a.id === id)).join("") : VOL ? `<p class="hint">Nessuna attività dei volontari in programma.</p>` : ""}</section>
-      ${com.length ? `<section class="sec"><div class="lbl">Comunicazioni ai volontari</div>${com.map(a => volCardDir(a, a.id === id)).join("")}</section>` : ""}
-      ${VOL && VOL.t ? `<p class="hint">Aggiornato alle ${esc(new Date(VOL.t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }))}. Le attività le pubblicano i Coordinatori dal Gestionale.</p>` : ""}
-    </div>${nav("#menu")}</main>`;
-    $("#va-agg").onclick = async () => { toast("Aggiornamento…"); if (await volScaricaDir()) disegna(); };
-    $$("[data-vref]").forEach(b => b.onclick = async () => { const on = b.dataset.vref === "1";
-      if (!on && !(await conferma("Non essere più referente?", "Resta l'altro referente dell'attività.", "Sì, toglimi"))) return;
-      b.disabled = true; try { const j = await call("vol_referente", { id: b.dataset.id, on }); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); toast(on ? "Sei referente dell'attività." : "Non sei più referente."); disegna(); }
-      catch (e) { toast(e.message); b.disabled = false; } });
-    $$("[data-vpar]").forEach(b => b.onclick = async () => { const on = b.dataset.vpar === "1"; b.disabled = true;
-      try { const j = await call("vol_partecipo", { id: b.dataset.id, on }); VOL = { attivita: j.attivita || [], puoiRef: !!j.puoiRef, puoiPartecipare: !!j.puoiPartecipare, t: Date.now() }; ls.set("volAtt", VOL); toast(on ? "Ti sei segnato tra i partecipanti." : "Non risulti più tra i partecipanti."); disegna(); }
-      catch (e) { toast(e.message); b.disabled = false; } });
-    const vis = ls.get("volVisti", {}) || {}; L.forEach(a => { if (a.sonoRef) vis[a.id] = (a.conta || {}).si + (a.conta || {}).forse + (a.conta || {}).msg; }); ls.set("volVisti", vis);
-    if (id) { const e = $("#va-" + CSS.escape(id)); if (e) e.scrollIntoView({ block: "start" }); }
+/* ================= E2–E4 / F2–F3 · Cancellazione ================= */
+function scrLascia(i) {
+  const t = tessere()[+i]; if (!t || t.stato !== "Attiva") { location.hash = "#tessere"; return; }
+  const est = t.tipo === "esterno", vol = t.tipo === "volontario" || est;                       // l'uscita di volontari ed esterni è immediata
+  const voci = est ? [["x", "Non partecipi più alle riunioni dei Tavoli tematici"], ["x", "La tessera " + t.codice + " viene disattivata subito"], ["v", "Le altre tessere, se ne hai, restano attive"], ["v", "Puoi chiedere di partecipare di nuovo quando vuoi"]] : vol ? [["x", "Non ricevi più gli inviti alle attività di volontariato"], ["x", "La tessera " + t.codice + " viene disattivata subito"], ["v", "La tessera aderente, se ce l'hai, resta attiva"], ["v", "Puoi chiedere l'attestato delle attività svolte"], ["v", "Puoi iscriverti di nuovo quando vuoi"]]
+    : [["x", "Non voti più in assemblea e nelle consultazioni degli aderenti"], ["x", "Esci dall'elenco degli aderenti: la tessera " + t.codice + " viene disattivata"], ["v", "La tessera volontario, se ce l'hai, resta attiva"], ["v", "Le segnalazioni e le proposte che hai inviato restano"], ["v", "Puoi aderire di nuovo quando vuoi"]];
+  const MOT = ["Cambio zona", "Poco tempo", "Non mi interessa più", "Altro"];
+  pagina(`${testata(est ? "Lasciare i Tavoli" : vol ? "Lasciare l'Albo" : "Lasciare il Comitato", est ? "Partecipante esterno" : vol ? "Albo dei Volontari" : "Cancellazione dell'adesione", "#tessera/" + i)}
+    <div class="plh"><span>${ic(vol ? "volontari" : "adesione")}</span><h1>${est ? "Vuoi uscire dai Tavoli tematici?" : vol ? "Vuoi cancellarti dall'Albo?" : "Vuoi cancellare la tua adesione?"}</h1><p>Puoi farlo in ogni momento. Ecco cosa cambia:</p></div>
+    <div class="pcs">${voci.map(([k, v]) => `<div><i class="${k}">${k === "x" ? "✕" : "✓"}</i><span>${esc(v)}</span></div>`).join("")}</div>
+    <div><p class="pcl" style="margin:0 0 8px">Vuoi dirci perché? (facoltativo)</p><div class="pch">${MOT.map(m => `<button type="button" aria-pressed="false">${m}</button>`).join("")}</div></div>
+    <label class="pck"><input type="checkbox" id="lt"><i>✓</i><span>Ho letto cosa succede e voglio ${est ? "lasciare i Tavoli" : vol ? "lasciare l'Albo" : "lasciare il Comitato"}</span></label>
+    <button type="button" class="pbt pd" id="l-ok" disabled>${est ? "Esci dai Tavoli tematici" : vol ? "Cancella l'iscrizione all'Albo" : "Continua"}</button>
+    <a class="pbt ps" href="#tessera/${i}">${vol ? "Annulla" : "Annulla, resto aderente"}</a>`, false);
+  let mot = "";
+  $$(".pch button").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; $$(".pch button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", on ? "true" : "false"); mot = on ? b.textContent : ""; });
+  $("#lt").onchange = () => { $("#l-ok").disabled = !$("#lt").checked; };
+  const invia = async (btn) => {
+    btn.disabled = true; btn.textContent = "Invio in corso…";
+    try { const r = await pubblica("tessera_cancella", { codice: t.codice, motivo: mot }); const l = tessere(); Object.assign(l[+i], r.tessera); salvaTessere(l); ls.set("ultimaRicevuta", { i: +i, ric: r.ricevuta, t: pOra() }); chiudiModale(); location.hash = "#lasciato/" + i; }
+    catch (e) { chiudiModale(); toast(e.rete ? "Senza rete: la richiesta non è partita. Riprova quando sei connessa/o." : e.message); const b = $("#l-ok"); if (b) { b.disabled = false; b.textContent = est ? "Esci dai Tavoli tematici" : vol ? "Cancella l'iscrizione all'Albo" : "Continua"; } }
   };
-  disegna();
-  if (await volScaricaDir() && /^#volontari/.test(location.hash)) disegna();
+  $("#l-ok").onclick = () => {
+    if (vol) { invia($("#l-ok")); return; }
+    const o = modale(`<div class="pfg"><i class="pfg-m"></i><h2>Confermi la cancellazione?</h2>${ricevuta([["Adesione", "Comitato Lavagnola & limitrofi"], ["Tessera", t.codice], ["Aderente dal", dIt(t.dal)]])}
+      <p>La richiesta arriva al Segretario, che ti toglie dall'elenco degli aderenti e ne informa il Comune.</p>
+      <button type="button" class="pbt pd" id="e-si">Sì, cancella la mia adesione</button><button type="button" class="pbt ps" id="e-no">Annulla</button></div>`);
+    o.classList.add("pfoglio"); o.querySelector("#e-no").onclick = chiudiModale; o.querySelector("#e-si").onclick = (e) => invia(e.target);
+  };
 }
-/* 2.10.1 – confini dei Comitati territoriali, confine comunale e sede (dalle mappe Google My Maps del Comitato, via marchio).
-   Si disegnano sulle mappe come strato attivabile: il nostro Comitato in rosso, gli altri in grigio tratteggiato, con il nome. */
-let CONFINI = null;                              // 2.11: arrivano dall'archivio con il marchio del Comitato
-function CONFINI_SET(g) { CONFINI = g && g.features ? g : null; }
-function confiniSu(map, opz) {
-  if (!window.L || !CONFINI || !map) return null;
-  opz = opz || {};
-  const g = L.layerGroup();
-  CONFINI.features.forEach(f => {
-    const tp = f.properties.tipo;
-    if (tp === "sede") { const c = f.geometry.coordinates; g.addLayer(L.circleMarker([c[1], c[0]], { radius: 7, color: "#fff", weight: 2, fillColor: "#B91C1C", fillOpacity: 1 }).bindTooltip(f.properties.nome + (f.properties.testo ? "<br>" + f.properties.testo : ""))); return; }
-    if (tp === "comune") { g.addLayer(L.polyline(f.geometry.coordinates.map(c => [c[1], c[0]]), { color: "#1F2937", weight: 2.2, opacity: .7, interactive: false })); return; }
-    const ll = f.geometry.coordinates.map(c => [c[1], c[0]]), n = f.properties.nostro;
-    const st = n ? { color: "#B91C1C", weight: 3, opacity: .95, fillColor: "#B91C1C", fillOpacity: .05 } : { color: "#475569", weight: 1.6, opacity: .8, dashArray: "6 5", fillColor: "#64748B", fillOpacity: .03 };
-    const sh = f.properties.chiuso ? L.polygon(ll, Object.assign({ bubblingMouseEvents: true }, st)) : L.polyline(ll, st);
-    if (!window.matchMedia || matchMedia("(hover:hover)").matches) sh.bindTooltip("Comitato " + f.properties.nome, { sticky: true, className: "confini-tt" });
-    g.addLayer(sh);
-  });
-  const KEY = "confiniVisibili"; let vis = true; try { vis = localStorage.getItem(KEY) !== "0"; } catch (e) { }
-  if (vis) g.addTo(map);
-  if (opz.pulsante !== false && L.Control) {
-    const C = L.Control.extend({ options: { position: "topright" }, onAdd() {
-      const b = L.DomUtil.create("button", "confini-btn" + (vis ? " on" : "")); b.type = "button"; b.title = "Mostra o nascondi i confini dei Comitati";
-      b.innerHTML = "Confini dei comitati"; L.DomEvent.disableClickPropagation(b);
-      b.onclick = () => { vis = !vis; vis ? g.addTo(map) : map.removeLayer(g); b.classList.toggle("on", vis); try { localStorage.setItem(KEY, vis ? "1" : "0"); } catch (e) { } };
-      return b; } });
-    map.addControl(new C());
-  }
-  return g;
+function scrLasciato(i) {
+  const t = tessere()[+i], r = ls.get("ultimaRicevuta", {}) || {}; if (!t) { location.hash = "#tessere"; return; }
+  if (t.tipo === "esterno")
+    pagina(`${pFatto("Non partecipi più ai Tavoli tematici", "Grazie per il contributo che hai dato.", true)}${ricevuta([["Chiusa il", r.t || pOra()], ["Ricevuta", r.ric || "—"], ["Tessera", t.codice + " · disattivata"]])}<a class="pbt pb" href="#tessere">Vai alle mie tessere</a>`, "#tessere");
+  else if (t.tipo === "volontario")
+    pagina(`${pFatto("Non sei più nell'Albo dei Volontari", "Grazie per l'aiuto che hai dato al quartiere.", true)}
+      ${ricevuta([["Cancellata il", r.t || pOra()], ["Ricevuta", r.ric || "—"], ["Tessera", t.codice + " · disattivata"]])}
+      <a class="pbt po" href="mailto:${EMAIL}?subject=Attestato%20attivit%C3%A0%20volontario%20${encodeURIComponent(t.codice)}">Chiedi l'attestato delle attività</a>
+      <a class="pbt pb" href="#tessere">Vai alle mie tessere</a>`, "#tessere");
+  else
+    pagina(`${pFatto("Richiesta di cancellazione inviata", "Ti arriverà una conferma via e-mail quando il Segretario l'avrà registrata.", true)}
+      ${ricevuta([["Numero", r.ric || "—"], ["Inviata il", r.t || pOra()], ["Tessera", t.codice], ["Stato", "In registrazione"]])}
+      ${nota("Hai cambiato idea? Puoi aderire di nuovo in ogni momento con la dichiarazione di adesione.")}
+      <a class="pbt pb" href="#tessere">Vai alle mie tessere</a>`, "#tessere");
 }
-function confineNostro() { if (!CONFINI) return null; const f = CONFINI.features.find(x => x.properties.nostro); return f ? f.geometry.coordinates.map(c => [c[1], c[0]]) : null; }
 
-/* 2.13 – Appunti: database personale in stile Notion, uguale nel Gestionale e nell'App Direttivo (stesso file, stile in appunti.css).
-   Elenco a colonne (Status, Data inizio, Data fine, Priorità, Categoria) e pagina aperta con le proprietà in alto e il testo libero sotto.
-   Una pagina resta personale finché non si pubblica al Direttivo o si inoltra a un Tavolo tematico come «Proposta Direttivo».
-   Il programma ospite passa: call(azione, dati), toast(testo), vai(id|null), fissa(id), riduci(file) facoltativo. */
-"use strict";
-const APPUNTI = (function () {
-  let H = {}, D = null, vista = "miei", cat = "", stato = "", q = "", ord = { k: "", v: 1 }, P = null, box = null;
-  const STATI = [["Nuovo", "gr"], ["In progress", "bl"], ["Fatto", "vd"]], PRIO = [["Alto", "ro"], ["Medio", "gi"], ["Basso", "vd"]], CAT = [["Idee/Proposte", "vi"], ["Problemi", "ar"], ["Altro", "gr"]];
-  const TONO = { stato: Object.fromEntries(STATI), priorita: Object.fromEntries(PRIO), categoria: Object.fromEntries(CAT), esito: { "Da valutare": "gi", "Presa in carico": "bl", "Conclusa": "vd", "Non accolta": "ro" } };
-  const h = (tag, a, ...k) => { const e = document.createElement(tag); for (const [n, v] of Object.entries(a || {})) { if (v == null || v === false) continue; if (n.startsWith("on")) e[n] = v; else if (n === "class") e.className = v; else if (n === "html") e.innerHTML = v; else e.setAttribute(n, v === true ? "" : v); }
-    k.flat(Infinity).forEach(x => { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x))); }); return e; };
-  const IC = { pag: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', piu: '<path d="M12 5v14M5 12h14"/>', cerca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', back: '<path d="m15 6-6 6 6 6"/>',
-    stato: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="3"/>', data: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', prio: '<path d="M5 21V4h13l-3 4.5L18 13H5"/>', cat: '<path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
-    pub: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 14v5h14v-5"/>', inoltra: '<path d="m21 3-9.5 9.5M21 3l-6 18-3.5-8.5L3 9z"/>', cest: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>', file: '<path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/>',
-    punti: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>', ck: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', agg: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>', next: '<path d="m9 6 6 6-6 6"/>', num: '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14h2.5L4 18h2.5"/>' };
-  const ic = (n, s) => { const e = document.createElement("span"); e.className = "apn-i"; e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 24 24" width="${s || 18}" height="${s || 18}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ""}</svg>`; return e; };
-  const tag = (v, tono) => v ? h("span", { class: "apn-t " + (tono || "gr") }, v) : h("span", { class: "apn-vuoto" }, "Vuoto");
-  const dIt = (d) => { const m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? `${+m[3]} ${["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][+m[2] - 1]} ${m[1]}` : ""; };
-  const oggi = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-  const err = (e) => H.toast(e && e.message || String(e), "warn");
-  const bz = { get(id) { try { return JSON.parse(localStorage.getItem("apn_" + id) || "null"); } catch (e) { return null; } }, set(id, v) { try { v ? localStorage.setItem("apn_" + id, JSON.stringify(v)) : localStorage.removeItem("apn_" + id); } catch (e) { } } };
-
-  /* ---------------- testo della pagina: HTML semplice, sempre ricostruito da un elenco chiuso di elementi (niente codice da altri) */
-  const OKT = { P: "p", DIV: "p", BR: "br", H1: "h2", H2: "h2", H3: "h3", B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", UL: "ul", OL: "ol", LI: "li", BLOCKQUOTE: "blockquote", A: "a", FIGURE: "figure" };
-  function pulisci(html) {
-    const src = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html").body, out = document.createElement("div");
-    const giro = (da, a) => da.childNodes.forEach(n => {
-      if (n.nodeType === 3) { a.append(document.createTextNode(n.nodeValue)); return; }
-      if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|MATH)$/i.test(n.nodeName)) return;
-      const t = OKT[n.nodeName]; if (!t) { giro(n, a); return; }
-      const e = document.createElement(t);
-      if (t === "figure") { const id = n.getAttribute("data-f") || ""; if (!/^[\w-]{4,80}$/.test(id)) return; e.setAttribute("data-f", id); a.append(e); return; }
-      if (t === "ul" && n.classList.contains("apn-ck")) e.className = "apn-ck";
-      if (t === "li" && n.getAttribute("data-c") === "1") e.setAttribute("data-c", "1");
-      if (t === "a") { const u = n.getAttribute("href") || ""; if (/^(https?:|mailto:|tel:)/i.test(u)) { e.href = u; e.target = "_blank"; e.rel = "noopener noreferrer"; } }
-      a.append(e); giro(n, e);
-    });
-    giro(src, out);
-    for (let x; (x = out.querySelector("p ul,p ol,p p,p h2,p h3,p figure,p blockquote"));) { const g = x.closest("p") === x ? x.parentNode.closest("p") : x.closest("p"); g.replaceWith(...g.childNodes); }   // il browser a volte annida elenchi e paragrafi
-    while (out.lastChild && out.lastChild.nodeName === "P" && !out.lastChild.textContent && out.childNodes.length > 1 && !out.lastChild.querySelector("br")) out.lastChild.remove();
-    return out;
-  }
-  const serie = (ed) => { const c = pulisci(ed.innerHTML), t = c.textContent.trim(); return t || c.querySelector("figure") ? c.innerHTML : ""; };
-  const FC = new Map();
-  async function fileDi(id) { if (!FC.has(id)) FC.set(id, H.call("file", { fileId: id }).then(r => { const b = atob(r.file.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { nome: r.file.name, mime: r.file.mime, url: URL.createObjectURL(new Blob([u], { type: r.file.mime })) }; }).catch(e => { FC.delete(id); throw e; })); return FC.get(id); }
-  const peso = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " kB";
-  async function scarica(a) { try { H.toast("Apro «" + a.nome + "»…"); const f = await fileDi(a.id), l = h("a", { href: f.url, target: "_blank", rel: "noopener" }); if (!/^(image|application\/pdf|text\/plain)/.test(f.mime)) l.download = a.nome; document.body.append(l); l.click(); l.remove(); } catch (e) { err(e); } }
-  function figure(ed) {                                     // foto e file dentro il testo
-    ed.querySelectorAll("figure[data-f]").forEach(f => {
-      if (f.dataset.ok) return; const a = (P.a.allegati || []).find(x => x.id === f.dataset.f);
-      f.contentEditable = "false"; f.dataset.ok = "1"; f.innerHTML = "";
-      if (!a) { f.remove(); return; }
-      if (/^image\//.test(a.mime)) { const im = h("img", { alt: a.nome }); f.className = "apn-fo"; f.append(h("span", { class: "apn-sp" }), im); fileDi(a.id).then(x => { im.src = x.url; f.querySelector(".apn-sp")?.remove(); }).catch(() => { f.textContent = "Foto non disponibile senza connessione"; }); im.onclick = () => scarica(a); }
-      else { f.className = "apn-fi"; f.append(ic("file"), h("b", {}, a.nome), h("small", {}, peso(a.dim))); f.onclick = () => scarica(a); }
-    });
-  }
-
-  /* ---------------- finestra */
-  function finestra(titolo, ...k) { const o = h("div", { class: "apn-ov", role: "dialog", "aria-modal": "true", "aria-label": titolo, onclick: e => { if (e.target === o) o.remove(); } }, h("div", { class: "apn-dl" }, h("div", { class: "apn-dh" }, h("h2", {}, titolo), h("button", { type: "button", class: "apn-x", "aria-label": "Chiudi", onclick: () => o.remove() }, ic("x"))), ...k)); o.classList.add("apn"); document.body.append(o); const f = o.querySelector(".apn-dl input,.apn-dl .apn-b"); if (f) f.focus(); return o; }
-  function chiedi(titolo, testo, si, rosso) { return new Promise(ok => { let r = false; const o = finestra(titolo, h("p", {}, testo), h("div", { class: "apn-az" }, h("button", { type: "button", class: "apn-b " + (rosso ? "ros" : "pri"), onclick: () => { r = true; o.remove(); } }, si), h("button", { type: "button", class: "apn-b", onclick: () => o.remove() }, "Annulla")));
-    const ob = new MutationObserver(() => { if (!o.isConnected) { ob.disconnect(); ok(r); } }); ob.observe(document.body, { childList: true }); }); }
-  /* menu a scelta come le proprietà di Notion */
-  function scegli(anc, voci, val, fn, vuoto) {
-    document.querySelectorAll(".apn-mn").forEach(x => x.remove());
-    const m = h("div", { class: "apn apn-mn", role: "menu" }, voci.map(([v, t]) => h("button", { type: "button", role: "menuitemradio", "aria-checked": v === val ? "true" : "false", onclick: () => { via(); fn(v); } }, tag(v, t))), vuoto && val ? h("button", { type: "button", class: "apn-mv", onclick: () => { via(); fn(""); } }, "Togli il valore") : null);
-    document.body.append(m); const r = anc.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - m.offsetHeight - 4) : r.bottom + 4) + "px";
-    const fuori = (e) => { if (!m.contains(e.target)) via(); }, tasto = (e) => { if (e.key === "Escape") { via(); anc.focus(); } }, via = () => { m.remove(); document.removeEventListener("pointerdown", fuori, true); document.removeEventListener("keydown", tasto); };
-    setTimeout(() => document.addEventListener("pointerdown", fuori, true), 0); document.addEventListener("keydown", tasto); m.querySelector("button")?.focus();
-  }
-
-  /* ================= elenco ================= */
-  async function carica(forza) { if (!D || forza) D = await H.call("appunti_list"); return D; }
-  async function render(b, id) {
-    box = b; await chiudiPagina();
-    b.innerHTML = ""; b.classList.add("apn");
-    if (id) { apri(id); return; }
-    if (D) elenco(); else b.append(h("p", { class: "apn-att" }, h("span", { class: "apn-sp" }), "Apro gli appunti…"));
-    try { const prima = JSON.stringify(D); await carica(true); if (box === b && !P && b.isConnected && JSON.stringify(D) !== prima) elenco(); } catch (e) { if (!D) { b.innerHTML = ""; b.append(h("p", { class: "apn-att" }, e.message)); } }
-  }
-  const lista = () => { const v = q.toLowerCase(); let L = (vista === "miei" ? D.miei : D.direttivo).filter(x => (!cat || x.categoria === cat) && (!stato || x.stato === stato) && (!v || (x.titolo + " " + x.estratto + " " + x.autore).toLowerCase().includes(v)));
-    if (ord.k) { const pr = { Alto: 1, Medio: 2, Basso: 3, "": 4 }, st = { Nuovo: 1, "In progress": 2, Fatto: 3 }, val = (x) => ord.k === "priorita" ? pr[x.priorita] : ord.k === "stato" ? st[x.stato] : String(x[ord.k] || (ord.v > 0 ? "￿" : "")).toLowerCase(); L = L.slice().sort((a, c) => (val(a) > val(c) ? 1 : val(a) < val(c) ? -1 : 0) * ord.v); } return L; };
-  function elenco() {
-    const b = box; b.innerHTML = "";
-    const cerca = h("input", { type: "search", class: "apn-q", placeholder: "Cerca", value: q, "aria-label": "Cerca negli appunti" }); cerca.oninput = () => { q = cerca.value.trim(); corpo(); };
-    const tb = h("div", { class: "apn-lista" }), conta = (k) => (vista === "miei" ? D.miei : D.direttivo).filter(x => !k || x.categoria === k).length;
-    const st = h("button", { type: "button", class: "apn-f" + (stato ? " on" : ""), onclick: () => scegli(st, STATI, stato, v => { stato = v; elenco(); }, true) }, ic("stato", 15), stato || "Status");
-    b.append(h("div", { class: "apn-testa" },
-        h("div", { class: "apn-seg", role: "tablist" }, [["miei", "I miei appunti", D.miei.length], ["direttivo", "Direttivo", D.direttivo.length]].map(([k, l, n]) => h("button", { type: "button", role: "tab", "aria-selected": vista === k ? "true" : "false", "data-v": k, onclick: () => { vista = k; elenco(); } }, l, h("em", {}, n)))),
-        h("button", { type: "button", class: "apn-b pri", id: "apn-nuovo", onclick: () => vaiA("nuovo") }, ic("piu"), "Nuovo appunto")),
-      h("div", { class: "apn-filtri" }, h("div", { class: "apn-ch", role: "group", "aria-label": "Categoria" }, [["", "Tutti"], ...CAT.map(c => [c[0], c[0]])].map(([k, l]) => h("button", { type: "button", class: "apn-c", "aria-pressed": cat === k ? "true" : "false", "data-c": k, onclick: () => { cat = k; elenco(); } }, l, h("em", {}, conta(k))))),
-        st, h("label", { class: "apn-ql" }, ic("cerca", 16), cerca)), tb);
-    const corpo = () => {
-      tb.innerHTML = ""; const L = lista(), dir = vista === "direttivo";
-      if (!L.length) { tb.append(h("div", { class: "apn-nulla" }, ic("pag", 30), h("b", {}, q || cat || stato ? "Nessun appunto con questi filtri" : dir ? "Nessun appunto pubblicato" : "Il tuo spazio è vuoto"), h("p", {}, q || cat || stato ? "Cambia i filtri o la ricerca." : dir ? "Qui compaiono le pagine che i componenti pubblicano al Direttivo." : "Segna idee, problemi e cose da fare. Le pagine le vedi solo tu finché non le pubblichi."))); return; }
-      const cl = [["titolo", "Nome", "pag"], ["stato", "Status", "stato"], ["inizio", "Data inizio", "data"], ["fine", "Data fine", "data"], ["priorita", "Priorità", "prio"], ["categoria", "Categoria", "cat"]].concat(dir ? [["autore", "Autore", "user"]] : []);
-      tb.append(h("div", { class: "apn-tw" }, h("table", { class: "apn-tb" + (dir ? " dir" : "") }, h("thead", {}, h("tr", {}, cl.map(([k, l, i]) => h("th", { "aria-sort": ord.k === k ? (ord.v > 0 ? "ascending" : "descending") : null }, h("button", { type: "button", onclick: () => { ord = ord.k === k ? (ord.v > 0 ? { k, v: -1 } : { k: "", v: 1 }) : { k, v: 1 }; corpo(); } }, ic(i, 15), l, ord.k === k ? h("i", {}, ord.v > 0 ? "↑" : "↓") : null))))),
-        h("tbody", {}, L.map(x => {
-          const cel = (k, voci, vuoto) => { const td = h("td", { class: "c-" + k, "data-l": { stato: "Status", priorita: "Priorità", categoria: "Categoria" }[k] }), p = () => { td.innerHTML = ""; const t = x[k] ? tag(x[k], TONO[k][x[k]]) : h("span", { class: "apn-vuoto" }, "—");
-              td.append(x.mio ? h("button", { type: "button", class: "apn-ce", "aria-label": td.dataset.l + ": " + (x[k] || "vuoto") + ". Cambia", onclick: e => { e.stopPropagation(); scegli(e.currentTarget, voci, x[k], async v => { const old = x[k]; x[k] = v; p(); try { const r = await H.call("appunto_salva", { id: x.id, campi: { [k]: v } }); x.ver = r.appunto.ver; } catch (e2) { x[k] = old; p(); err(e2); } }, vuoto); } }, t) : t); }; p(); return td; };
-          const scad = x.fine && x.stato !== "Fatto" && x.fine < oggi();
-          return h("tr", { "data-id": x.id, onclick: () => vaiA(x.id) }, h("td", { class: "c-nome" }, h("button", { type: "button", class: "apn-nm" }, ic("pag", 17), h("span", {}, h("b", {}, x.titolo || "Senza titolo"), x.pubblicato && !dir ? h("em", { class: "apn-se" }, "Direttivo") : null, (x.inoltri || []).length ? h("em", { class: "apn-se" }, x.inoltri.length === 1 ? (x.inoltri[0].tavolo === "Direttivo" ? "Inoltrato al Direttivo" : "Tavolo " + x.inoltri[0].nome) : "Inoltrato a " + x.inoltri.length) : null))),
-            cel("stato", STATI), h("td", { class: "c-inizio", "data-l": "Inizio" }, dIt(x.inizio) || "—"), h("td", { class: "c-fine" + (scad ? " scad" : ""), "data-l": "Fine" }, dIt(x.fine) || "—"), cel("priorita", PRIO, true), cel("categoria", CAT), dir ? h("td", { class: "c-autore", "data-l": "Autore" }, x.mio ? "Tu" : x.autore) : null); })))));
-      if (!dir) tb.append(h("button", { type: "button", class: "apn-agg", onclick: () => vaiA("nuovo") }, ic("piu", 16), "Nuova pagina"));
-    };
-    corpo();
-    b.append(h("p", { class: "apn-nota" }, vista === "miei" ? "Le pagine sono personali. Nelle app le vedi solo tu finché non le pubblichi al Direttivo o le inoltri al Direttivo o a un Tavolo; restano nell'archivio Google del Comitato, quindi non scriverci dati riservati." : "Pagine pubblicate dai componenti. Le modifica solo chi le ha scritte."));
-  }
-  function vaiA(id) { if (H.vai) H.vai(id); else render(box, id); }
-
-  /* ================= pagina ================= */
-  async function apri(id) {
-    const b = box, nuovo = id === "nuovo"; b.innerHTML = "";
-    let a;
-    if (nuovo) a = { id: "", mio: true, titolo: "", stato: "Nuovo", inizio: oggi(), fine: "", priorita: "", categoria: cat || "Idee/Proposte", testo: "", allegati: [], inoltri: [], pubblicato: "", ver: 0 };
-    else { b.append(h("p", { class: "apn-att" }, h("span", { class: "apn-sp" }), "Apro la pagina…")); try { a = (await H.call("appunto_leggi", { id })).appunto; } catch (e) { b.innerHTML = ""; b.append(torna(), h("p", { class: "apn-att" }, e.message)); return; } if (box !== b || !b.isConnected) return; }
-    P = { a, camp: {}, t: 0, corso: null, token: Math.random().toString(36).slice(2) + Date.now().toString(36), stato: "" };
-    const z = !nuovo && bz.get(id); if (z && a.mio) { if (z.ver === a.ver) { Object.assign(a, z.campi); P.camp = z.campi; } else H.toast("C'era una modifica non inviata, ma la pagina è cambiata nel frattempo: vedi l'ultima versione salvata.", "warn"); bz.set(id, null); }
-    pagina(); if (Object.keys(P.camp).length) salvaTra(300);
-  }
-  const torna = () => h("button", { type: "button", class: "apn-b tr", id: "apn-torna", onclick: () => vaiA(null) }, ic("back"), "Appunti");
-  function segna(k, v) { P.a[k] = v; P.camp[k] = v; salvaTra(900); }
-  function salvaTra(ms) { clearTimeout(P.t); indica("Modifiche da salvare…"); const p = P; P.t = setTimeout(() => salva(p), ms); }
-  function indica(t, ko) { const s = box && box.querySelector(".apn-sv"); if (s) { s.textContent = t; s.classList.toggle("ko", !!ko); } }
-  async function salva(p) {
-    clearTimeout(p.t); if (p.corso) { await p.corso; }
-    if (!Object.keys(p.camp).length) return true;
-    const campi = p.camp; p.camp = {};
-    if (!p.a.id) Object.assign(campi, { stato: p.a.stato, inizio: p.a.inizio, categoria: p.a.categoria }, campi);
-    if (P === p) indica("Salvataggio…");
-    let ok = false;
-    p.corso = (async () => { try {
-      const r = await H.call("appunto_salva", p.a.id ? { id: p.a.id, ver: p.a.ver, campi } : { campi, token: p.token }); const nuovo = !p.a.id;
-      p.a.ver = r.appunto.ver; p.a.id = r.appunto.id; p.a.aggiornato = r.appunto.aggiornato; p.err = null; bz.set(p.a.id, null); ok = true; if (nuovo && P === p && H.fissa) H.fissa(p.a.id);
-      if (P === p) indica(Object.keys(p.camp).length ? "Modifiche da salvare…" : "Salvato");
-    } catch (e) { p.camp = Object.assign(campi, p.camp); p.err = e; if (p.a.id) bz.set(p.a.id, { ver: p.a.ver, campi: p.camp }); if (P === p) { indica("Non salvato: " + e.message, true); if (!/modificato da un altro|dopo|troppo lungo|prima della data|non valid/.test(e.message)) { p.t = setTimeout(() => salva(p), 15000); } } } })();
-    await p.corso; p.corso = null; return ok;
-  }
-  async function chiudiPagina() { const p = P; if (!p) return; P = null; clearTimeout(p.t); document.querySelectorAll(".apn-mn,.apn-ov").forEach(x => x.remove()); if (Object.keys(p.camp).length || p.corso) { const ok = await salva(p); if (!ok && p.err) err(p.err); D = null; } else D = null; }
-  async function conId() { if (!P.a.id && !Object.keys(P.camp).length) P.camp.titolo = P.a.titolo; const ok = await salva(P); if (!ok || !P.a.id) throw P.err || new Error("Pagina non ancora salvata: controlla la connessione."); return P.a.id; }
-  function pagina() {
-    const a = P.a, b = box, mio = a.mio; b.innerHTML = "";
-    const tit = h("textarea", { class: "apn-tit", rows: "1", placeholder: "Senza titolo", maxlength: "200", "aria-label": "Titolo", readonly: !mio }); tit.value = a.titolo;
-    const alt = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
-    tit.oninput = () => { tit.value = tit.value.replace(/\n/g, " "); alt(); segna("titolo", tit.value); }; tit.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ed.focus(); } };
-    const prop = (i, l, v) => h("div", { class: "apn-pr" }, h("span", { class: "apn-pl" }, ic(i, 16), l), h("div", { class: "apn-pv" }, v));
-    const sel = (k, voci, vuoto) => { const s = h("div", {}), p = () => { s.innerHTML = ""; s.append(mio ? h("button", { type: "button", class: "apn-ce", "data-p": k, onclick: e => scegli(e.currentTarget, voci, a[k], v => { segna(k, v); p(); }, vuoto) }, tag(a[k], TONO[k][a[k]])) : tag(a[k], TONO[k][a[k]])); }; p(); return s; };
-    const dt = (k) => mio ? h("input", { type: "date", class: "apn-da", value: a[k] || "", "data-p": k, "aria-label": k === "inizio" ? "Data inizio" : "Data fine", onchange: e => { const v = e.target.value; if (k === "fine" && v && a.inizio && v < a.inizio || k === "inizio" && v && a.fine && v > a.fine) { H.toast("La data di fine non può essere prima dell'inizio.", "warn"); e.target.value = a[k] || ""; return; } segna(k, v); } }) : h("span", {}, dIt(a[k]) || h("span", { class: "apn-vuoto" }, "Vuoto"));
-    const ed = h("div", { class: "apn-ed", id: "apn-testo", contenteditable: mio ? "true" : "false", role: "textbox", "aria-multiline": "true", "aria-label": "Testo della pagina", "data-ph": mio ? "Scrivi qui. Con «#» fai un titolo, con «-» un elenco, con «[]» una lista di cose da fare." : "Pagina senza testo" });
-    ed.append(...pulisci(a.testo).childNodes);
-    const input = h("input", { type: "file", multiple: true, hidden: true }), carica = (acc) => { input.accept = acc; input.value = ""; ricordaPunto(); input.click(); };
-    input.onchange = () => aggiungi([...input.files], ed);
-    let punto = null; const ricordaPunto = () => { const s = getSelection(); punto = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null; };
-    ed.addEventListener("blur", ricordaPunto); P.punto = () => punto;
-    const cmd = (c, v) => { ed.focus(); document.execCommand(c, false, v); cambia(); };
-    const barra = mio ? h("div", { class: "apn-ba", role: "toolbar", "aria-label": "Formato del testo" }, [["T", "Titolo", () => blocco("h2")], ["t", "Sottotitolo", () => blocco("h3")], ["B", "Grassetto", () => cmd("bold")], ["I", "Corsivo", () => cmd("italic")]].map(([l, t, f]) => h("button", { type: "button", title: t, "aria-label": t, class: "f-" + l, onmousedown: e => e.preventDefault(), onclick: f }, l)),
-      [["punti", "Elenco", () => cmd("insertUnorderedList")], ["num", "Elenco numerato", () => cmd("insertOrderedList")], ["ck", "Cose da fare", () => { cmd("insertUnorderedList"); const u = suSel("ul"); if (u) { u.classList.toggle("apn-ck"); cambia(); } }]].map(([i, t, f]) => h("button", { type: "button", title: t, "aria-label": t, onmousedown: e => e.preventDefault(), onclick: f }, ic(i, 17))),
-      h("i"), h("button", { type: "button", class: "l", id: "apn-foto", onmousedown: e => e.preventDefault(), onclick: () => carica("image/*") }, ic("foto", 17), "Foto"), h("button", { type: "button", class: "l", id: "apn-file", onmousedown: e => e.preventDefault(), onclick: () => carica("") }, ic("file", 17), "File o documento")) : null;
-    const suSel = (s) => { let n = getSelection().anchorNode; if (n && n.nodeType === 3) n = n.parentNode; const x = n && n.closest && n.closest(s); return x && ed.contains(x) ? x : null; };
-    const blocco = (t) => { ed.focus(); const x = suSel(t); document.execCommand("formatBlock", false, x ? "p" : t); cambia(); };
-    const cambia = () => { P.a.testo = P.camp.testo = serie(ed); ed.classList.toggle("vuoto", !P.a.testo); salvaTra(1000); };
-    if (mio) {
-      try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { }
-      ed.onfocus = () => { if (!ed.firstChild) { const v = h("p", {}, h("br")); ed.append(v); const g = document.createRange(); g.setStart(v, 0); const z = getSelection(); z.removeAllRanges(); z.addRange(g); } };
-      ed.oninput = (e) => {
-        if (e.inputType === "insertText" && e.data === " ") {           // scorciatoie come Notion, all'inizio della riga
-          const s = getSelection(), n = s.anchorNode; if (n && n.nodeType === 3 && !suSel("li")) { const pre = n.nodeValue.slice(0, s.anchorOffset).replace(/\u00a0/g, " "), m = { "# ": "h2", "## ": "h3", "### ": "h3", "- ": "ul", "* ": "ul", "1. ": "ol", "[] ": "ck", "[ ] ": "ck", "> ": "blockquote" }[pre];
-            if (m && !n.previousSibling) { n.nodeValue = n.nodeValue.slice(pre.length); if (!n.nodeValue && n.parentNode !== ed && !n.parentNode.querySelector("br")) n.parentNode.append(document.createElement("br")); if (m === "ul" || m === "ck") { document.execCommand("insertUnorderedList"); if (m === "ck") { const u = suSel("ul"); if (u) u.className = "apn-ck"; } } else if (m === "ol") document.execCommand("insertOrderedList"); else document.execCommand("formatBlock", false, m); } } }
-        if (e.inputType === "insertParagraph") { const li = suSel("ul.apn-ck > li"); if (li && li.dataset.c && !li.textContent.trim()) li.removeAttribute("data-c"); if (!suSel("li") && suSel("h2,h3,blockquote") && !suSel("h2,h3,blockquote").textContent.trim()) document.execCommand("formatBlock", false, "p"); }
-        cambia(); };
-      ed.onpaste = (e) => { const f = [...(e.clipboardData.files || [])]; e.preventDefault(); if (f.length) { ricordaPunto(); aggiungi(f, ed); return; } const ht = e.clipboardData.getData("text/html"), tx = e.clipboardData.getData("text/plain"); if (ht) { const c = pulisci(ht); c.querySelectorAll("figure").forEach(x => x.remove()); document.execCommand("insertHTML", false, c.innerHTML); } else document.execCommand("insertText", false, tx); };
-      ed.ondragover = (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); }; ed.ondrop = (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); punto = null; aggiungi([...e.dataTransfer.files], ed); } };
-    }
-    ed.addEventListener("click", (e) => { const li = e.target.closest("ul.apn-ck > li"); if (mio && li && e.clientX < li.getBoundingClientRect().left + 24) { if (li.dataset.c) li.removeAttribute("data-c"); else li.dataset.c = "1"; cambia(); return; } const l = e.target.closest("a[href]"); if (l) { e.preventDefault(); window.open(l.href, "_blank", "noopener"); } });
-    ed.classList.toggle("vuoto", !a.testo); P.ed = ed; P.cambia = cambia;
-    const coord = H.puoInoltrare && H.puoInoltrare(), inol = h("div", { class: "apn-in" }); (a.inoltri || []).forEach(i => inol.append(h("div", {}, ic("inoltra", 15), h("span", {}, i.tavolo === "Direttivo" ? "" : "Tavolo ", h("b", {}, i.nome), " · ", String(i.t || "").slice(0, 10)), i.tavolo === "Direttivo" && i.stato === "Da valutare" ? null : tag(i.stato, TONO.esito[i.stato]), h("em", { class: "apn-od" }, riunione(i)), i.risposta ? h("p", {}, i.risposta) : null)));
-    const sch = h("div", { class: "apn-al" });
-    P.allegati = () => { sch.innerHTML = ""; const L = P.a.allegati || []; if (!L.length) return; sch.append(h("h3", {}, "Allegati · " + L.length), h("div", { class: "apn-all" }, L.map(x => h("div", {}, h("button", { type: "button", class: "apn-an", onclick: () => scarica(x) }, ic(/^image/.test(x.mime) ? "foto" : "file"), h("span", {}, h("b", {}, x.nome), h("small", {}, peso(x.dim)))), mio ? h("button", { type: "button", class: "apn-x", "aria-label": "Togli " + x.nome, onclick: async () => { if (!await chiedi("Togliere l'allegato?", "«" + x.nome + "» si elimina dalla pagina e dall'archivio.", "Togli", true)) return; try { const r = await H.call("appunto_togli", { id: a.id, file: x.id }); P.a.allegati = r.appunto.allegati; ed.querySelectorAll('figure[data-f="' + x.id + '"]').forEach(f => f.remove()); P.allegati(); cambia(); } catch (e) { err(e); } } }, ic("x", 16)) : null)))); };
-    b.append(h("div", { class: "apn-pt" }, torna(), h("span", { class: "apn-sv", role: "status" }, a.id ? (mio ? "Salvato" : "Sola lettura") : ""), h("span", { class: "apn-sx" }),
-        mio ? h("button", { type: "button", class: "apn-b" + (a.pubblicato ? " att" : ""), id: "apn-pub", onclick: pubblica }, ic("pub"), h("span", {}, a.pubblicato ? "Pubblicato al Direttivo" : "Pubblica al Direttivo")) : null,
-        mio || coord ? h("button", { type: "button", class: "apn-b pri", id: "apn-ino", onclick: inoltra }, ic("inoltra"), h("span", {}, "Inoltra")) : null,
-        mio ? h("button", { type: "button", class: "apn-b q", id: "apn-del", "aria-label": "Elimina la pagina", title: "Elimina la pagina", onclick: elimina }, ic("cest")) : null),
-      h("article", { class: "apn-pg" }, tit, h("div", { class: "apn-prs" }, mio ? null : prop("user", "Autore", a.autore), prop("stato", "Status", sel("stato", STATI)), prop("data", "Data inizio", dt("inizio")), prop("data", "Data fine", dt("fine")), prop("prio", "Priorità", sel("priorita", PRIO, true)), prop("cat", "Categoria", sel("categoria", CAT))),
-        (a.inoltri || []).length ? inol : null, barra, ed, sch, input));
-    figure(ed); P.allegati(); requestAnimationFrame(alt); if (!a.id) tit.focus();
-  }
-  /* foto (ridotte) e file: vanno nell'archivio e compaiono nel punto del testo in cui si stava scrivendo */
-  async function aggiungi(files, ed) {
-    if (!files.length) return; const p = P, att = h("div", { class: "apn-up", role: "status" }, h("span", { class: "apn-sp" }), h("span", {}, "")); ed.after(att);
-    try { for (let i = 0; i < files.length; i++) {
-      let f = files[i]; att.lastChild.textContent = "Carico «" + f.name + "»" + (files.length > 1 ? " (" + (i + 1) + " di " + files.length + ")" : "") + "…";
-      const id = await conId(); if (P !== p) return;
-      let x = { name: f.name, mime: f.type || "application/octet-stream", blob: f };
-      if (/^image\/(jpeg|png|webp|heic|heif)/.test(f.type)) { try { x = await riduci(f); } catch (e) { } }
-      if (x.blob.size > 15 * 1048576) { H.toast("«" + f.name + "» supera i 15 MB.", "warn"); continue; }
-      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(x.blob); });
-      const r = await H.call("appunto_allega", { id, file: { name: x.name, mime: x.mime, b64 } }, 240000); p.a.allegati = r.appunto.allegati; if (P !== p) return;
-      const fg = h("figure", { "data-f": r.allegato.id }), dopo = h("p", {}, h("br")), pt = p.punto && p.punto(); let blk = null;
-      if (pt && ed.contains(pt.startContainer)) { blk = pt.startContainer; while (blk && blk.parentNode !== ed) blk = blk.parentNode; }
-      if (blk) blk.after(fg, dopo); else ed.append(fg, dopo);
-      figure(ed); p.cambia(); p.allegati();
-    } } catch (e) { err(e); } finally { att.remove(); }
-  }
-  async function riduci(f) { const u = URL.createObjectURL(f); try { const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = u; }), k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)); if (k === 1 && f.size < 700000) return { name: f.name, mime: f.type, blob: f };
-    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .85)); return { name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", blob: bl }; } finally { URL.revokeObjectURL(u); } }
-  async function pubblica() {
-    const p = P, a = p.a, si = !a.pubblicato;
-    if (!a.titolo.trim()) { H.toast("Scrivi il titolo prima di pubblicare.", "warn"); return; }
-    if (!await chiedi(si ? "Pubblicare al Direttivo?" : "Togliere dal Direttivo?", si ? "La pagina, con testo e allegati, diventa visibile a tutti i componenti nella scheda «Direttivo» degli Appunti. La modifichi solo tu." : "La pagina torna visibile solo a te.", si ? "Pubblica" : "Rendi personale")) return;
-    try { const id = await conId(), r = await H.call("appunto_pubblica", { id, pubblica: si }); if (P !== p) return; a.pubblicato = r.appunto.pubblicato; H.toast(si ? "Pubblicato al Direttivo." : "La pagina è di nuovo personale.", "ok"); pagina(); } catch (e) { err(e); }
-  }
-  async function inoltra() {
-    const p = P, a = p.a; if (!a.titolo.trim()) { H.toast("Scrivi il titolo prima di inoltrare.", "warn"); return; }
-    let T; try { T = (await carica(true)).tavoli; } catch (e) { err(e); return; } if (P !== p) return;
-    /* 2.15 si può inoltrare di nuovo dopo la riunione che l'ha discusso, o se il Tavolo l'ha già chiuso */
-    const gia = new Map((a.inoltri || []).filter(i => i.seduta ? i.seduta.data >= oggi() : ["Da valutare", "Presa in carico"].includes(i.stato)).map(i => [i.tavolo, i]));
-    const nota = h("textarea", { rows: "2", maxlength: "300", id: "apn-nota", placeholder: "Cosa chiedi (facoltativo)" }), ok = h("button", { type: "button", class: "apn-b pri", id: "apn-inv", disabled: true }, "Inoltra");
-    const dove = [{ id: "Direttivo", nome: "Consiglio Direttivo", materia: "Lo leggono tutti i componenti", logo: lgM("logoDirettivo") }, ...T];
-    const L = h("div", { class: "apn-tv" }, dove.map(t => { const g = gia.get(t.id), c = h("input", { type: "checkbox", value: t.id, disabled: !!g, onchange: () => { ok.disabled = !L.querySelector("input:checked"); } }); return h("label", { class: g ? "gia" : "" }, c, t.logo || (t.id !== "Direttivo" && lgM("logoTavoli")) ? h("img", { src: t.logo || lgM("logoTavoli"), alt: "" }) : h("span", { class: "apn-lg" }, t.id === "Direttivo" ? "CD" : t.nome.slice(0, 1)), h("span", {}, h("b", {}, t.nome), h("small", {}, g ? "Già inoltrato. " + riunione(g) : t.materia))); }));
-    const o = finestra("Inoltra l'appunto", h("p", {}, "Chi lo riceve lo legge subito, con i suoi allegati. Entra da solo nell'ordine del giorno della prossima convocazione, che lo allega in PDF."), L,
-      h("p", { class: "apn-nota" }, "Se lo inoltri a un Tavolo lo leggono anche aderenti, volontari ed esterni che vi partecipano, dall'App Cittadino. L'appunto diventa visibile a tutto il Direttivo: togli prima i dati personali dei cittadini."), h("label", { class: "apn-lb" }, "Messaggio", nota), h("div", { class: "apn-az" }, ok, h("button", { type: "button", class: "apn-b", onclick: () => o.remove() }, "Annulla")));
-    ok.onclick = async () => { ok.disabled = true; ok.textContent = "Inoltro…"; try { const id = await conId(), r = await H.call("appunto_inoltra", { id, tavoli: [...L.querySelectorAll("input:checked")].map(x => x.value), nota: nota.value.trim() }); o.remove(); H.toast("Inoltrato: " + r.tavoli.join(", ") + ".", "ok"); if (H.inoltrato) H.inoltrato(); if (P !== p) return; a.inoltri = r.appunto.inoltri; a.pubblicato = r.appunto.pubblicato; pagina(); } catch (e) { ok.disabled = false; ok.textContent = "Inoltra"; err(e); } };
-  }
-  async function elimina() {
-    const p = P, a = p.a; if (!await chiedi("Eliminare la pagina?", "Si eliminano anche gli allegati" + ((a.inoltri || []).length ? " e la proposta sparisce dai Tavoli che l'hanno ricevuta" : "") + ". Non si può annullare.", "Elimina", true)) return;
-    try { clearTimeout(p.t); p.camp = {}; if (p.corso) await p.corso; p.camp = {}; if (a.id) await H.call("appunto_elimina", { id: a.id }); bz.set(a.id, null); P = null; D = null; H.toast("Pagina eliminata.", "ok"); vaiA(null); } catch (e) { err(e); }
-  }
-
-  const lgM = (k) => { try { return (typeof MARCHIO !== "undefined" ? MARCHIO : M)[k] || ""; } catch (e) { return ""; } };      // 2.16 loghi dal marchio dell'archivio
-  /* 2.15 dove si discute l'appunto: riunione già convocata o prossima convocazione */
-  const riunione = (i) => i.seduta ? (i.seduta.data < oggi() ? "Discusso nella riunione n. " : "All'ordine del giorno della riunione n. ") + i.seduta.numero + " del " + dIt(i.seduta.data) + "." : ["Da valutare", "Presa in carico"].includes(i.stato) ? "Entra nella prossima convocazione." : "";
-  /* appunti allegati a una convocazione: copia PDF e file, come sono stati inviati. Usato nelle pagine delle riunioni delle due app. */
-  function allegatiSeduta(s) {
-    const L = s.appunti || []; if (!L.length) return null;
-    return h("section", { class: "apn apn-sed" }, h("h3", {}, "Allegati alla convocazione · " + L.length), L.map(x => h("div", { class: "apn-sd", "data-sa": x.id }, h("div", { class: "apn-sh" }, ic("pag"), h("span", {}, h("b", {}, x.titolo), h("small", {}, "Appunto di " + x.autore + " · " + x.id))),
-      h("div", { class: "apn-sf" }, x.pdf ? h("button", { type: "button", class: "apn-b s pri", onclick: () => scarica({ id: x.pdf, nome: x.nome || x.titolo + ".pdf" }) }, "Leggi il PDF") : h("button", { type: "button", class: "apn-b s pri", onclick: () => vaiA(x.id) }, "Apri l'appunto"), (x.files || []).map(a => h("button", { type: "button", class: "apn-b s", onclick: () => scarica(a) }, ic("file", 14), a.nome))))));
-  }
-
-  /* ================= «Proposte Direttivo» nella pagina del Tavolo ================= */
-  function perTavolo(t, guida, dopo) {
-    const L = t.appunti || [], S = h("section", { class: "apn apn-tvs", id: "tv-appunti" }, h("h3", {}, "Proposte Direttivo · " + L.length));
-    if (!L.length) S.append(h("p", { class: "apn-nota" }, "Nessuna proposta. I componenti le inoltrano dagli Appunti con «Inoltra»."));
-    const esito = async (x, stato) => { let nota = ""; if (stato === "Non accolta") { nota = prompt("Motivo (lo riceve " + x.autore + "):", ""); if (nota === null) return; } try { await H.call("appunto_esito", { tavolo: t.id, id: x.id, stato, nota }); H.toast("Proposta: " + stato.toLowerCase() + ".", "ok"); dopo(); } catch (e) { err(e); } };
-    L.forEach(x => S.append(h("div", { class: "apn-prp" }, h("button", { type: "button", class: "apn-po", "data-app": x.id, onclick: () => vaiA(x.id) }, ic("pag"), h("span", {}, h("b", {}, x.titolo), h("small", {}, x.autore + (x.da !== x.autore ? ", inoltrata da " + x.da : "") + " · " + String(x.t || "").slice(0, 10)), riunione(x) ? h("small", { class: "apn-od" }, riunione(x)) : null, x.nota ? h("small", { class: "n" }, "«" + x.nota + "»") : null, x.risposta ? h("small", { class: "n" }, "Risposta: " + x.risposta) : null)),
-      h("div", { class: "apn-pa" }, tag(x.categoria, TONO.categoria[x.categoria]), tag(x.stato, TONO.esito[x.stato]), guida && x.stato === "Da valutare" ? [h("button", { type: "button", class: "apn-b pri s", "data-prendi-app": x.id, onclick: () => esito(x, "Presa in carico") }, "Prendi in carico"), h("button", { type: "button", class: "apn-b s", onclick: () => esito(x, "Non accolta") }, "Non accogliere")] : guida && x.stato === "Presa in carico" ? h("button", { type: "button", class: "apn-b s", onclick: () => esito(x, "Conclusa") }, "Segna conclusa") : null))));
-    return S;
-  }
-  window.addEventListener("pagehide", () => { if (P && P.a.id && Object.keys(P.camp).length) bz.set(P.a.id, { ver: P.a.ver, campi: P.camp }); });
-  return { init: (o) => { H = o; }, render, perTavolo, allegatiSeduta, chiudi: chiudiPagina, aperta: () => !!(P && box && box.isConnected), mostra: () => !!(box && box.isConnected), scorda: () => { D = null; } };
-})();
 
 /* 2.20 – Relazione di progetto: dalla pagina scritta dal Tavolo (relpagina.js) a Word e PDF, sul modello «Relazione» del Comitato.
    2.21: daPagina() legge titoli, sottotitoli, testo, elenchi, tabelle, note e foto; htmlScheda() prepara la pagina dai testi della scheda.
@@ -3211,689 +2582,287 @@ const PROGETTI = (function () {
   return { init: (o) => { H = o; }, render, chiudi: () => { RELPAG.chiudi(); PRGARCH.chiudi(); giro++; P = null; box = null; chiudiFinestre(); }, scorda: () => { PRGARCH.scorda(); for (const k in CH) delete CH[k]; }, comeFunziona };
 })();
 
-/* 2.9.8 – moduli cartacei VUOTI da stampare e compilare a mano (Gestionale e App Direttivo).
-   Stessi contenuti dei moduli digitali (src/moduli-carta.json, generato da schema.js con tools/moduli_carta.js), ma impaginati per
-   la penna: riquadri ben visibili, righe per scrivere nei testi lunghi, caselle per scelte e date, spazio per la firma e
-   «spazio riservato al Comitato». Si stampano dal browser (o si salvano in PDF). */
-const CARTA = (function () {
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const BREVI = ["nome", "cognome", "luogo_nascita", "comune_residenza", "da_quando", "gen_nome", "gen_recapito", "doc_numero", "ente", "qualifica", "competenze_x"];
-  const righe = (n, cl) => `<div class="righe ${cl || ""}">${Array.from({ length: n }, () => `<div class="r"></div>`).join("")}</div>`;
-  const quadri = (n) => `<span class="cm">${Array.from({ length: n }, () => "<i></i>").join("")}</span>`;
-  const lab = (f, extra) => `<div class="lb">${esc(f.label || "")}${f.req ? ` <b class="ob">*</b>` : ""}${extra ? ` <span class="nt">${esc(extra)}</span>` : ""}</div>`;
-  const hint = (f) => f.hint ? `<div class="hi">${esc(f.hint)}</div>` : "";
-  const se = (f) => f.showIf ? "Solo se «" + f.showIf[1] + "»" : "";
-  function campo(f) {
-    const t = f.t;
-    if (t === "importato") return "";
-    if (t === "info") return `<div class="fl full info"><b>${esc(f.label || "")}</b><p>${esc(f.text || "")}</p></div>`;
-    if (t === "check1") return `<div class="fl full c1"><span class="bx"></span><span>${esc(f.text || f.label)}${f.req ? ` <b class="ob">*</b>` : ""}</span></div>`;
-    if (t === "date") return `<div class="fl"><div class="lb">${esc(f.label)}${f.req ? ` <b class="ob">*</b>` : ""}</div><div class="dt">${quadri(2)}<em>/</em>${quadri(2)}<em>/</em>${quadri(4)}</div></div>`;
-    if (t === "sign") return `<div class="fl full sg">${lab(f)}<div class="sgl"></div></div>`;
-    if (t === "geo") return `<div class="fl full">${lab({ label: "Punto di riferimento (facoltativo)" })}<div class="hi">Un riferimento per trovare il punto: vicino al civico…, al palo della luce n.…, all'incrocio con…</div><div class="box">${righe(2)}</div></div>`;
-    if (t === "area") { const n = Math.max(3, Math.round((f.rows || 3) * 2)); return `<div class="fl full">${lab(f, se(f))}${hint(f)}<div class="box">${righe(n)}</div></div>`; }
-    if (t === "radio" || t === "check") {
-      const o = (f.opts || []).slice(), molti = o.length > 6 || f.vertical, uno = t === "radio";
-      return `<div class="fl full">${lab(f, uno ? "(una sola risposta)" : "(anche più di una)")}${hint(f)}<div class="op${molti ? " op2" : ""}">${o.map(x => `<div class="o"><span class="${uno ? "ci" : "bx"}"></span>${esc(x)}</div>`).join("")}${f.other ? `<div class="o altro"><span class="${uno ? "ci" : "bx"}"></span>Altro:<span class="ln"></span></div>` : ""}</div></div>`;
-    }
-    if (t === "items" || t === "grid") { const cols = (f.fields || f.cols || []).map(x => typeof x === "string" ? x : x.label || ""); const n = 6;
-      return `<div class="fl full">${lab(f)}<table class="tb"><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>${Array.from({ length: n }, () => `<tr>${cols.map(() => "<td></td>").join("")}</tr>`).join("")}</table></div>`; }
-    const breve = t === "tel" || BREVI.includes(f.id);
-    return `<div class="fl${breve ? "" : " full"}">${lab(f, se(f))}${hint(f)}<div class="box ln1${t === "email" ? " em" : ""}"></div>${t === "email" ? `<div class="hi">In stampatello, lettera per lettera</div>` : ""}</div>`;
-  }
-  const CSS = `@page{size:A4;margin:12mm 13mm 16mm;@bottom-left{content:"__NOME__ · __TIT__ – modulo da compilare a mano";font:7.5pt Arial;color:#555}@bottom-right{content:"Pagina " counter(page) " di " counter(pages);font:7.5pt Arial;color:#555}}*{box-sizing:border-box}
-    body{margin:0;font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .bar{display:none}@media screen{body{background:#e5e7eb}.pg{background:#fff;width:210mm;margin:12px auto;padding:12mm 13mm 16mm;box-shadow:0 2px 12px rgba(0,0,0,.15)}
-      .bar{display:flex;gap:10px;justify-content:center;position:sticky;top:0;background:#14295a;padding:10px;z-index:2}.bar button{font:600 14px Arial;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}.bar .p{background:#fff;color:#14295a}.bar span{color:#c7d2fe;font:13px Arial;align-self:center}}
-    .hd{display:flex;gap:12px;align-items:center;border-bottom:2.5pt solid #14295a;padding-bottom:6px}.hd img{height:27mm}
-    .hd .org{flex:1;font-size:9pt;color:#333;letter-spacing:.02em}.hd .org b{display:block;font-size:11pt;letter-spacing:.08em;color:#14295a}
-    .nr{border:1.2pt solid #333;border-radius:4px;padding:4px 8px;font-size:8.5pt;color:#555;min-width:44mm}.nr b{display:block;height:7mm}
-    h1{font-size:17pt;margin:8px 0 2px;letter-spacing:.02em}.sub{margin:0 0 8px;color:#333;font-size:10pt}
-    .av{border:1pt solid #9ca3af;background:#f3f4f6;border-radius:4px;padding:6px 10px;margin:6px 0 8px;font-size:9pt}.av b{display:block;font-size:9.5pt;margin-bottom:2px}.av ul{margin:0;padding-left:16px}
-    .come{display:flex;gap:16px;font-size:9.5pt;font-weight:bold;margin:4px 0 6px}.come span{border-left:3pt solid #14295a;padding-left:6px}
-    h2{font-size:11.5pt;margin:12px 0 6px;padding:3px 8px;background:#14295a;color:#fff;border-radius:3px;break-after:avoid}
-    .sez{break-inside:auto}.gr{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px}
-    .fl{break-inside:avoid}.fl.full{grid-column:1 / -1}
-    .lb{font-weight:bold;font-size:10pt;margin-bottom:2px}.ob{color:#b91c1c}.nt{font-weight:normal;font-size:8.5pt;color:#555}.hi{font-size:8.5pt;color:#444;margin:-1px 0 3px}
-    .box{border:1.3pt solid #222;border-radius:3px;background:#fff}.ln1{height:10mm}.box.em{height:11mm}
-    .righe{padding:0 3mm}.righe .r{height:8.5mm;border-bottom:0.8pt solid #9ca3af}.righe .r:last-child{border-bottom:0}
-    .dt{display:flex;align-items:center;gap:3px}.dt em{font-style:normal;font-weight:bold;font-size:13pt}.cm{display:inline-flex}.cm i{width:7mm;height:9mm;border:1.2pt solid #222;margin-left:-1.2pt;display:block;background:#fff}
-    .op{display:flex;flex-wrap:wrap;gap:5px 16px;padding:2px 0}.op2{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
-    .o{display:flex;align-items:center;gap:7px;font-size:10pt;break-inside:avoid}.o.altro{grid-column:1 / -1}.ln{flex:1;border-bottom:1pt solid #222;height:6mm;min-width:60mm}
-    .bx,.ci{width:5mm;height:5mm;border:1.3pt solid #222;display:inline-block;flex:none;background:#fff}.ci{border-radius:50%}
-    .c1{display:flex;gap:8px;align-items:flex-start;font-size:10pt}.c1 .bx{margin-top:1px}
-    .info{border:0.8pt solid #9ca3af;border-radius:3px;padding:5px 8px;font-size:8.3pt;color:#333;background:#f9fafb}.info p{margin:2px 0 0}
-    .sg .sgl{height:16mm;border-bottom:1.3pt solid #222;width:85mm}
-    .tb{width:100%;border-collapse:collapse}.tb th,.tb td{border:1pt solid #222;padding:3px;font-size:9pt;text-align:left}.tb td{height:9mm}
-    .ris{margin-top:12px;border:1.5pt dashed #555;border-radius:4px;padding:6px 10px;background:#f3f4f6;break-inside:avoid}
-    .ris h3{margin:0 0 6px;font-size:9.5pt;letter-spacing:.05em}.ris .gr{grid-template-columns:1fr 1fr 1fr;gap:5px 10px}.ris .lb{font-size:8.5pt}.ris .ln1{height:7mm}.ris .righe .r{height:7mm}.ris .cm i{width:5.5mm;height:7mm}.ris .o{font-size:8.5pt}
-    .ft{display:none}@media screen{.ft{display:flex;justify-content:space-between;margin-top:10mm;font-size:7.5pt;color:#555;border-top:0.6pt solid #999;padding-top:2px}}`;
-  function html(tipo, M, logo) {
-    const m = M.moduli[tipo]; if (!m) throw new Error("Modulo non disponibile: " + tipo);
-    const sez = m.sections.map(s => `<section class="sez"><h2>${esc(s.title)}</h2>${s.text ? `<p class="hi">${esc(s.text)}</p>` : ""}<div class="gr">${s.fields.map(campo).join("")}</div></section>`).join("");
-    const ris = m.riservato.length ? `<div class="ris"><h3>SPAZIO RISERVATO AL COMITATO – non compilare</h3><div class="gr">${m.riservato.map(f => campo(Object.assign({}, f, { req: false, hint: "", rows: f.t === "area" ? 1 : f.rows }))).join("").replace(/ full/g, "")}</div></div>` : "";
-    return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${esc(m.title)} – modulo da compilare a mano</title><style>${CSS.replace("__NOME__", String(M.nome || "Comitato").replace(/"/g, "")).replace("__TIT__", m.title.charAt(0) + m.title.slice(1).toLowerCase().replace(/"/g, ""))}</style></head><body>
-      <div class="bar"><button type="button" class="p" onclick="print()">Stampa o salva in PDF</button><button type="button" onclick="close()">Chiudi</button><span>Formato A4 · in stampa scegli «Dimensioni effettive» (100%)</span></div>
-      <div class="pg"><div class="hd">${logo || M.logo ? `<img src="${esc(M.logo || logo)}" alt="${esc(M.nomeEsteso || M.nome || "")}">` : ""}<div class="org">${logo || M.logo ? "" : "<b>" + esc(String(M.etichetta || "Comitato").toUpperCase()) + "</b>" + esc(M.territorioEsteso || M.territorio || "")}</div><div class="nr">N. pratica (a cura del Comitato)<b></b></div></div>
-      <h1>${esc(m.title)}</h1>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ""}
-      ${m.box ? `<div class="av"><b>${esc(m.box.title)}</b><ul>${m.box.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>` : ""}
-      <div class="come"><span>Scrivere in STAMPATELLO con penna nera o blu</span><span>Le voci con <b class="ob">*</b> sono obbligatorie</span><span>Barrare le caselle con una X</span></div>
-      ${sez}${ris}
-      <div class="ft"><span>${esc(M.nome || "")}${M.email ? " · " + esc(M.email) : ""}</span><span>${esc(m.title.charAt(0) + m.title.slice(1).toLowerCase())} – modulo da compilare a mano</span></div></div>
-      <script>window.onload=function(){if(location.hash==="#stampa")setTimeout(function(){print()},300)}<\/script></body></html>`;
-  }
-  function stampa(tipo, M, logo) {
-    const w = window.open("", "_blank");
-    if (!w) return false;
-    w.document.open(); w.document.write(html(tipo, M, logo)); w.document.close(); return true;
-  }
-  /* 2.14 partecipante esterno ai Tavoli tematici: non è una pratica, quindi il modulo sta qui e non in schema.js. Stessi campi della richiesta nell'App Cittadino. */
-const ESTERNO = { tipo: "esterno", title: "PARTECIPANTE ESTERNO AI TAVOLI TEMATICI", subtitle: "Per esperti e rappresentanti di associazioni che chiedono di partecipare ai Tavoli del Comitato", prefix: "EST",
-  box: { title: "Prima di compilare", lines: ["I Tavoli tematici studiano un tema del quartiere e preparano proposte per il Consiglio Direttivo.", "I partecipanti esterni intervengono su invito del Referente del Tavolo, con funzione consultiva e senza diritto di voto.",
-    "Se la richiesta è accolta si riceve una tessera che vale solo per i Tavoli tematici.", "Il modulo si consegna presso «PUNTO» o si invia a «EMAIL». La richiesta si può fare anche dall'App Cittadino."] }, intro: "",
-  sections: [
-    { title: "1. Chi sei", text: "", fields: [{ id: "nome", t: "text", label: "Nome", req: true }, { id: "cognome", t: "text", label: "Cognome", req: true }, { id: "email", t: "email", label: "E-mail", req: true }, { id: "telefono", t: "tel", label: "Telefono" }] },
-    { title: "2. Chi rappresenti o cosa sai fare", text: "Compilare almeno una delle due voci.", fields: [{ id: "ente", t: "text", label: "Ente o associazione" }, { id: "qualifica", t: "text", label: "Competenza o professione" }] },
-    { title: "3. Tavoli tematici", text: "", fields: [{ id: "tavoli", t: "area", rows: 1.5, label: "A quali Tavoli vuoi partecipare", req: true }, { id: "motivo", t: "area", rows: 2, label: "Perché vuoi partecipare" }] },
-    { title: "Informativa sui dati personali", text: "", fields: [{ t: "info", label: "Informativa", text: "I dati sono raccolti dal Comitato per gestire la partecipazione ai Tavoli tematici e rilasciare la tessera. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»." },
-      { id: "consenso_dati", t: "check1", label: "Informativa", text: "Ho letto l'informativa sui dati personali e chiedo di partecipare ai Tavoli indicati", req: true }, { id: "data_firma", t: "date", label: "Data", req: true }, { id: "firma", t: "sign", label: "Firma" }] }],
-  riservato: [{ id: "r_numero", t: "text", label: "Richiesta n." }, { id: "r_esito", t: "radio", label: "Esito", opts: ["Accolta", "Non accolta"] }, { id: "r_data", t: "date", label: "Decisa il" }, { id: "r_ref", t: "text", label: "Sentito il Referente" }, { id: "r_tes", t: "text", label: "Tessera n." }] };
-  /* 2.9.9 nomi brevi e uguali in Gestionale e App Direttivo */
-  const NOMI = { segnalazione: ["Segnalazione problema", "Problemi del quartiere: strade, luci, verde, sicurezza"], proposte: ["Proposta", "Idee per migliorare il quartiere"],
-    rifiuti: ["Rifiuti e igiene urbana", "Cassonetti, abbandoni, pulizia"], adesione: ["Adesione al Comitato", "Dichiarazione di adesione (art. 6 Regolamento)"], albo: ["Albo dei Volontari", "Iscrizione per dare una mano nel quartiere"], esterno: ["Partecipante esterno ai Tavoli", "Esperti e associazioni: richiesta della tessera"] };
-  const elenco = (M) => Object.values(M.moduli).map(m => ({ tipo: m.tipo, titolo: (NOMI[m.tipo] || [])[0] || m.title.charAt(0) + m.title.slice(1).toLowerCase(), sotto: (NOMI[m.tipo] || [])[1] || m.subtitle, pagine: m.pagine }));
-  return { html, stampa, elenco, ESTERNO };
-})();
-
-const CARTA_M0 = {"email":"«EMAIL»","moduli":{"segnalazione":{"tipo":"segnalazione","title":"SEGNALAZIONE PROBLEMA","subtitle":"Per segnalare al Comitato problemi del quartiere, specialmente se gravi o non risolti","prefix":"SEG","box":{"title":"Prima di compilare","lines":["Pericolo immediato per persone o cose: chiamare subito il 112.","Piccoli guasti e disservizi: segnalarli direttamente al Comune con l'app Municipium (sezione «Segnalazioni»).","Illuminazione pubblica: numero verde 800.060.266 o relativa applicazione.","Chi non usa questi canali può consegnare il modulo presso «PUNTO», o inviarlo a «EMAIL»."]},"intro":"","sections":[{"title":"1. Chi segnala","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona del quartiere","req":true,"opts":["«ZONE»"],"vertical":true},{"id":"luogo","t":"area","label":"Indirizzo o luogo preciso","hint":"Via e civico, piazza, nome del giardino, numero del palo della luce…","req":true,"rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. Il problema","text":"","fields":[{"id":"tema","t":"check","label":"Tema","req":true,"opts":["Illuminazione pubblica","Strade, marciapiedi e segnaletica","Verde pubblico","Decoro e pulizia","Rifiuti e contenitori","Arredo urbano","Veicoli abbandonati","Acque, fognature, frane","Sicurezza"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione del problema","req":true,"rows":5},{"id":"da_quando","t":"text","label":"Da quando si presenta"},{"id":"gravita","t":"radio","label":"Gravità","opts":["Bassa","Media","Alta: rischio per persone o cose"]},{"id":"gia_segnalato","t":"radio","label":"Già segnalato ad altri?","opts":["No","Sì"]},{"id":"gia_dettagli","t":"text","label":"Se sì: a chi, data e n. pratica","showIf":["gia_segnalato","Sì"]}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per gestire la segnalazione e, se necessario, per trasmetterli al «COMUNE_DI» o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Segnalazione n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_seguito","t":"check","label":"Seguito","opts":["Comunicazione al Comune / ente","Indirizzata ai canali diretti del Comune","Non di competenza"]},{"id":"r_prot","t":"text","label":"Comunicazione n. / protocollo"},{"id":"r_riscontro","t":"date","label":"Riscontro al cittadino del"},{"id":"r_esito","t":"text","label":"Esito"},{"id":"r_chiusura","t":"date","label":"Chiusa il"}]},"proposte":{"tipo":"proposte","title":"MODULO PROPOSTE","subtitle":"Idee e proposte dei cittadini e delle associazioni per migliorare il quartiere","prefix":"PRO","box":{"title":"Come funziona","lines":["Ogni proposta è registrata e assegnata al Referente di quartiere o al Tavolo tematico competente.","Il Consiglio Direttivo la esamina e decide se presentarla al Comune o trasformarla in un progetto del Comitato.","Chi propone può partecipare allo sviluppo dell'idea, anche senza essere aderente al Comitato.","Consegna: «PUNTO», oppure via e-mail a «EMAIL»."]},"intro":"","sections":[{"title":"1. Chi propone","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"ente","t":"text","label":"Associazione o ente","hint":"Se proponi a nome di un'organizzazione"},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona interessata","req":true,"opts":["Tutto il territorio del Comitato"],"vertical":true},{"id":"luogo","t":"area","label":"Luogo preciso","rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. La proposta","text":"","fields":[{"id":"titolo","t":"text","label":"Titolo (sintetizza l'argomento)","req":true},{"id":"ambito","t":"check","label":"Ambito","opts":["Verde e beni comuni","Strade e viabilità","Ambiente e rifiuti","Scuole, giovani e socialità","Cultura ed eventi"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione dettagliata","req":true,"rows":6},{"id":"benefici","t":"area","label":"Benefici per il quartiere","hint":"Chi ne trarrebbe vantaggio e perché","rows":2},{"id":"realizzazione","t":"area","label":"Come si potrebbe realizzare","hint":"Facoltativo: chi può occuparsene, risorse, tempi, esempi già realizzati altrove","rows":3}]},{"title":"4. Partecipazione","text":"","fields":[{"id":"partecipa","t":"radio","label":"Vuoi partecipare allo sviluppo della proposta?","req":true,"opts":["Sì","No"]},{"id":"come","t":"check","label":"Se sì, come","opts":["Partecipando al Tavolo tematico","Iscrivendomi all'Albo dei Volontari","Desidero solo essere informato sull'esito"],"showIf":["partecipa","Sì"]},{"id":"competenze","t":"text","label":"Competenze che metto a disposizione","showIf":["partecipa","Sì"]}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per valutare la proposta e ricontattare chi la presenta e, se necessario, per trasmetterli al «COMUNE_DI» o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Proposta n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_seduta","t":"date","label":"Esame del Direttivo, seduta del"},{"id":"r_verbale","t":"text","label":"Verbale n."},{"id":"r_esito","t":"radio","label":"Esito","opts":["Presentata al Comune","Diventa progetto del Comitato","Non accolta"]},{"id":"r_esito_det","t":"text","label":"Comunicazione n. / scheda progetto n. / motivo"},{"id":"r_riscontro","t":"date","label":"Riscontro al proponente del"}]},"rifiuti":{"tipo":"rifiuti","title":"RACCOLTA DEI RIFIUTI E IGIENE URBANA","subtitle":"Segnalazioni, suggerimenti e domande da portare al gestore del servizio (SEA-S) e al Comune","prefix":"RIF","box":{"title":"Come funziona","lines":["Il Comitato raccoglie le segnalazioni dei cittadini e le presenta a SEA-S e al Comune, anche negli incontri di quartiere con il gestore.","Data dell'incontro e termine per l'invio del modulo sono comunicati sul sito e sui canali del Comitato.","Rifiuti abbandonati o contenitori danneggiati da sistemare subito: segnalarli anche direttamente con l'app Municipium.","Consegna: «PUNTO», oppure via e-mail a «EMAIL»."]},"intro":"","sections":[{"title":"1. Chi scrive","text":"","fields":[{"id":"nome","t":"text","label":"Nome e cognome","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","hint":"Facoltativo: utile per essere ricontattati"}]},{"title":"2. Dove","text":"","fields":[{"id":"zona","t":"radio","label":"Zona","req":true,"opts":["«ZONE»"],"vertical":true},{"id":"luogo","t":"area","label":"Via, civico o punto di raccolta","rows":2},{"id":"posizione","t":"geo","label":"Punto sulla mappa","hint":"Facoltativo: tocca la mappa, cerca l'indirizzo o usa la tua posizione per indicare il punto preciso."}]},{"title":"3. Contenuto","text":"","fields":[{"id":"tipo","t":"check","label":"Tipo","req":true,"opts":["Segnalazione","Suggerimento","Domanda","Richiesta di modifica"]},{"id":"argomento","t":"check","label":"Argomento","req":true,"opts":["Calendario e orari di raccolta","Posizione o numero dei contenitori","Contenitori pieni o danneggiati","Abbandono di rifiuti","Ingombranti e sfalci","Raccolta porta a porta","Centro di raccolta","Pulizia e spazzamento strade","Informazione ai cittadini"],"other":true},{"id":"descrizione","t":"area","label":"Descrizione","req":true,"rows":6},{"id":"soluzione","t":"area","label":"Proposta di soluzione","hint":"Facoltativo","rows":2}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per presentare la segnalazione a SEA-S e al Comune e, se necessario, per trasmetterli al «COMUNE_DI» o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"N."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_incontro","t":"date","label":"Presentata all'incontro con SEA-S del"},{"id":"r_prot","t":"text","label":"Comunicazione n."},{"id":"r_risposta","t":"area","label":"Risposta del gestore / Comune","rows":2},{"id":"r_riscontro","t":"date","label":"Riscontro al cittadino del"}]},"adesione":{"tipo":"adesione","title":"DICHIARAZIONE DI ADESIONE AL COMITATO TERRITORIALE","subtitle":"«TERRITORIO» – art. 6 del Regolamento per l'articolazione dei Comitati Territoriali","prefix":"ADE","box":{"title":"Prima di compilare","lines":["Possono aderire coloro che hanno compiuto 16 anni e che risiedono nel quartiere o vi lavorano, studiano o svolgono attività associativa, o hanno altre forme di legame con esso.","Si può aderire a un solo Comitato Territoriale. L'adesione è gratuita.","Gli aderenti votano in Assemblea e possono candidarsi al Consiglio Direttivo.","Il Comitato trasmette la dichiarazione al «COMUNE_DI», che verifica i requisiti. Potrà esserti chiesto di firmarla anche su carta."]},"intro":"","sections":[{"title":"1. Dati del dichiarante","text":"","fields":[{"id":"cognome","t":"text","label":"Cognome","req":true},{"id":"nome","t":"text","label":"Nome","req":true},{"id":"luogo_nascita","t":"text","label":"Nato/a a","req":true},{"id":"nascita","t":"date","label":"Data di nascita","req":true},{"id":"comune_residenza","t":"text","label":"Residente in (Comune)","req":true},{"id":"indirizzo","t":"text","label":"Via e numero civico","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono","req":true},{"id":"doc_tipo","t":"radio","label":"Documento di identità","req":true,"opts":["Carta d'identità","Patente","Passaporto","Altro"]},{"id":"doc_numero","t":"text","label":"Numero del documento","req":true}]},{"title":"2. Richiesta","text":"","fields":[{"id":"chiede_adesione","t":"check1","label":"Chiede","text":"di poter aderire al «NOME_MEDIO»","req":true},{"id":"candidatura","t":"check1","label":"Candidatura","text":"offre la propria candidatura ad essere eletto/a quale membro del Consiglio Direttivo del Comitato"}]},{"title":"3. Dichiarazioni","text":"","fields":[{"id":"dic_eta","t":"check1","label":"Età","text":"di avere più di sedici anni di età","req":true},{"id":"motivo","t":"check","label":"Motivo di iscrizione","req":true,"opts":["Residenza","Lavoro","Studio","Associazionismo"],"other":true},{"id":"motivo_indirizzo","t":"text","label":"Indirizzo di residenza, lavoro, studio o sede dell'associazione nel quartiere","req":true},{"id":"dic_unico","t":"check1","label":"Unico Comitato","text":"di non essere iscritto/a in nessun altro Comitato Territoriale del «COMUNE_DI»","req":true},{"id":"dic_445","t":"check1","label":"Sanzioni","text":"di essere consapevole delle sanzioni penali previste dall'art. 76 del D.P.R. 445/2000","req":true}]},{"title":"Informativa sui dati personali e firma","text":"","fields":[{"t":"info","label":"Informativa","text":"Il/la dichiarante è informato/a, ai sensi del D.Lgs. 30 giugno 2003, n. 196, come modificato dal D.Lgs. 10 agosto 2018, n. 101, e del Regolamento UE 2016/679, che i dati personali raccolti saranno trattati e potranno essere comunicati ai soggetti previsti per legge, anche con strumenti informatici, esclusivamente nell'ambito del procedimento per il quale la presente dichiarazione viene resa, e che su di essi è possibile esercitare il diritto di accesso. La dichiarazione è trasmessa al «COMUNE_DI» per la verifica dei requisiti (artt. 6, 9 e 18 del Regolamento comunale)."},{"id":"consenso_dati","t":"check1","label":"Presa visione","text":"Ho letto l'informativa sul trattamento dei dati personali","req":true},{"id":"data_firma","t":"date","label":"«COMUNE», lì","req":true},{"id":"firma","t":"sign","label":"Il/La dichiarante"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Adesione n."},{"id":"r_data","t":"date","label":"Ricevuta il"},{"id":"r_requisiti","t":"check","label":"Verifiche del Comitato","opts":["Età ≥ 16 anni","Legame con il quartiere","Firma presente","Documento presente"]},{"id":"r_trasmessa","t":"date","label":"Trasmessa al Comune il"},{"id":"r_esito","t":"radio","label":"Esito della verifica del Comune","opts":["Idonea","Non idonea","In attesa"]},{"id":"r_elenco","t":"date","label":"Inserita nell'elenco degli aderenti il"},{"id":"r_note","t":"area","label":"Note","rows":2}]},"albo":{"tipo":"albo","title":"ISCRIZIONE ALL'ALBO DEI VOLONTARI","subtitle":"Per dare una mano nel quartiere, anche senza essere aderenti al Comitato","prefix":"ALB","box":{"title":"Cos'è l'Albo dei Volontari","lines":["Il Consiglio Direttivo ha istituito un Albo a cui possono iscriversi tutti, già aderenti o no al Comitato, residenti o no.","Gli iscritti entrano nel gruppo dei volontari, in cui il Direttivo comunica le iniziative a cui si può partecipare.","L'iscrizione è gratuita, non obbliga a partecipare, non dà diritto di voto in Assemblea e si può cancellare in ogni momento.","I lavori pratici (verde, pulizia, piccola manutenzione) si svolgono solo con patto di collaborazione o iniziativa del Comune con assicurazione dei volontari."]},"intro":"","sections":[{"title":"1. Dati personali","text":"","fields":[{"id":"nome","t":"text","label":"Nome","req":true},{"id":"cognome","t":"text","label":"Cognome","req":true},{"id":"nascita","t":"date","label":"Data di nascita","req":true},{"id":"cellulare","t":"tel","label":"Cellulare","req":true},{"id":"email","t":"email","label":"E-mail","req":true}]},{"title":"2. Legame con il quartiere","text":"","fields":[{"id":"zona","t":"radio","label":"Zona di riferimento","req":true,"opts":["«ZONE»"],"vertical":true},{"id":"legame","t":"check","label":"Rapporto con il quartiere","opts":["Residente","Lavoro o studio","Altro legame","Nessuno in particolare","Sono già aderente al Comitato"]}]},{"title":"3. Disponibilità","text":"","fields":[{"id":"attivita","t":"check","label":"Per quali attività","req":true,"opts":["Verde e beni comuni","Eventi e socialità","Comunicazione e volantinaggio","Punto di ascolto","Scuole e giovani","Vicinanza agli anziani"],"other":true},{"id":"giorni","t":"check","label":"Giorni","opts":["Lun","Mar","Mer","Gio","Ven","Sab","Dom"]},{"id":"fasce","t":"check","label":"Fasce orarie","opts":["Mattina","Pomeriggio","Sera"]},{"id":"frequenza","t":"radio","label":"Frequenza indicativa","opts":["Saltuaria","Una volta al mese","Più volte al mese"]},{"id":"competenze","t":"area","label":"Competenze o abilitazioni utili","hint":"Mestieri, professioni, patentini, primo soccorso, lingue, uso dei social…","rows":2},{"id":"limitazioni","t":"text","label":"Limitazioni da segnalare per la sicurezza","hint":"Facoltativo"}]},{"title":"4. Per i minorenni","text":"","fields":[{"id":"gen_nome","t":"text","label":"Genitore o tutore: nome e cognome"},{"id":"gen_recapito","t":"text","label":"Recapito del genitore"},{"id":"gen_consenso","t":"check1","label":"Consenso del genitore","text":"Autorizzo l'iscrizione; il minore partecipa alle attività pratiche solo con un adulto di riferimento"}]},{"title":"5. Dichiarazioni","text":"","fields":[{"id":"dic_regolamento","t":"check1","label":"Dichiaro","text":"di sapere che l'iscrizione è gratuita, non obbliga a partecipare e non dà diritto di voto in Assemblea, e che i lavori pratici si svolgono solo con un patto di collaborazione o un'iniziativa del Comune, con l'assicurazione dei volontari","req":true},{"id":"dic_gratuito","t":"check1","label":"Dichiaro","text":"che l'attività è volontaria e gratuita e non costituisce rapporto di lavoro","req":true},{"id":"dic_sicurezza","t":"check1","label":"Dichiaro","text":"di seguire le indicazioni del referente e usare i dispositivi di protezione forniti","req":true},{"id":"dic_responsabilita","t":"check1","label":"Dichiaro","text":"di sapere che rispondo personalmente dei danni causati per colpa o dolo","req":true}]},{"title":"Informativa sui dati personali e consenso","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per gestire l'Albo dei Volontari e organizzare le attività e, se necessario, per trasmetterli al «COMUNE_DI» o all'ente competente. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»."},{"id":"consenso_dati","t":"check1","label":"Consenso","text":"Ho letto l'informativa e acconsento al trattamento dei miei dati","req":true},{"id":"consenso_assicurazione","t":"check1","label":"Assicurazione","text":"Acconsento alla comunicazione dei miei dati al Comune per la copertura assicurativa"},{"id":"consenso_gruppo","t":"check1","label":"Gruppo volontari","text":"Acconsento all'inserimento nel gruppo di messaggistica dei volontari"},{"id":"consenso_immagini","t":"check1","label":"Immagini","text":"Acconsento alla pubblicazione di foto in cui sono riconoscibile (facoltativo)"},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Iscrizione n."},{"id":"r_data","t":"date","label":"Iscritto il"},{"id":"r_gruppo","t":"check1","label":"Gruppo volontari","text":"Inserito nel gruppo"},{"id":"r_canc_data","t":"date","label":"Cancellato il"},{"id":"r_canc_motivo","t":"text","label":"Motivo della cancellazione"}]},"esterno":{"tipo":"esterno","title":"PARTECIPANTE ESTERNO AI TAVOLI TEMATICI","subtitle":"Per esperti e rappresentanti di associazioni che chiedono di partecipare ai Tavoli del Comitato","prefix":"EST","box":{"title":"Prima di compilare","lines":["I Tavoli tematici studiano un tema del quartiere e preparano proposte per il Consiglio Direttivo.","I partecipanti esterni intervengono su invito del Referente del Tavolo, con funzione consultiva e senza diritto di voto.","Se la richiesta è accolta si riceve una tessera che vale solo per i Tavoli tematici.","Il modulo si consegna presso «PUNTO» o si invia a «EMAIL». La richiesta si può fare anche dall'App Cittadino."]},"intro":"","sections":[{"title":"1. Chi sei","text":"","fields":[{"id":"nome","t":"text","label":"Nome","req":true},{"id":"cognome","t":"text","label":"Cognome","req":true},{"id":"email","t":"email","label":"E-mail","req":true},{"id":"telefono","t":"tel","label":"Telefono"}]},{"title":"2. Chi rappresenti o cosa sai fare","text":"Compilare almeno una delle due voci.","fields":[{"id":"ente","t":"text","label":"Ente o associazione"},{"id":"qualifica","t":"text","label":"Competenza o professione"}]},{"title":"3. Tavoli tematici","text":"","fields":[{"id":"tavoli","t":"area","rows":1.5,"label":"A quali Tavoli vuoi partecipare","req":true},{"id":"motivo","t":"area","rows":2,"label":"Perché vuoi partecipare"}]},{"title":"Informativa sui dati personali","text":"","fields":[{"t":"info","label":"Informativa","text":"I dati sono raccolti dal Comitato per gestire la partecipazione ai Tavoli tematici e rilasciare la tessera. Sono trattati solo dagli incaricati del Comitato, non sono diffusi né usati per altri scopi (art. 18 del Regolamento comunale dei Comitati Territoriali; Regolamento UE 2016/679). Si possono chiedere in ogni momento accesso, rettifica o cancellazione scrivendo a «EMAIL»."},{"id":"consenso_dati","t":"check1","label":"Informativa","text":"Ho letto l'informativa sui dati personali e chiedo di partecipare ai Tavoli indicati","req":true},{"id":"data_firma","t":"date","label":"Data","req":true},{"id":"firma","t":"sign","label":"Firma"}]}],"riservato":[{"id":"r_numero","t":"text","label":"Richiesta n."},{"id":"r_esito","t":"radio","label":"Esito","opts":["Accolta","Non accolta"]},{"id":"r_data","t":"date","label":"Decisa il"},{"id":"r_ref","t":"text","label":"Sentito il Referente"},{"id":"r_tes","t":"text","label":"Tessera n."}]}}};
-
-/* ---------------- 1.6 «+ Collega una comunicazione» a una pratica assegnata ----------------
-   Tipo (resoconto di sopralluogo, nuovo evento, proposta), ambito preso dalla pratica, luogo solo se serve (la zona è quella
-   della pratica), mappa con i punti della comunicazione precedente e nuovi punti, foto, documenti e scanner con la fotocamera. */
-const TIPI_COL = [["Resoconto sopralluogo", "Cosa hai visto durante il sopralluogo, chi c'era, cosa serve adesso"], ["Nuovo evento", "Cosa è successo di nuovo (peggioramento, nuovo danno, intervento fatto…)"], ["Proposta", "Cosa proponi per risolvere il problema"]];
-const MAX_DOC = 4, MAX_DOC_B = 8 * 1024 * 1024;
-let cl = null;
-function recPratica(it) { return memRec.get(it.id + "@" + it.version) || (ls.get("rec_" + it.id) || {})[it.version] || null; }
-async function scrCollegata(id) {
-  const it = ITEMS.find(i => i.id === id); PRAT_FILE = id;
-  if (!it) { app.innerHTML = `<main class="scr">${topbar("Collega una comunicazione", "#assegnate")}<div class="cnt"><p class="hint">Pratica non trovata: aggiorna l'elenco.</p></div>${nav("#assegnate")}</main>`; return; }
-  let rec = recPratica(it);
-  if (!rec) { try { rec = (await call("get", { id })).record; memRec.set(id + "@" + it.version, rec); } catch (e) { rec = null; } }
-  const v0 = (rec && rec.values) || {}, prev = puntiGeo(v0.posizione).concat(!v0.posizione && it.pos ? [it.pos] : []);
-  if (!cl || cl.id !== id) {
-    const bt = CITTADINI.includes(it.type) && TEMI[it.type] ? it.type : "segnalazione", k0 = TEMI[bt][0];
-    cl = { id, tipoC: "", titolo: "", testo: "", luogoOn: false, luogo: "", amb: ((v0[k0] || {}).sel || []).slice(), punti: [], foto: [], doc: [], token: token() };
-  }
-  const nt = cl.tipoC === "Proposta" ? "proposte" : ["segnalazione", "rifiuti"].includes(it.type) ? it.type : "segnalazione", T = TEMI[nt];
-  const zona = v0.zona || it.zona || "", luogo0 = v0.luogo || "";
-  app.innerHTML = `<main class="scr">${topbar("+ Collega una comunicazione", "#pratica/" + encodeURIComponent(id), "", id)}<div class="cnt col" id="frm">
-    <div class="card col-pr"><span class="kick">Comunicazione precedente</span><b>${esc(it.oggetto || id)}</b>
-      <div class="chips sm">${pill(it.stato)}${zona ? `<span class="pl pg">${esc(zona)}</span>` : ""}${luogo0 ? `<span class="pl pg">${esc(luogo0)}</span>` : ""}</div>
-      <span class="hint">La nuova comunicazione resta collegata a questa e ne prende la zona.</span></div>
-    <div class="f" data-f="tipoC"><div class="lb">Che cosa colleghi? <span class="req">*</span></div><div class="chips" role="group" aria-label="Tipo di comunicazione">${TIPI_COL.map(([k]) => `<button type="button" class="chip" data-tc="${esc(k)}" aria-pressed="${cl.tipoC === k}">${esc(k)}</button>`).join("")}</div></div>
-    ${cl.tipoC === "Proposta" ? `<div class="f" data-f="titolo"><label for="cl-tit">Titolo della proposta <span class="req">*</span></label><input class="in" id="cl-tit" data-cl="titolo" value="${esc(cl.titolo)}" maxlength="200"></div>` : ""}
-    <div class="f" data-f="testo"><label for="cl-txt">${cl.tipoC ? esc(cl.tipoC) : "Descrizione"} <span class="req">*</span></label><textarea class="in" id="cl-txt" data-cl="testo" rows="6" maxlength="4000" placeholder="${esc((TIPI_COL.find(x => x[0] === cl.tipoC) || ["", "Scegli prima il tipo"])[1])}">${esc(cl.testo)}</textarea></div>
-    <div class="f" data-f="amb" role="group" aria-label="${esc(T[1])}"><div class="lb">${esc(T[1])}${nt !== "proposte" ? ` <span class="req">*</span>` : ""} <small class="muted">(come la pratica; puoi cambiarlo)</small></div><div class="chips">${T[2].map(o => `<button type="button" class="chip" data-amb="${esc(o)}" aria-pressed="${cl.amb.includes(o)}">${esc(o)}</button>`).join("")}</div></div>
-    <label class="ck"><input type="checkbox" id="cl-lon" ${cl.luogoOn ? "checked" : ""}> <span><b>Indica un indirizzo o un luogo</b><br><small class="muted">Se è diverso da quello della pratica${luogo0 ? " («" + esc(luogo0) + "»)" : ""}.</small></span></label>
-    <div class="f" data-f="luogo" id="cl-lw" ${cl.luogoOn ? "" : "hidden"}><label for="cl-luogo">Indirizzo o luogo</label><div class="inw">${ic("pin")}<input class="in" id="cl-luogo" data-cl="luogo" value="${esc(cl.luogo)}" placeholder="Via e civico, piazza, punto preciso"></div></div>
-    <div class="f"><div class="lb">Luoghi sulla mappa</div><div class="map" id="cl-map"></div>
-      <div class="cl-leg"><span><i class="lg-p"></i>Comunicazione precedente${prev.length ? " (" + prev.length + ")" : ": nessun punto"}</span><span><i class="lg-n"></i>Nuovi punti: <b id="cl-np">${cl.punti.length}</b></span></div>
-      <button type="button" class="pos" id="cl-me">${ic("loc")}<span>Aggiungi la mia posizione</span></button><div id="cl-pl"></div>
-      <span class="hint">Tocca la mappa per aggiungere un punto (fino a ${GEO_MAX}); trascina un segnaposto per spostarlo.</span></div>
-    <div class="f"><div class="lb">Foto e documenti</div>
-      <div class="ph" id="cl-ph"></div>
-      <div class="cl-docs" id="cl-docs"></div>
-      <div class="cl-add"><button type="button" class="btn s2" id="cl-scan">${ic("scan")} Scansiona un documento</button>
-        <label class="btn s2" for="cl-file">${ic("doc")} Allega un file<input type="file" id="cl-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
-      <span class="hint">Lo scanner usa la fotocamera: fotografa le pagine, l'app le raddrizza nel contrasto e crea un PDF. File fino a 8 MB.</span></div>
-    <div id="frm-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="cl-invia">Invia e collega a ${esc(id)}</button></div>${laterale("#assegnate")}</main>`;
-  $$("[data-tc]").forEach(b => b.onclick = () => { const y = scrollY; cl.tipoC = b.dataset.tc; scrCollegata(id).then(() => scrollTo(0, y)); });
-  $$("[data-cl]").forEach(i => i.oninput = () => { cl[i.dataset.cl] = i.value; i.closest(".f").classList.remove("err"); });
-  $$("[data-amb]").forEach(b => b.onclick = () => { const o = b.dataset.amb, s = new Set(cl.amb); s.has(o) ? s.delete(o) : s.add(o); cl.amb = [...s]; b.setAttribute("aria-pressed", s.has(o)); b.closest(".f").classList.remove("err"); });
-  $("#cl-lon").onchange = (e) => { cl.luogoOn = e.target.checked; $("#cl-lw").hidden = !cl.luogoOn; if (cl.luogoOn) $("#cl-luogo").focus(); };
-  geoCollegata(prev);
-  const fotoDoc = () => {
-    const ph = $("#cl-ph"); ph.innerHTML = cl.foto.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-fx="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cl.foto.length < MAX_FOTO ? `<label class="add">${ic("foto")}Foto<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
-    $$("[data-fx]", ph).forEach(b => b.onclick = () => { cl.foto.splice(+b.dataset.fx, 1); fotoDoc(); });
-    const inp = $("input[type=file]", ph); if (inp) inp.onchange = async () => { const FL = Array.from(inp.files).slice(0, MAX_FOTO - cl.foto.length), ld = FL.length ? allegaInCorso($("#cl-docs"), FL.length) : null; let k = 0; for (const f of FL) { if (ld) ld.passo(++k, f.name); try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } if (ld) ld.fine(); fotoDoc(); };
-    $("#cl-docs").innerHTML = cl.doc.map((d, i) => `<div class="cl-doc">${ic("doc")}<span><b>${esc(d.name)}</b><small>${esc(d.desc)} · ${Math.max(1, Math.round(d.b64.length * 0.75 / 1024))} kB</small></span><button type="button" class="gx" data-dx="${i}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join("");
-    $$("[data-dx]").forEach(b => b.onclick = () => { cl.doc.splice(+b.dataset.dx, 1); fotoDoc(); });
-  };
-  fotoDoc();
-  $("#cl-file").onchange = async (e) => {
-    const FL = Array.from(e.target.files), ld = FL.length ? allegaInCorso($("#cl-docs"), FL.length) : null; let k = 0;
-    try { for (const f of FL) { ld.passo(++k, f.name);
-      if (/^image\//.test(f.type) && cl.foto.length < MAX_FOTO) { try { cl.foto.push({ data: await riduci(f), name: f.name.replace(/\.[^.]+$/, "") + ".jpg" }); } catch (x) { toast("Impossibile leggere " + f.name); } continue; }
-      if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); break; }
-      if (f.size > MAX_DOC_B) { toast(f.name + " è troppo grande (massimo 8 MB)."); continue; }
-      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
-      cl.doc.push({ name: f.name, mime: f.type || "application/octet-stream", kind: /pdf/i.test(f.type || f.name) ? "pdf" : "other", b64, desc: "Documento allegato" });
-    } } finally { if (ld) ld.fine(); }
-    e.target.value = ""; fotoDoc();
-  };
-  $("#cl-scan").onclick = () => scanner(pdf => { if (cl.doc.length >= MAX_DOC) { toast("Al massimo " + MAX_DOC + " documenti."); return; } cl.doc.push(pdf); fotoDoc(); });
-  $("#cl-invia").onclick = () => inviaCollegata(it, rec, nt, T, zona, luogo0, prev);
-}
-function geoCollegata(prev) {
-  const box = $("#cl-map"), btn = $("#cl-me"); if (!btn) return;
-  let map = null, layer = null;
-  const pinPrev = (n) => L.divIcon({ className: "gpin-w gpin-p", html: `<span class="gpin"><b>${n || ""}</b></span>`, iconSize: [40, 50], iconAnchor: [20, 48] });
-  const disegna = (adatta) => {
-    $("#cl-np").textContent = cl.punti.length;
-    $("#cl-pl").innerHTML = geoLista(cl.punti).replace(/data-gdel/g, "data-cdel");
-    $$("#cl-pl [data-cdel]").forEach(b => b.onclick = () => { cl.punti.splice(+b.dataset.cdel, 1); disegna(); });
-    if (!map) return;
-    layer.clearLayers();
-    prev.forEach((p, i) => L.marker([p.lat, p.lng], { icon: pinPrev(prev.length > 1 ? i + 1 : ""), keyboard: false, title: "Comunicazione precedente" }).addTo(layer).bindTooltip("Comunicazione precedente"));
-    cl.punti.forEach((p, i) => { const m = L.marker([p.lat, p.lng], { icon: pinIcon(cl.punti.length > 1 ? i + 1 : "+"), draggable: true, keyboard: false }).addTo(layer);
-      m.on("dragend", () => { const ll = m.getLatLng(); cl.punti[i] = { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }; disegna(); }); });
-    const tutti = prev.concat(cl.punti);
-    if (adatta && tutti.length > 1) map.fitBounds(L.latLngBounds(tutti.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 17 });
-  };
-  const aggiungi = (p, z) => { if (cl.punti.length >= GEO_MAX) { toast("Puoi indicare al massimo " + GEO_MAX + " punti."); return; }
-    cl.punti.push({ lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6) }); disegna(); if (map && z) map.setView([p.lat, p.lng], z); };
-  if (box && window.L) {
-    const t = prev.concat(cl.punti);
-    map = L.map(box, { zoomControl: true }).setView(t.length ? [t[0].lat, t[0].lng] : [44.333, 8.44], t.length ? 17 : 13); tessere(map);
-    layer = L.layerGroup().addTo(map); map.on("click", e => aggiungi(e.latlng));
-    disegna(true); setTimeout(() => { map.invalidateSize(); disegna(true); }, 200);
-  } else disegna();
-  btn.onclick = () => { if (!("geolocation" in navigator)) { toast("Posizione non disponibile su questo telefono."); return; }
-    navigator.geolocation.getCurrentPosition(pos => aggiungi({ lat: pos.coords.latitude, lng: pos.coords.longitude }, 18), () => toast("Posizione non disponibile: tocca la mappa."), { enableHighAccuracy: true, timeout: 15000 }); };
-}
-let inviandoCl = false;
-async function inviaCollegata(it, rec, nt, T, zona, luogo0, prev) {
-  if (inviandoCl) return;
-  const e = $("#frm-e"), man = [];
-  if (!cl.tipoC) man.push(["tipoC", "Che cosa colleghi"]);
-  if (cl.tipoC === "Proposta" && !cl.titolo.trim()) man.push(["titolo", "Titolo"]);
-  if (!cl.testo.trim()) man.push(["testo", "Descrizione"]);
-  if (nt !== "proposte" && !cl.amb.length) man.push(["amb", T[1]]);
-  $$(".f.err").forEach(x => x.classList.remove("err"));
-  if (man.length) { man.forEach(([k]) => { const f = $(`.f[data-f="${k}"]`); if (f) f.classList.add("err"); }); e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${man.map(x => esc(x[1])).join(" · ")}</span>`; const f = $(`.f[data-f="${man[0][0]}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-  const tot = cl.foto.reduce((s, a) => s + a.data.length * 0.75, 0) + cl.doc.reduce((s, d) => s + d.b64.length * 0.75, 0);
-  if (tot > 20 * 1024 * 1024) { e.hidden = false; e.innerHTML = `${ic("info")}<span>Foto e documenti superano 20 MB: togli qualche file.</span>`; return; }
-  e.hidden = true;
-  const values = { nome: OP.nome, zona, luogo: cl.luogoOn && cl.luogo.trim() ? cl.luogo.trim() : luogo0, descrizione: cl.tipoC === "Proposta" ? cl.testo.trim() : cl.tipoC + ": " + cl.testo.trim(), data_firma: oggi(), comunicazione: cl.tipoC, collegata_a: it.id };
-  values[T[0]] = { sel: cl.amb.filter(x => T[2].includes(x)), other: "" };
-  if (nt === "proposte") values.titolo = cl.titolo.trim();
-  if (nt === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" };
-  const pp = cl.punti.length ? cl.punti : prev;
-  if (pp.length) values.posizione = pp.length > 1 ? { lat: pp[0].lat, lng: pp[0].lng, punti: pp } : pp[0];
-  const payload = { type: nt, token: cl.token, values, riservato: {}, stato: "Nuovo", sigs: {},
-    atts: cl.foto.map((a, i) => ({ kind: "image", name: a.name || "foto_" + (i + 1) + ".jpg", mime: "image/jpeg", title: "Foto " + (i + 1), desc: cl.tipoC, b64: a.data.split(",")[1] }))
-      .concat(cl.doc.map(d => ({ kind: d.kind, name: d.name, mime: d.mime, title: d.name.replace(/\.[^.]+$/, ""), desc: d.desc, b64: d.b64 }))) };
-  const titolo = (nt === "proposte" ? values.titolo : values.descrizione).slice(0, 90), collega = it.id, btn = $("#cl-invia");
-  inviandoCl = true; btn.disabled = true; btn.textContent = "Invio in corso…";
+/* ================= 1.8 ATTIVITÀ COMITATO: volontari e Tavoli tematici =================
+   Due parti: «Volontario» (Albo) e «Tavoli tematici» (aderenti, volontari e partecipanti esterni con la tessera).
+   Senza tessera i Tavoli si vedono con logo e riepilogo, SENZA nomi (…/exec?tavoli=1). Con la tessera attiva l'archivio manda anche
+   referente e vice, le riunioni in programma e lo stato della richiesta di partecipare (azione «tavoli_mie»).
+   1.9: nell'elenco dei Tavoli solo titolo e sottotitolo; nuova parte «Consiglio Direttivo» con i referenti di zona. */
+const tesOk = () => tessere().filter(t => t.stato === "Attiva");
+const tavC = () => ls.get("tavoliTes", null) || { tavoli: [], t: 0, con: "" };
+const tesTav = () => { const l = tesOk(); return l.find(t => t.tipo === "esterno") && !l.find(t => t.tipo !== "esterno") ? l.find(t => t.tipo === "esterno") : l.find(t => t.tipo === "aderente") || l[0] || null; };
+async function tavoliScarica() {
+  const L = tesOk(), c = tavC();
+  if (!API || navigator.onLine === false) return Object.assign({}, c, { rete: false });
   try {
-    const r = await call("create", { payload, origine: "Direttivo" }, 120000);
-    let nota = "";
-    try { await call("collega", { id: r.id, a: collega }); nota = " e collegata a " + collega; } catch (x) { nota = " (collegamento a " + collega + " non riuscito: chiedilo a un Coordinatore)"; }
-    cl = null; sincronizza(true); esito(true, r.id, nota);
-  } catch (x) {
-    if (x instanceof ErrRete) { try { await IDB.put({ token: payload.token, payload, collega, titolo, t: new Date().toISOString() }); cl = null; esito(false); } catch (y) { toast("Senza rete e senza spazio sul telefono: riprova quando torna la connessione."); } }
-    else { e.hidden = false; e.innerHTML = `${ic("info")}<span>${esc(x.message)}</span>`; }
-  } finally { inviandoCl = false; const b2 = $("#cl-invia"); if (b2) { b2.disabled = false; b2.textContent = "Invia e collega a " + it.id; } }
+    if (L.length) {                                            // più tessere: per ogni Tavolo vale quella con cui si partecipa già
+      const m = new Map(); let ok = false, ult = null;
+      for (const t of L) try { const r = await pubblica("tavoli_mie", { codice: t.codice }); ok = true; r.tavoli.forEach(v => { v.con = t.codice; const p = m.get(v.id); if (!p || (!p.dentro && (v.dentro || (!p.richiesta && v.richiesta)))) { if (p && !v.riunioni.length) v.riunioni = p.riunioni; m.set(v.id, v); } }); } catch (e) { ult = e; }
+      if (!ok) { if (ult && !ult.rete) aggiornaTessere(); throw ult; }
+      const n = { tavoli: [...m.values()], t: Date.now(), con: "tessera" }; ls.set("tavoliTes", n); return n;
+    }
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(API + (API.includes("?") ? "&" : "?") + "tavoli=1&t=" + Date.now(), { cache: "no-store", signal: ctl.signal }).then(x => x.json()).finally(() => clearTimeout(to));
+    if (r && r.ok && r.tavoli) { const n = { tavoli: r.tavoli, t: Date.now(), con: "" }; ls.set("tavoliTes", n); return n; }
+  } catch (e) { }
+  return Object.assign({}, c, { rete: false });
 }
-
-/* ---------------- 1.6 scanner con la fotocamera: pagine migliorate (bianco e nero o colori) → un PDF ---------------- */
-function caricaImg(file) { return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("immagine")); }; im.src = u; }); }
-async function scanPagina(file, modo) {
-  const im = await caricaImg(file), s = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight));
-  const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-  const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0, w, h);
-  const d = cx.getImageData(0, 0, w, h), p = d.data, hist = new Uint32Array(256);
-  for (let i = 0; i < p.length; i += 4) hist[(p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8]++;
-  const n = w * h, perc = (q) => { let c = 0; for (let k = 0; k < 256; k++) { c += hist[k]; if (c >= n * q) return k; } return 255; };
-  const lo = perc(0.02), hi = Math.max(lo + 20, perc(0.80)), sc = 255 / (hi - lo);
-  for (let i = 0; i < p.length; i += 4) {
-    if (modo === "bn") { const g = (p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8; let v = (g - lo) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; v = 255 * Math.pow(v / 255, 1.6); p[i] = p[i + 1] = p[i + 2] = v; }
-    else for (let c = 0; c < 3; c++) { let v = (p[i + c] - lo) * sc; p[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
-  }
-  cx.putImageData(d, 0, 0);
-  return { url: cv.toDataURL("image/jpeg", 0.82), w, h };
+/* senza tessera i nomi non si mostrano mai, nemmeno se restano nella copia sul telefono */
+const tavoliVista = (c) => (c.tavoli || []).map(v => tesOk().length ? v : { id: v.id, nome: v.nome, materia: v.materia, obiettivi: v.obiettivi, logo: v.logo, dal: v.dal });
+const tavLogo = (v, g) => `<img class="tvp-l${g ? " g" : ""}" src="${/^data:image\/(png|jpeg|webp);base64,/.test(v.logo || "") ? esc(v.logo) : "logo-tavoli.png"}" alt="">`;      // 1.11 senza logo proprio: quello dei Tavoli tematici
+const quandoR = (r) => { const g = new Date(r.data + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }); return g.charAt(0).toUpperCase() + g.slice(1) + (r.ora ? ", ore " + r.ora : ""); };
+/* 1.9 nell'elenco solo titolo e sottotitolo: referenti, riunioni e stato della richiesta si leggono aprendo il Tavolo */
+const tavCard = (v) => `<a class="tvp" href="#tavolo/${encodeURIComponent(v.id)}">${tavLogo(v)}<span class="tvp-t"><b>${esc(v.nome)}</b>${v.materia ? `<small>${esc(v.materia)}</small>` : ""}</span>${ic("next", "prch")}</a>`;
+/* ---------- 1.9 Consiglio Direttivo: referenti di zona e contatti (azione «direttivo_citt», solo con una tessera attiva) ----------
+   Senza tessera i nomi non arrivano dall'archivio. I contatti personali sono solo quelli che ciascun componente ha accettato di mostrare: per gli altri c'è l'e-mail del Comitato. */
+const dirC = () => tesOk().length ? ls.get("direttivoTes", null) : null;
+async function dirScarica() {
+  if (!tesOk().length) { ls.del("direttivoTes"); return null; } if (!API || navigator.onLine === false) return dirC();
+  for (const t of tesOk()) try { const r = await pubblica("direttivo_citt", { codice: t.codice }), n = { componenti: r.componenti || [], email: r.email || "", messaggi: !!r.messaggi, t: Date.now() }; ls.set("direttivoTes", n); return n; } catch (e) { }
+  return dirC();
 }
-function pdfDaPagine(pag) {
-  const enc = new TextEncoder(), parti = [], off = [];
-  let len = 0; const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parti.push(b); len += b.length; };
-  const ogg = (n, corpo) => { off[n] = len; push(n + " 0 obj\n"); corpo(); push("\nendobj\n"); };
-  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-  const N = pag.length, kids = pag.map((_, i) => (3 + i * 3) + " 0 R").join(" ");
-  ogg(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
-  ogg(2, () => push("<< /Type /Pages /Kids [" + kids + "] /Count " + N + " >>"));
-  pag.forEach((pg, i) => {
-    const P = 3 + i * 3, W = 595.28, H = 841.89, m = 18, k = Math.min((W - 2 * m) / pg.w, (H - 2 * m) / pg.h), iw = pg.w * k, ih = pg.h * k, x = (W - iw) / 2, y = (H - ih) / 2;
-    const jpg = Uint8Array.from(atob(pg.url.split(",")[1]), c => c.charCodeAt(0));
-    const cs = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im" + i + " Do Q";
-    ogg(P, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im" + i + " " + (P + 1) + " 0 R >> >> /Contents " + (P + 2) + " 0 R >>"));
-    ogg(P + 1, () => { push("<< /Type /XObject /Subtype /Image /Width " + pg.w + " /Height " + pg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n"); push(jpg); push("\nendstream"); });
-    ogg(P + 2, () => push("<< /Length " + cs.length + " >>\nstream\n" + cs + "\nendstream"));
-  });
-  const tot = 3 + N * 3, xref = len;
-  let x = "xref\n0 " + tot + "\n0000000000 65535 f \n"; for (let i = 1; i < tot; i++) x += String(off[i]).padStart(10, "0") + " 00000 n \n";
-  push(x + "trailer\n<< /Size " + tot + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
-  const out = new Uint8Array(len); let o = 0; parti.forEach(b => { out.set(b, o); o += b.length; });
-  let s = ""; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
-  return btoa(s);
+const zonaDue = (x) => { const m = String(x).match(/^([^(–]+?)\s*(?:\(([^)]*)\))?\s*(?:–\s*(.*))?$/) || []; return [String(m[1] || x).trim(), [m[2], m[3]].filter(Boolean).join(" · ")]; };
+const telP = (t) => String(t || "").replace(/[^\d+]/g, "");
+/* ---------- 1.13 pagina «Consiglio Direttivo» (#direttivo), nello stesso ordine dell'App Direttivo: referenti di zona, zone libere, componenti.
+   Ogni componente si contatta con telefono (se ha scelto di mostrarlo), messaggio nell'app (azioni «msg_citt_…») ed e-mail (la sua o quella del Comitato). ---------- */
+const msgC = () => tesOk().length ? ls.get("msgDir", []) || [] : [];
+const msgNuovi = () => msgC().reduce((n, c) => n + (c.nuovi ? 1 : 0), 0);
+let MSG_T = 0;
+async function msgScarica(letta, n) {
+  if (!tesOk().length) { ls.del("msgDir"); return false; } if (!API || navigator.onLine === false) return false;
+  let ok = false; const L = [];
+  for (const t of tesOk()) try { const r = await pubblica("msg_citt_mie", { codice: t.codice, letta: letta || "", n: n || 0 }); ok = true; (r.conversazioni || []).forEach(c => L.push(Object.assign(c, { con: t.codice }))); } catch (e) { }
+  if (ok) { ls.set("msgDir", L); MSG_T = Date.now(); } return ok;
 }
-function scanner(fatto) {
-  const sc = { pagine: [], modo: "bn" };
-  const o = modale(`<h2>Scansiona un documento</h2><p class="sub">Fotografa ogni pagina su un piano, con buona luce e il foglio che riempie la foto. Le pagine diventano un unico PDF.</p>
-    <div class="chips" role="group" aria-label="Resa"><button type="button" class="chip" data-sm="bn" aria-pressed="true">Bianco e nero</button><button type="button" class="chip" data-sm="col" aria-pressed="false">A colori</button></div>
-    <div class="scan-p" id="sc-p"></div>
-    <label class="btn s2" for="sc-in">${ic("foto")} Aggiungi una pagina<input type="file" id="sc-in" accept="image/*" capture="environment" multiple hidden></label>
-    <div class="f"><label for="sc-nome">Nome del documento</label><input class="in" id="sc-nome" value="Documento scansionato" maxlength="80"></div>
-    <button type="button" class="btn p" id="sc-ok" disabled>Crea il PDF</button><button type="button" class="btn t" id="sc-no">Annulla</button>`);
-  const disegna = () => { $("#sc-p").innerHTML = sc.pagine.length ? sc.pagine.map((p, i) => `<div class="scan-t"><img src="${p.url}" alt="Pagina ${i + 1}"><span>${i + 1}</span><button type="button" data-sx="${i}" aria-label="Togli la pagina ${i + 1}">×</button></div>`).join("") : `<p class="hint">Nessuna pagina ancora.</p>`;
-    $$("[data-sx]", o).forEach(b => b.onclick = () => { sc.pagine.splice(+b.dataset.sx, 1); disegna(); });
-    $("#sc-ok").disabled = !sc.pagine.length; $("#sc-ok").textContent = sc.pagine.length ? "Crea il PDF (" + sc.pagine.length + (sc.pagine.length === 1 ? " pagina)" : " pagine)") : "Crea il PDF"; };
-  $$("[data-sm]", o).forEach(b => b.onclick = async () => { sc.modo = b.dataset.sm; $$("[data-sm]", o).forEach(x => x.setAttribute("aria-pressed", x === b));
-    for (const p of sc.pagine) { const r = await scanPagina(p.file, sc.modo); Object.assign(p, r); } disegna(); });
-  $("#sc-in").onchange = async (e) => { for (const f of Array.from(e.target.files).slice(0, 20 - sc.pagine.length)) { try { sc.pagine.push(Object.assign({ file: f }, await scanPagina(f, sc.modo))); } catch (x) { toast("Impossibile leggere la foto."); } } e.target.value = ""; disegna(); };
-  $("#sc-no").onclick = chiudiModale;
-  $("#sc-ok").onclick = () => { try { const nome = ($("#sc-nome").value.trim() || "Documento scansionato").replace(/[\\/:*?"<>|]/g, "-");
-    fatto({ name: nome + ".pdf", mime: "application/pdf", kind: "pdf", b64: pdfDaPagine(sc.pagine), desc: "Scansione di " + sc.pagine.length + (sc.pagine.length === 1 ? " pagina" : " pagine") }); chiudiModale(); toast("PDF creato e allegato."); }
-    catch (x) { toast("Non sono riuscito a creare il PDF."); } };
-  disegna();
+const inizD = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map(x => x[0] || "").join("").toUpperCase();
+const avD = (c, n) => `<span class="dc-av${c.coord ? " co" : ""}" style="width:${n}px;height:${n}px;font-size:${Math.round(n * .36)}px" aria-hidden="true">${esc(inizD(c.nome))}</span>`;
+const mailD = (c) => { const em = c.email || (dirC() || {}).email || EMAIL; return "mailto:" + em + (c.email ? "" : "?subject=" + encodeURIComponent("Per " + c.nome)); };
+const msgH = (c) => "#direttivo-msg/" + encodeURIComponent(c.nome);
+const msgPuo = () => !!(dirC() || {}).messaggi;          // l'archivio non ancora aggiornato non ha i messaggi
+const conN = (c) => msgC().filter(m => m.per === c.nome).reduce((n, m) => n + m.nuovi, 0);
+function parteDirettivo() {
+  const n = msgNuovi(), con = tesOk().length;
+  return `<section class="atv dirz" id="atv-dir"><div class="atv-h"><img class="atv-lg" src="logo-direttivo.png" alt=""><div><h2>Consiglio Direttivo</h2><p>${con ? "Referenti della tua zona e componenti: chiama, manda un messaggio o scrivi un'e-mail" : "Con una tessera del Comitato vedi chi è il referente della tua zona e come contattarlo."}</p></div>${n ? `<em>${n === 1 ? "1 risposta" : n + " risposte"}</em>` : ""}</div>
+    ${con ? `<a class="pbt" id="atv-dirv" href="#direttivo">Vedi i componenti</a>` : ""}</section>` + (con || !EMAIL ? "" : righe([{ h: "mailto:" + EMAIL, i: "mail", t: "Scrivi al Comitato", s: EMAIL }]));
 }
-
-/* ---------------- 1.6 foto a schermo intero (sopra la mappa) ---------------- */
-/* 1.9 logo del Tavolo ingrandito (tocca il logo nella pagina del Tavolo) */
-document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-logo-zoom]"); if (!b) return; e.preventDefault();
-  const t = (TV && TV.tavoli || []).find(x => x.id === b.dataset.logoZoom); if (t && t.logo) vediFoto(t.logo, "Logo del Tavolo «" + t.nome + "»"); });
-/* 1.9 intestazione dei documenti di un Tavolo: prima il Comitato (logo principale), poi il Tavolo */
-function intestaTavolo(t, titolo) {   // 1.9.3 solo i due loghi affiancati: Comitato e Tavolo
-  return `<div class="card itv" role="banner" aria-label="${esc((M.nome || "Comitato") + (t ? " – Tavolo " + t.nome : "") + (titolo ? " – " + titolo : ""))}">
-    ${M.logo ? `<img class="itv-lc" src="${esc(M.logo)}" alt="Logo del ${esc(M.nome)}">` : ""}
-    ${t ? (t.logo ? `<button type="button" class="tvl-z itv-lt" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t, "l")}</button>` : `<span class="itv-lt">${logoTav(t, "l")}</span>`) : ""}</div>`;
+function scrDirettivoC(letto) {
+  const testa = testata("Consiglio Direttivo", "Referenti di zona e componenti", "#attivita"), logo = `<img class="dir-lg" src="logo-direttivo.png" alt="Logo del Consiglio Direttivo">`;
+  if (!tesOk().length) { pagina(`${testa}${logo}${porteTavoli().replace("i referenti e le riunioni e per partecipare", "i componenti del Direttivo e contattarli")}${EMAIL ? righe([{ h: "mailto:" + EMAIL, i: "mail", t: "Scrivi al Comitato", s: EMAIL }]) : ""}`, "#home", true); return; }
+  const d = dirC(), C = (d && d.componenti) || [], z = {}, M = msgC();
+  C.forEach(c => (c.zone || []).forEach(x => (z[x] = z[x] || []).push(c)));
+  const zon = [...ZONE.filter(x => z[x] || !/^fuori dal/i.test(x)), ...Object.keys(z).filter(x => !ZONE.includes(x))], conR = zon.filter(x => z[x]), lib = zon.filter(x => !z[x]);
+  const tondi = (c) => `${c.telefono ? `<a href="tel:${esc(telP(c.telefono))}" aria-label="Chiama ${esc(c.nome)}">${ic("tel")}</a>` : ""}${msgPuo() ? `<a href="${msgH(c)}" aria-label="Manda un messaggio a ${esc(c.nome)}">${ic("chat")}</a>` : ""}<a href="${esc(mailD(c))}" aria-label="${c.email ? "Scrivi un'e-mail a " + esc(c.nome) : "Scrivi al Comitato per " + esc(c.nome)}">${ic("mail")}</a>`;
+  const tz = (x, k) => { const [b, s] = zonaDue(x); return k ? "" : `<b>${esc(b)}</b>${s ? `<small>${esc(s)}</small>` : ""}`; };
+  pagina(`${testa}${logo}
+    ${!C.length ? `<p class="phint">${letto ? (navigator.onLine === false ? "Componenti non disponibili: controlla la connessione e riprova." : "I componenti non sono ancora disponibili: riprova più tardi.") : "Carico i componenti…"}</p>` : `
+    ${M.length ? `${sez("I tuoi messaggi")}<div class="tvps">${M.map(m => { const u = m.scambi[m.scambi.length - 1] || {}; return `<a class="tvp" href="#direttivo-msg/${encodeURIComponent(m.per)}">${avD(C.find(c => c.nome === m.per) || { nome: m.per }, 44)}<span class="tvp-t"><b>${esc(m.per)}</b><small class="un">${u.da === "c" ? "Tu: " : ""}${esc(u.x)}</small></span>${m.nuovi ? `<em class="msg-n" aria-label="${m.nuovi} da leggere">${m.nuovi}</em>` : ""}${ic("next", "prch")}</a>`; }).join("")}</div>` : ""}
+    ${sez("Referenti di zona · " + conR.length + " su " + zon.length)}
+    <div class="dcz-w"><table class="dcz"><thead><tr><th scope="col">Zona</th><th scope="col">Referente</th><th scope="col">Contatti</th></tr></thead><tbody>
+      ${conR.map(x => z[x].map((c, k) => `<tr class="${k ? "seg" : ""}"><td class="z">${tz(x, k)}</td><td class="r"><span>${avD(c, 32)}<span><b>${esc(c.nome)}</b><small>${esc(c.ruolo || "Componente")}</small></span></span></td><td class="c"><div>${tondi(c)}</div></td></tr>`).join("")).join("")}
+      ${lib.map(x => `<tr class="lib"><td class="z">${tz(x, 0)}</td><td class="r">Senza referente</td><td></td></tr>`).join("")}</tbody></table></div>
+    ${sez("Componenti · " + C.length)}
+    <div class="dcg">${C.map(c => `<div class="dcc" data-comp="${esc(c.nome)}"><div class="dcc-h">${avD(c, 46)}<span><b>${esc(c.nome)}</b><small>${esc(c.ruolo || "Componente")}</small></span></div>
+      ${(c.zone || []).length ? `<div class="dcc-r"><small>Referente di zona</small><div>${c.zone.map(x => pill(zonaDue(x)[0], "v")).join("")}</div></div>` : ""}
+      ${c.incarichi ? `<div class="dcc-r"><small>Incarichi</small><p>${esc(c.incarichi)}</p></div>` : ""}
+      ${(c.tavoli || []).length ? `<div class="dcc-r"><small>Tavoli tematici</small><div>${c.tavoli.map(t => `<a class="ppl b" href="#tavolo/${encodeURIComponent(t.id)}">${esc(t.nome)} · ${esc(t.ruolo)}</a>`).join("")}</div></div>` : ""}
+      <div class="dcc-c">${c.telefono ? `<a href="tel:${esc(telP(c.telefono))}">${ic("tel")}Chiama</a>` : ""}${msgPuo() ? `<a href="${msgH(c)}">${ic("chat")}Messaggio${conN(c) ? `<em class="msg-n">${conN(c)}</em>` : ""}</a>` : ""}<a href="${esc(mailD(c))}">${ic("mail")}E-mail</a></div>
+      ${c.email ? "" : `<p class="dcc-n">L'e-mail arriva alla casella del Comitato, con il suo nome nell'oggetto.</p>`}</div>`).join("")}</div>
+    ${nota("Il telefono compare solo per i componenti che hanno scelto di mostrarlo. Per segnalare un problema del quartiere usa il modulo: riceve un numero e puoi seguirlo.")}<a class="pbt ps" href="#modulo/segnalazione">Segnala un problema</a>`}`, "#home", true);
+  if (!letto) { const p = JSON.stringify([dirC(), msgC()]).replace(/"t":\d+/, ""); Promise.all([dirScarica(), msgScarica()]).then(() => { if (location.hash === "#direttivo" && (!C.length || JSON.stringify([dirC(), msgC()]).replace(/"t":\d+/, "") !== p)) { const y = window.scrollY; scrDirettivoC(true); window.scrollTo(0, y); } }); }
 }
-function vediFoto(src, titolo) {
-  const o = document.createElement("div"); o.className = "fview"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", titolo || "Foto");
-  o.innerHTML = `<button type="button" class="fview-x" aria-label="Chiudi">${ic("close")}</button><img src="${src}" alt="${esc(titolo || "Foto")}">${titolo ? `<span>${esc(titolo)}</span>` : ""}`;
-  const chiudi = () => { o.remove(); document.removeEventListener("keydown", k); }, k = (e) => { if (e.key === "Escape") chiudi(); };
-  o.onclick = (e) => { if (e.target === o || e.target.closest(".fview-x")) chiudi(); }; document.addEventListener("keydown", k); document.body.append(o);
+function scrMsgDir(nome, letto) {
+  const d = dirC(), c = ((d && d.componenti) || []).find(x => x.nome === nome), qui = "#direttivo-msg/" + encodeURIComponent(nome), sono = () => location.hash === qui || decodeURIComponent(location.hash) === "#direttivo-msg/" + nome;
+  if (!tesOk().length) { location.replace("#direttivo"); return; }
+  const S = msgC().filter(m => m.per === nome), L = tesOk(), m0 = S[0];
+  if (!c && !m0) { pagina(`${testata("Messaggio", "Consiglio Direttivo", "#direttivo")}<p class="phint">${letto ? "Componente non trovato: torna all'elenco." : "Carico…"}</p>`, "#home", true); if (!letto) Promise.all([dirScarica(), msgScarica()]).then(() => { if (sono()) scrMsgDir(nome, true); }); return; }
+  pagina(`${testata(nome, c ? c.ruolo || "Componente" : "Non fa più parte del Direttivo", "#direttivo")}
+    ${S.map(m => `${S.length > 1 ? `<p class="atv-k">${esc(tt(L.find(t => t.codice === m.con) || L[0]).tit)}</p>` : ""}<div class="msg-f">${m.scambi.map(x => `<div class="msg-b ${x.da === "c" ? "io" : ""}"><p>${esc(x.x)}</p><small>${x.da === "c" ? "Tu" : esc(nome)} · ${esc(x.t)}</small></div>`).join("")}${(m.scambi[m.scambi.length - 1] || {}).da === "c" ? `<small class="msg-v">${m.letto ? "Letto" : "Inviato"}</small>` : ""}</div>`).join("")}
+    ${c ? `${L.length > 1 ? `<div class="f"><label for="ms-t">Con quale tessera</label><select class="in" id="ms-t">${L.map(t => `<option value="${esc(t.codice)}" ${m0 && m0.con === t.codice ? "selected" : ""}>${esc(tt(t).tit)} · ${esc(t.codice)}</option>`).join("")}</select></div>` : ""}
+    <div class="f"><label for="ms-x">Il tuo messaggio</label><textarea class="in" id="ms-x" rows="5" maxlength="1000"></textarea></div><p class="perr" id="ms-e" role="alert" hidden></p>
+    <button type="button" class="pbt pb" id="ms-ok">Invia il messaggio</button>
+    ${nota("Nell'app lo vede solo " + esc(nome) + ", con il nome della tua tessera; resta nell'archivio del Comitato finché non viene eliminato. La risposta arriva in questa pagina. Non scrivere dati sulla salute o altri dati delicati. In caso di pericolo chiama il 112.")}
+    ${c.telefono ? `<a class="pbt ps" href="tel:${esc(telP(c.telefono))}">${ic("tel")} Chiama ${esc(c.telefono)}</a>` : ""}<a class="pbt ps" href="${esc(mailD(c))}">${ic("mail")} ${c.email ? "Scrivi un'e-mail" : "Scrivi un'e-mail al Comitato"}</a>` : ""}`, "#home", true);
+  const b = $("#ms-ok"); if (b) b.onclick = async () => {
+    const x = $("#ms-x").value.trim(), er = $("#ms-e"); er.hidden = true; if (x.length < 2) { er.textContent = "Scrivi il messaggio."; er.hidden = false; $("#ms-x").focus(); return; }
+    b.disabled = true; b.textContent = "Invio…"; const con = L.length > 1 ? $("#ms-t").value : L[0].codice;
+    try { const r = await pubblica("msg_citt_invia", { codice: con, per: nome, testo: x }); ls.set("msgDir", [Object.assign(r.conversazione, { con }), ...msgC().filter(y => y.id !== r.conversazione.id)]); toast("Messaggio inviato a " + nome + "."); if (sono()) scrMsgDir(nome, true); }
+    catch (e) { b.disabled = false; b.textContent = "Invia il messaggio"; er.textContent = e.rete ? "Senza rete il messaggio non parte: riprova quando sei connesso." : e.message; er.hidden = false; } };
+  const nuovi = S.filter(m => m.nuovi); if (nuovi.length) (async () => { for (const m of nuovi) await msgScarica(m.id, m.scambi.length); })();
+  else if (!letto) { const p = JSON.stringify(S); msgScarica().then(() => { if (sono() && !($("#ms-x") || {}).value && JSON.stringify(msgC().filter(m => m.per === nome)) !== p) scrMsgDir(nome, true); }); }
 }
-
-/* ---------------- 1.6 componenti del Direttivo (referenti di zona) e comunicazioni dei Coordinatori ---------------- */
-let DCOMP = ls.get("dcomp", null), MDIR = ls.get("mdir", null);
-async function scaricaDirettivo() {
-  try { const j = await call("dir_componenti", {}); DCOMP = j.componenti || []; ls.set("dcomp", DCOMP); } catch (e) { }
-  try { const j = await call("mdir_list", {}); MDIR = j.messaggi || []; ls.set("mdir", MDIR); } catch (e) { }
-  await scaricaMct();
+const VUOLE = "Iscriviti come volontario per partecipare o proporre attività nel quartiere";
+function parteVolontario() {
+  const v = tesVol(), att = volAttivita(volCache()).prossime, p = att[0], n = volNuovi();
+  if (v || sonoVolontario()) return `<section class="atv vol" id="atv-vol"><div class="atv-h"><span class="atv-i">${ic("volontari")}</span><div><h2>Volontario</h2><p>${v ? "Sei nell'Albo dei Volontari" : "Iscrizione all'Albo inviata"}</p></div>${n ? `<em>${n} ${n === 1 ? "novità" : "novità"}</em>` : ""}</div>
+    ${p ? `<a class="atv-p" href="#volontari"><small>PROSSIMA ATTIVITÀ</small><b>${esc(p.titolo)}</b><span>${esc(volQuando(p.att))}${p.att.ritrovo ? " · " + esc(p.att.ritrovo) : ""}</span></a>` : `<p class="atv-v">Per ora nessuna attività in programma.</p>`}
+    <a class="pbt" href="#volontari" id="atv-apri">Attività e comunicazioni</a><a class="atv-l" href="#modulo/proposte">Proponi un'attività nel quartiere</a></section>`;
+  return `<section class="atv vol" id="atv-vol"><div class="atv-h"><span class="atv-i">${ic("volontari")}</span><div><h2>Volontario</h2></div></div>
+    <p class="atv-x">${VUOLE}</p><a class="pbt" href="#modulo/albo" id="atv-iscr">Iscriviti all'Albo dei Volontari</a></section>`;
 }
-/* ---------- 1.15 messaggi dei cittadini (App Cittadino › Consiglio Direttivo): ognuno vede solo quelli indirizzati a sé ---------- */
-let MCT = ls.get("mct", null);
-async function scaricaMct() { try { const j = await call("msg_citt_list", {}); MCT = { c: j.conversazioni || [], k: j.contatti || {} }; ls.set("mct", MCT); return true; } catch (e) { return false; } }
-const mctNuovi = () => ((MCT && MCT.c) || []).reduce((n, c) => n + (c.nuovi ? 1 : 0), 0);
-const mctQ = (t) => { const m = String(t || "").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})/); if (!m) return ""; const o = new Date(), oggi = +m[1] === o.getDate() && +m[2] === o.getMonth() + 1 && +m[3] === o.getFullYear(); return oggi ? "oggi, " + m[4] : m[1] + "/" + m[2] + (+m[3] === o.getFullYear() ? "" : "/" + m[3]) + ", " + m[4]; };
-function scrCittadini(id, letto) {
-  const C = (MCT && MCT.c) || [], k = (MCT && MCT.k) || {};
-  if (id) {
-    const c = C.find(x => x.id === id);
-    app.innerHTML = `<main class="scr">${topbar(c ? c.nome : "Messaggio", "#cittadini", c ? `<button type="button" class="ib" id="mc-del" aria-label="Elimina la conversazione">${ic("cestino")}</button>` : "", c ? c.tipo + " · messaggio personale" : "")}<div class="cnt mct">
-      ${!c ? `<p class="hint">${letto ? "Conversazione non trovata: forse è stata eliminata." : "Carico la conversazione…"}</p>` : `<div class="mct-f" id="mct-f">${c.scambi.map(m => `<div class="mct-b ${m.da === "d" ? "io" : ""}"><p>${esc(m.x)}</p><small>${m.da === "d" ? "Tu" : esc(c.nome)} · ${esc(mctQ(m.t))}</small></div>`).join("")}${c.scambi.length && c.scambi[c.scambi.length - 1].da === "d" ? `<small class="mct-v">${c.letto ? "Letto" : "Inviato"}</small>` : ""}</div>
-      <div class="f"><label for="mct-x">La tua risposta</label><textarea class="in" id="mct-x" rows="4" maxlength="1000"></textarea></div><button type="button" class="btn p" id="mct-ok">${ic("invio")} Rispondi</button>
-      <div class="note">${ic("info")}<span>Rispondi a titolo di referente: non è una comunicazione ufficiale del Comitato. Se è un problema da seguire, inseriscilo come segnalazione.</span></div><a class="btn s" href="#segnala/nuova">${ic("segnala")} Crea una segnalazione</a>`}
-    </div>${nav("")}</main>`;
-    if (!c) { if (!letto) scaricaMct().then(() => { if (location.hash === "#cittadini/" + encodeURIComponent(id)) scrCittadini(id, true); }); return; }
-    if (c.nuovi) call("msg_citt_letto", { id: c.id, n: c.scambi.length }).then(() => { MCT.c.filter(y => y.id === c.id && y.scambi.length === c.scambi.length).forEach(y => { y.nuovi = 0; }); ls.set("mct", MCT); }).catch(() => { });
-    $("#mct-ok").onclick = async (e) => { const b = e.currentTarget, x = $("#mct-x").value.trim(); if (x.length < 2) { toast("Scrivi la risposta."); return; } b.disabled = true;
-      try { const r = await call("msg_citt_rispondi", { id: c.id, testo: x }); MCT.c = [r.conversazione, ...MCT.c.filter(y => y.id !== c.id)]; ls.set("mct", MCT); toast("Risposta inviata."); if (location.hash === "#cittadini/" + encodeURIComponent(id)) scrCittadini(id, true); } catch (y) { b.disabled = false; toast(y.message); } };
-    $("#mc-del").onclick = () => { const o = modale(`<h2>Eliminare la conversazione?</h2><p>I messaggi con ${esc(c.nome)} si cancellano dall'archivio, anche per il cittadino. Non si possono recuperare.</p><button type="button" class="btn d" id="md-si">Elimina</button><button type="button" class="btn t" id="md-no">Annulla</button>`);
-      o.querySelector("#md-no").onclick = chiudiModale; o.querySelector("#md-si").onclick = async (e) => { e.target.disabled = true; try { await call("msg_citt_elimina", { id: c.id }); MCT.c = MCT.c.filter(y => y.id !== c.id); ls.set("mct", MCT); chiudiModale(); location.hash = "#cittadini"; } catch (y) { e.target.disabled = false; toast(y.message); } }; };
-    if (!letto) { const n = c.scambi.length; scaricaMct().then(ok => { const y = ok && MCT.c.find(z => z.id === id); if (location.hash === "#cittadini/" + encodeURIComponent(id) && !$("#ov") && !$("#mct-x").value && (!y || y.scambi.length !== n || y.letto !== c.letto)) scrCittadini(id, true); }); }
-    return;
-  }
-  app.innerHTML = `<main class="scr">${topbar("Messaggi dai cittadini", "#direttivo", `<button type="button" class="ib" id="mct-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Scritti a te dall'App Cittadino")}<div class="cnt mct">
-    ${C.length ? `<div class="sec">${C.map(c => { const u = c.scambi[c.scambi.length - 1] || {}; return `<a class="li pr vce" href="#cittadini/${encodeURIComponent(c.id)}"><span class="av cmp-av" style="width:44px;height:44px;font-size:16px">${esc(iniziali(c.nome))}</span><span class="mct-r"><b>${esc(c.nome)}</b><em>${u.da === "d" ? "Tu: " : ""}${esc(u.x)}</em><small>${esc(c.tipo)} · ${esc(mctQ(u.t))}</small></span>${c.nuovi ? `<span class="vce-n" aria-label="${c.nuovi} da leggere">${c.nuovi}</span>` : ""}${ic("next")}</a>`; }).join("")}</div>`
-      : `<p class="hint">${MCT ? "Nessun messaggio. Chi ha una tessera del Comitato può scriverti dall'App Cittadino, nella pagina «Consiglio Direttivo»." : letto ? "Messaggi non disponibili: controlla la connessione e tocca Aggiorna." : "Carico i messaggi…"}</p>`}
-    <section class="sec"><div class="lbl">I miei contatti nell'App Cittadino</div><div class="card"><p style="margin:0">Scegli se chi ha una tessera del Comitato può anche chiamarti o scriverti un'e-mail.</p>
-      <label class="chk"><input type="checkbox" id="mk-t" ${k.mostraTel && k.telefono ? "checked" : ""} ${k.telefono ? "" : "disabled"}> <span>Mostra il telefono<small>${esc(k.telefono || "Numero mancante: chiedi a un Coordinatore di inserirlo")}</small></span></label>
-      <label class="chk"><input type="checkbox" id="mk-e" ${k.mostraEmail && k.email ? "checked" : ""} ${k.email ? "" : "disabled"}> <span>Mostra l'e-mail<small>${esc(k.email || "E-mail mancante: chiedi a un Coordinatore di inserirla")}</small></span></label>
-      <button type="button" class="btn s" id="mk-ok">Salva la scelta</button></div></section>
-    <div class="note">${ic("shield")}<span>Nell'app i messaggi li vedi solo tu; sono conservati nell'archivio del Comitato finché non li elimini. Il telefono e l'e-mail compaiono solo se lo scegli e puoi toglierli quando vuoi.</span></div>
-  </div>${nav("")}</main>`;
-  $("#mct-agg").onclick = async () => { if (!await scaricaMct()) toast("Messaggi non aggiornati: controlla la connessione."); scrCittadini("", true); };
-  $("#mk-ok").onclick = async (e) => { e.target.disabled = true; try { const t = $("#mk-t").checked, m = $("#mk-e").checked; await call("dir_contatti_miei", { telefono: t, email: m }); if (MCT) { MCT.k.mostraTel = t; MCT.k.mostraEmail = m; ls.set("mct", MCT); } toast("Scelta salvata."); } catch (x) { toast(x.message); } e.target.disabled = false; };
-  if (!letto) { const p = JSON.stringify(MCT); scaricaMct().then(() => { if (location.hash === "#cittadini" && !$("#ov") && (JSON.stringify(MCT) !== p || !MCT)) scrCittadini("", true); }); }
+function porteTavoli() {          // come si entra nei Tavoli, per chi non ha una tessera
+  return `${sez("Vuoi partecipare?")}${nota("Per vedere i referenti e le riunioni e per partecipare serve una tessera del Comitato: aderente, volontario o partecipante esterno.")}
+    ${righe([{ h: "#modulo/adesione", i: "adesione", bg: "#FDF0EF", col: "#8B1E1E", t: "Aderisci al Comitato", s: "Per chi vive, lavora o studia nel quartiere" }, sonoVolontario() ? null : { h: "#modulo/albo", i: "volontari", bg: "#ECFDF3", col: "#0B4D2E", t: "Diventa volontario", s: "Iscriviti all'Albo dei Volontari" },
+      { h: "#esterno", i: "user", bg: "#F1ECF7", col: "#4B2E6B", t: "Partecipante esterno", s: ls.get("esterno", null) ? "Richiesta " + ls.get("esterno").id + " inviata" : "Esperti e associazioni: chiedi la tessera per i Tavoli" }, { h: "#tessera-aggiungi", i: "tessera", bg: "#EEF2FF", col: "#254EDB", t: "Ho già una tessera", s: "Scrivi il codice di attivazione" }].filter(Boolean))}`;
 }
-const mieZone = () => ((DCOMP || []).find(c => OP && c.nome === OP.nome) || {}).zone || [];
-function scrComponenti() {
-  /* 1.9 grafica rivista: una riga per zona (nome breve + dettaglio sotto, referenti come gettoni a capo), zone libere in un solo riquadro;
-     nelle schede dei componenti le etichette stanno sopra i valori, così i testi lunghi non si sovrappongono */
-  const C = DCOMP || [], z = {}; C.forEach(c => (c.zone || []).forEach(x => (z[x] = z[x] || []).push(c)));
-  const zBreve = (x) => { const m = String(x).match(/^([^(–]+?)\s*(?:\(([^)]*)\))?\s*(?:–\s*(.*))?$/) || []; return [String(m[1] || x).trim(), [m[2], m[3]].filter(Boolean).join(" · ")]; };
-  const avatar = (c, n) => `<span class="av cmp-av${c.coord ? " co" : ""}" style="width:${n}px;height:${n}px;font-size:${Math.round(n * 0.36)}px">${esc(iniziali(c.nome))}</span>`;
-  const zon = [...ZONE.filter(x => z[x] || !/^fuori dal/i.test(x)), ...Object.keys(z).filter(x => !ZONE.includes(x))], conRef = zon.filter(x => z[x]), libere = zon.filter(x => !z[x]);
-  const io = OP && OP.nome, perc = GUIDA();
-  app.innerHTML = `<main class="scr">${topbar("Componenti del Direttivo", "#direttivo", `<button type="button" class="ib" id="cp-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Referenti di zona e incarichi")}<div class="cnt cmp">
-    ${lgTop("logoDirettivo")}
-    ${!C.length ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i componenti.</p>` : ""}
-    <section class="sec"><div class="lbl">Referenti di zona · ${conRef.length} su ${zon.length}</div>
-      <div class="rz-w"><table class="rz${perc ? " cc" : ""}"><thead><tr><th scope="col">Zona</th><th scope="col">Referente</th>${perc ? `<th scope="col">Contatti</th>` : ""}</tr></thead><tbody>
-      ${conRef.map(x => { const [b, d] = zBreve(x); return z[x].map((c, k) => `<tr class="${k ? "seg" : ""}"><td class="rz-z">${k ? "" : `<b>${esc(b)}</b>${d ? `<small>${esc(d)}</small>` : ""}`}</td><td class="rz-r"><span class="${c.nome === io ? "io" : ""}">${avatar(c, 30)}<span><b>${esc(c.nome)}</b><small>${esc(c.nome === io ? "Sei tu" : c.ruolo || "Componente")}</small></span></span></td>${perc ? `<td class="rz-c">${c.telefono ? `<a href="tel:${esc(c.telefono)}" aria-label="Chiama ${esc(c.nome)}">${ic("tel")}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}" aria-label="Scrivi a ${esc(c.nome)}">${ic("mail")}</a>` : ""}</td>` : ""}</tr>`).join(""); }).join("")}
-      ${libere.map(x => { const [b, d] = zBreve(x); return `<tr class="lib"><td class="rz-z"><b>${esc(b)}</b>${d ? `<small>${esc(d)}</small>` : ""}</td><td class="rz-r"><em>Senza referente</em></td>${perc ? "<td></td>" : ""}</tr>`; }).join("")}</tbody></table></div></section>
-    <section class="sec"><div class="lbl">Componenti · ${C.length}</div><div class="cmp-g">${C.map(c => `<div class="card cmp-c" data-comp="${esc(c.nome)}">
-      <div class="cmp-h">${avatar(c, 44)}<span><b>${esc(c.nome)}</b><small>${esc(c.ruolo || "Componente")}${c.invitato ? " · senza voto" : ""}</small></span></div>
-      <div class="cmp-r"><small>Referente di zona</small><div>${(c.zone || []).length ? c.zone.map(x => `<span class="pl pv" title="${esc(x)}">${esc(zBreve(x)[0])}</span>`).join("") : `<span class="muted">—</span>`}</div></div>
-      ${c.incarichi ? `<div class="cmp-r"><small>Incarichi</small><p>${esc(c.incarichi)}</p></div>` : ""}
-      ${(c.tavoli || []).length ? `<div class="cmp-r"><small>Tavoli tematici</small><div>${c.tavoli.map(t => `<a class="pl pb" href="#tavolo/${encodeURIComponent(t.id)}">${esc(t.nome)} · ${esc(t.ruolo)}</a>`).join("")}</div></div>` : ""}
-      ${perc && (c.email || c.telefono) ? `<div class="cmp-r cmp-ct">${c.telefono ? `<a href="tel:${esc(c.telefono)}">${ic("tel")} ${esc(c.telefono)}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}">${ic("mail")} ${esc(c.email)}</a>` : ""}</div>` : ""}</div>`).join("")}</div></section>
-    <div class="note">${ic("info")}<span>Zone e incarichi li assegnano i Coordinatori nel Gestionale. Le segnalazioni di una zona possono essere affidate al suo referente.</span></div>
-  </div>${nav("#componenti")}</main>`;
-  $("#cp-agg").onclick = async () => { await scaricaDirettivo(); scrComponenti(); };
-}
-function scrMessaggi() {
-  const M = MDIR || [];
-  app.innerHTML = `<main class="scr">${topbar("Dai Coordinatori", "#direttivo", `<button type="button" class="ib" id="ms-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Comunicazioni interne al Direttivo")}<div class="cnt">
-    ${M.length ? M.map(m => `<div class="card msg${m.letto ? "" : " nuovo"}" data-msg="${esc(m.id)}"><div class="chips sm"><span class="pl ${({ Riunione: "pb", Segnalazione: "pa", Promemoria: "pv" })[m.tipo] || "pg"}">${esc(m.tipo)}</span>${m.letto ? "" : `<span class="pl pr2">Nuova</span>`}</div>
-      <b style="font-size:16px">${esc(m.oggetto)}</b><p style="margin:0;white-space:pre-wrap;font-size:14.5px">${esc(m.testo)}</p>
-      <small class="muted">${esc(m.da)} · ${esc(dataIt(String(m.data || "").replace(" ", "T"), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}${m.dest && m.dest.length ? " · a " + esc(m.dest.join(", ")) : " · a tutto il Direttivo"}</small>
-      ${m.rif && ITEMS.some(i => i.id === m.rif) ? `<a class="pos" href="#pratica/${encodeURIComponent(m.rif)}">${ic("doc")}<span style="flex:1">Apri ${esc(m.rif)}</span>${ic("next")}</a>` : m.rif ? `<small>Riferimento: ${esc(m.rif)}</small>` : ""}</div>`).join("")
-      : `<p class="hint">Nessuna comunicazione dei Coordinatori.</p>`}
-    <div class="note">${ic("shield")}<span>Comunicazioni interne al Direttivo: non inoltrarle fuori dal Direttivo.</span></div>
-  </div>${nav("")}</main>`;
-  if (GUIDA()) $("#ms-agg").insertAdjacentHTML("beforebegin", `<button type="button" class="ib" id="ms-new" aria-label="Scrivi al Direttivo">${ic("plus")}</button>`);
-  const nw = $("#ms-new"); if (nw) nw.onclick = () => {
-    const o = modale(`<h2>Scrivi al Direttivo</h2><div class="f"><label for="mw-t">Tipo</label><select class="in" id="mw-t">${["Comunicazione", "Riunione", "Segnalazione", "Promemoria"].map(x => `<option>${x}</option>`).join("")}</select></div>
-      <div class="f"><label for="mw-o">Oggetto</label><input class="in" id="mw-o" maxlength="200"></div><div class="f"><label for="mw-x">Messaggio</label><textarea class="in" id="mw-x" rows="5" maxlength="4000"></textarea></div>
-      <label class="chk"><input type="checkbox" id="mw-m" checked> Avvisa anche per e-mail</label><button type="button" class="btn p" id="mw-ok">${ic("invio")} Invia a tutto il Direttivo</button><button type="button" class="btn t" id="mw-no">Annulla</button>`);
-    o.querySelector("#mw-no").onclick = () => chiudiModale();
-    o.querySelector("#mw-ok").onclick = async (e) => { const og = o.querySelector("#mw-o").value.trim(), tx = o.querySelector("#mw-x").value.trim(); if (!og || !tx) { toast("Scrivi oggetto e messaggio."); return; }
-      e.target.disabled = true; try { await call("mdir_invia", { messaggio: { tipo: o.querySelector("#mw-t").value, oggetto: og, testo: tx, rif: "", dest: [] }, email: o.querySelector("#mw-m").checked }); chiudiModale(); toast("Messaggio inviato al Direttivo."); await scaricaDirettivo(); scrMessaggi(); }
-      catch (x) { e.target.disabled = false; toast(x.message); } };
+function scrAttivita() {
+  const L = tesOk();
+  const disegna = (c) => {
+    const T = tavoliVista(c), miei = T.filter(v => v.dentro), altri = T.filter(v => !v.dentro);
+    pagina(`${testata("Attività Comitato", "Volontari, Tavoli tematici e Direttivo", "#home")}
+      ${L.length ? `<div class="atv-ts">${L.map(t => `<a href="#tessera-qr/${tessere().indexOf(t)}"><i style="background:${tt(t).sw}"></i><span><b>${esc(tt(t).tit)}</b><small>${esc(t.codice)}</small></span><em>QR</em></a>`).join("")}</div>` : ""}
+      ${parteVolontario()}
+      <section class="atv tav" id="atv-tav"><div class="atv-h"><img class="atv-lg" src="logo-tavoli.png" alt=""><div><h2>Tavoli Tematici</h2><p>Gruppi di lavoro che studiano un tema e preparano proposte per il Direttivo</p></div></div></section>
+      ${miei.length ? `<p class="atv-k">I tuoi Tavoli</p><div class="tvps">${miei.map(tavCard).join("")}</div>` : ""}
+      ${altri.length ? `${miei.length ? `<p class="atv-k">Altri Tavoli</p>` : ""}<div class="tvps">${altri.map(tavCard).join("")}</div>` : ""}
+      ${T.length ? "" : `<p class="phint" id="atv-n">${c.t ? "Per ora non ci sono Tavoli attivi." : c.rete === false ? "Tavoli non disponibili: controlla la connessione e riprova." : "Carico i Tavoli…"}</p>`}
+      ${parteDirettivo()}
+      ${L.length ? "" : porteTavoli()}`, "#home", true);
   };
-  $("#ms-agg").onclick = async () => { await scaricaDirettivo(); scrMessaggi(); };
-  M.filter(m => !m.letto).forEach(m => { call("mdir_letto", { id: m.id }).then(() => { m.letto = true; ls.set("mdir", MDIR); }).catch(() => { }); });
+  const c0 = tavC(); disegna(c0);
+  Promise.all([tavoliScarica(), sonoVolontario() ? volScarica(false) : null, dirScarica(), msgScarica()]).then(([c]) => { if (/^#attivita/.test(location.hash) && !$("#ov")) { const y = window.scrollY; disegna(c); window.scrollTo(0, y); } });
 }
-
-/* ---------------- 1.8 moduli vuoti e locandina: PDF pronti dentro l'app, con «Indietro» ----------------
-   Prima si apriva una finestra nuova con window.open: nell'app installata sul telefono non si poteva né stampare né chiudere
-   e l'app restava bloccata. Ora i PDF sono file dell'app: si vedono in anteprima, si scaricano, si condividono (WhatsApp, e-mail,
-   stampa del telefono) e sul PC si stampano direttamente. Si resta sempre nell'app. */
-const STAMPA = {
-  "modulo-segnalazione": ["Segnalazione di un problema", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "modulo-proposte": ["Modulo proposte", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "modulo-rifiuti": ["Raccolta rifiuti e igiene urbana", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "modulo-adesione": ["Dichiarazione di adesione", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "modulo-albo": ["Iscrizione all'Albo dei Volontari", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "modulo-esterno": ["Partecipante esterno ai Tavoli", "Modulo vuoto da compilare a penna · A4", "#cartaceo"],
-  "locandina-app-cittadino": ["Locandina A4 dell'App Cittadino", "Con il QR code · per bacheche, negozi e sportello", "#condividi"] };
-/* 1.9 i PDF impaginati (moduli e locandina) sono del Comitato: stanno nell'archivio (marchio) e restano sul dispositivo dopo il primo uso */
-const stampaMem = new Map();
-async function stampaFile(k, ext) {
-  const key = k + "." + ext; if (stampaMem.has(key)) return stampaMem.get(key);
-  const ck = "stampa/" + key + "?v=" + encodeURIComponent(M.ver || ""); let blob = null;
-  try { const c = await caches.open("ctdir-stampa"); const r = await c.match(ck); if (r) blob = await r.blob(); } catch (e) { }
-  if (!blob) {
-    const j = await call("marchio_file", { k: "stampa:" + key }, 90000);
-    if (!j.dati) throw new Error("Il file non è nell'archivio del Comitato.");
-    const bin = atob(String(j.dati).split(",").pop()), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    blob = new Blob([u8], { type: ext === "pdf" ? "application/pdf" : "image/jpeg" });
-    try { const c = await caches.open("ctdir-stampa"); await c.put(ck, new Response(blob)); } catch (e) { }
-  }
-  const o = { blob, url: URL.createObjectURL(blob) }; stampaMem.set(key, o); return o;
+/* ---------- 1.10 appunti inoltrati al Tavolo: li legge solo chi vi partecipa (azione «tavolo_appunto») ---------- */
+const oggiT = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+function testoT(html) {                      // ricostruito da un elenco chiuso di elementi: nessun attributo e nessun codice da altri
+  const src = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html").body, out = document.createElement("div"), OK = /^(P|BR|H2|H3|B|I|U|S|UL|OL|LI|BLOCKQUOTE)$/;
+  const giro = (da, a) => da.childNodes.forEach(n => { if (n.nodeType === 3) { a.append(document.createTextNode(n.nodeValue)); return; } if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|FIGURE|SVG|MATH)$/i.test(n.nodeName)) return;
+    if (!OK.test(n.nodeName)) { giro(n, a); return; } const e = document.createElement(n.nodeName); if (n.nodeName === "LI" && n.getAttribute("data-c") === "1") e.append("✓ "); a.append(e); giro(n, e); });
+  giro(src, out); return out;
 }
-async function pdfBlob(k) { return (await stampaFile(k, "pdf")).blob; }
-function scrStampa(k) {
-  const s = STAMPA[k]; if (!s) { location.hash = "#cartaceo"; return; }
-  const [tit, sub, back] = s, pc = matchMedia("(min-width:1024px)").matches;
-  const puoCond = !!(navigator.canShare && navigator.share);
-  app.innerHTML = `<main class="scr">${topbar(tit, back, "", sub)}<div class="cnt stp">
-    <div class="stp-v">${pc ? `<iframe class="stp-if" title="${esc(tit)}"></iframe>` : `<img class="stp-img" alt="Anteprima: ${esc(tit)}">`}<p class="hint stp-att"><span class="spin sm"></span> Scarico il file dall'archivio del Comitato…</p></div>
-    <div class="stp-a">
-      ${pc ? `<button type="button" class="btn p" id="stp-print">${ic("doc")} Stampa</button>` : ""}
-      ${puoCond ? `<button type="button" class="btn ${pc ? "s2" : "p"}" id="stp-share">${ic("share")} Condividi o stampa dal telefono</button>` : ""}
-      <button type="button" class="btn s2" id="stp-dl">${ic("doc")} Scarica il PDF</button>
-      <a class="btn t" href="${back}">${ic("back")} Torna indietro</a>
-      <p class="hint">${pc ? "Il PDF è già impaginato in A4: stampa al 100% (dimensione reale)." : "«Condividi» apre il menu del telefono: da lì scegli «Stampa», WhatsApp, e-mail o Drive. Il PDF scaricato resta nella cartella Download."}</p>
-    </div>
-  </div>${nav(back)}</main>`;
-  (async () => { const att = $(".stp-att");
-    try { const f = await stampaFile(k, "pdf"); const fr = $(".stp-if"); if (fr) fr.src = f.url + "#view=FitH";
-      const im = $(".stp-img"); if (im) { try { im.src = (await stampaFile(k, "jpg")).url; } catch (e) { im.replaceWith(Object.assign(document.createElement("p"), { className: "hint", textContent: "Anteprima non disponibile: usa «Scarica il PDF»." })); } }
-      if (att) att.remove(); }
-    catch (e) { if (att) att.innerHTML = esc(e instanceof ErrRete ? "Serve la connessione per il primo uso di questo file." : e.message + " Va aggiunto ai dati del Comitato nel progetto Apps Script dell'archivio (Marchio_stampa.html e Marchio_stampa2.html)."); }
-  })();
-  const pr = $("#stp-print");
-  if (pr) pr.onclick = () => { const f = $(".stp-if"); try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;width:0;height:0;border:0"; fr.src = (stampaMem.get(k + ".pdf") || {}).url || ""; document.body.append(fr); fr.onload = () => { try { fr.contentWindow.print(); } catch (x) { toast("Usa «Scarica il PDF» e stampalo."); } }; } };
-  const sh = $("#stp-share");
-  if (sh) sh.onclick = async () => {
-    try { const f = new File([await pdfBlob(k)], k + ".pdf", { type: "application/pdf" });
-      if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: tit }); else throw new Error("no");
-    } catch (e) { if (e && e.name === "AbortError") return; toast("Condivisione non disponibile: usa «Scarica il PDF»."); }
+async function fileT(v, file, b) {
+  if (b) b.disabled = true; toast("Apro il file…");
+  try { const f = (await pubblica("tavolo_appunto", { codice: v.con, tavolo: v.id, file })).file, x = atob(f.b64), u = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) u[i] = x.charCodeAt(i);
+    const sic = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(f.mime), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u], { type: sic ? f.mime : "application/octet-stream" })); if (sic) a.target = "_blank"; else a.download = f.name; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); }
+  catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+}
+async function apriAppuntoT(v, id) {
+  const o = modale(`<h2>Appunto</h2><p class="sub">Carico…</p><button type="button" class="btn t" id="ta-x">Chiudi</button>`); o.querySelector("#ta-x").onclick = chiudiModale;
+  try { const a = (await pubblica("tavolo_appunto", { codice: v.con, tavolo: v.id, id })).appunto; if (!o.isConnected) return;
+    const d = o.firstElementChild; d.innerHTML = `<h2>${esc(a.titolo)}</h2><p class="sub">${esc(a.autore)} · ${esc(a.categoria)} · inoltrato il ${esc(String(a.t).slice(0, 10))}</p>${a.nota ? `<p><b>Messaggio al Tavolo:</b> ${esc(a.nota)}</p>` : ""}<div class="tat"></div>
+      ${a.allegati.length ? `<div class="tva-f">${a.allegati.map(f => `<button type="button" data-tf="${esc(f.id)}">${ic("doc")} ${esc(f.nome)}</button>`).join("")}</div>` : ""}<button type="button" class="btn p" id="ta-x">Chiudi</button>`;
+    const t = testoT(a.testo); d.querySelector(".tat").append(t.textContent.trim() ? t : "Nessun testo."); d.querySelectorAll("[data-tf]").forEach(x => x.onclick = () => fileT(v, x.dataset.tf, x)); d.querySelector("#ta-x").onclick = chiudiModale; }
+  catch (e) { const p = o.querySelector(".sub"); if (p) p.textContent = e.message; }
+}
+function scrTavoloC(id, giaLetto) {
+  const v = tavoliVista(tavC()).find(x => x.id === id), con = tesOk().length;
+  if (!v) { pagina(`${testata("Tavolo tematico", "", "#attivita")}<p class="phint">${giaLetto ? "Tavolo non trovato: forse è stato chiuso." : "Carico il Tavolo…"}</p>`, "#home", true); if (!giaLetto) tavoliScarica().then(() => { if (location.hash.startsWith("#tavolo/")) scrTavoloC(id, true); }); return; }
+  const rq = v.richiesta, att = rq && rq.stato === "In attesa";
+  pagina(`${testata(v.nome, "Tavolo tematico", "#attivita")}
+    <div class="tvp-h">${tavLogo(v, true)}<div><h1>${esc(v.nome)}</h1>${v.materia ? `<p>${esc(v.materia)}</p>` : ""}${v.dentro ? pill("Partecipi a questo Tavolo", "v") : ""}</div></div>
+    ${v.obiettivi ? `${sez("Di cosa si occupa")}<p class="tvp-o">${esc(v.obiettivi)}</p>` : ""}
+    ${con ? `${sez("Referenti")}${dati([["Referente", v.referente || "—"], ["Vice", v.vice]])}
+      ${sez("Prossime riunioni")}${(v.riunioni || []).length ? `<div class="tvr">${v.riunioni.map(r => `<div><span class="vol-d" aria-hidden="true"><small>${esc(new Date(r.data + "T12:00").toLocaleDateString("it-IT", { month: "short" }).replace(".", "").toUpperCase())}</small><b>${+r.data.slice(8)}</b></span><span><b>${esc(quandoR(r))}</b><small>${esc([r.luogo, r.modalita && r.modalita !== "In presenza" ? r.modalita : ""].filter(Boolean).join(" · ") || "Luogo da definire")}</small>${/^https:\/\//.test(r.link || "") ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Collegati alla riunione</a>` : ""}${(r.odg || []).length ? `<details class="tvo"><summary>Ordine del giorno${(r.appunti || []).length ? " e allegati" : ""}</summary><ol>${r.odg.map(p => `<li>${esc(p)}</li>`).join("")}</ol>${(r.appunti || []).map(p => `<div class="tva-f">${p.pdf ? `<button type="button" data-tf="${esc(p.pdf)}">${ic("doc")} ${esc(p.titolo)} (PDF)</button>` : ""}${(p.files || []).map(f => `<button type="button" data-tf="${esc(f.id)}">${ic("doc")} ${esc(f.nome)}</button>`).join("")}</div>`).join("")}</details>` : ""}</span></div>`).join("")}</div>` : `<p class="phint">${tesTav() && tesTav().tipo === "esterno" && !v.dentro ? "Le riunioni le vedi quando partecipi a questo Tavolo." : "Nessuna riunione in programma."}</p>`}
+      ${v.dentro ? `${sez("Progetti")}<div class="tvps"><a class="tvp" id="tvp-prg" href="#progetti/${encodeURIComponent(v.id)}"><span class="tvp-t"><b>Progetti del Tavolo</b><small id="tvp-prs">Che cosa si sta facendo e chi se ne occupa</small></span>${ic("next", "prch")}</a></div>` : ""}
+      ${v.dentro && (v.appunti || []).length ? `${sez("Appunti da discutere")}<div class="tvps">${v.appunti.map(p => `<button type="button" class="tvp tap" data-tapp="${esc(p.id)}"><span class="tvp-t"><b>${esc(p.titolo)}</b><small>${esc(p.autore)} · ${esc(p.seduta ? (p.seduta.data < oggiT() ? "discusso il " : "all'ordine del giorno del ") + dIt(p.seduta.data) : "nella prossima riunione")}</small></span>${ic("next", "prch")}</button>`).join("")}</div>` : ""}
+      ${v.dentro ? nota("Alle riunioni partecipi con funzione consultiva: le proposte del Tavolo le decide il Direttivo.") : att ? nota("Hai chiesto di partecipare il " + esc(rq.t) + ": decide il Referente del Tavolo.", "am")
+        : `${rq && rq.stato === "Non accolta" ? nota("La richiesta precedente non è stata accolta" + (rq.nota ? ": " + esc(rq.nota) : "") + ".", "am") : ""}<button type="button" class="pbt pb" id="tvp-p">Chiedi di partecipare</button>`}
+      <a class="pbt ps" href="#modulo/proposte">Invia una proposta al Comitato</a>` : porteTavoli()}`, "#home", true);
+  if (v.dentro && con) prgSunto(v);
+  $$("[data-tapp]").forEach(x => x.onclick = () => apriAppuntoT(v, x.dataset.tapp)); $$("[data-tf]").forEach(x => x.onclick = () => fileT(v, x.dataset.tf, x));
+  const b = $("#tvp-p"); if (b) b.onclick = () => {
+    const L = tesOk(), o = modale(`<h2>Chiedi di partecipare</h2><p class="sub">Tavolo «${esc(v.nome)}». La richiesta arriva al Referente con il nome della tua tessera.</p>
+      ${L.length > 1 ? `<label class="vr-l" for="tp-t">Con quale tessera</label><select class="in" id="tp-t">${L.map(t => `<option value="${esc(t.codice)}">${esc(tt(t).tit)} · ${esc(t.codice)}</option>`).join("")}</select>` : ""}
+      <label class="vr-l" for="tp-m">Perché vuoi partecipare (facoltativo)</label><textarea class="in" id="tp-m" rows="3" maxlength="500" placeholder="Competenze, zona che conosci, idee"></textarea>
+      <button type="button" class="btn p" id="tp-ok">Invia la richiesta</button><button type="button" class="btn s" id="tp-no">Annulla</button>`);
+    o.querySelector("#tp-no").onclick = chiudiModale;
+    o.querySelector("#tp-ok").onclick = async (e) => { e.target.disabled = true; e.target.textContent = "Invio…";
+      try { await pubblica("tavolo_partecipa", { codice: L.length > 1 ? o.querySelector("#tp-t").value : L[0].codice, tavolo: v.id, motivo: o.querySelector("#tp-m").value.trim() }); chiudiModale(); toast("Richiesta inviata al Referente del Tavolo."); await tavoliScarica(); scrTavoloC(id, true); }
+      catch (x) { e.target.disabled = false; e.target.textContent = "Invia la richiesta"; toast(x.message); } };
   };
-  $("#stp-dl").onclick = async () => {
-    try { const b = await pdfBlob(k), u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = k + ".pdf"; document.body.append(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 1500); toast("PDF scaricato: lo trovi nei Download."); }
-    catch (e) { toast("Senza rete il PDF non è ancora disponibile: riprova collegato."); }
+  if (!giaLetto) { const prima = JSON.stringify(v); tavoliScarica().then(() => { if (location.hash === "#tavolo/" + encodeURIComponent(id) && !$("#ov") && JSON.stringify(tavoliVista(tavC()).find(x => x.id === id)) !== prima) scrTavoloC(id, true); }); }
+}
+/* ---------- 1.15 Progetti del Tavolo (modulo comune progetti.js): solo per chi partecipa al Tavolo, con la sua tessera ---------- */
+const prgTav = (id) => (tavC().tavoli || []).find(x => x.id === id), prgTes = (tav) => { const v = prgTav(tav), L = tesOk(); return (L.find(t => v && t.codice === v.con) || L[0] || {}); };
+const PRG_ZONE = ["Lavagnola", "Santuario", "Montemoro", "Marmorassi", "Cantagalletto e zone collinari"];      // come nella scheda progetto
+/* 1.18 anteprima PDF della relazione: il generatore (relazione.js) e caratteri e loghi del Comitato si scaricano solo al primo uso. Word e PDF li crea solo il Referente del Tavolo */
+let relLibC = null, relModC = {};
+const relCaricaC = () => relLibC = relLibC || new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "relazione.js?v=" + VERSIONE; s.onload = () => ok(); s.onerror = () => { relLibC = null; s.remove(); ko(new Error("Per la prima anteprima serve la rete.")); }; document.head.append(s); });
+PROGETTI.init({ relazione: async (tav, id) => { await relCaricaC(); return relModC[id] = relModC[id] || await pubblica("prg_citt_rel", { codice: prgTes(tav).codice, id, fa: "modello" }); }, toast: (t) => toast(t), zone: () => PRG_ZONE,
+  lista: async (tavolo) => (await pubblica("prg_citt_leggi", { codice: prgTes(tavolo).codice, tavolo })).progetti, leggi: async (id, tav) => (await pubblica("prg_citt_leggi", { codice: prgTes(tav).codice, id })).progetto,
+  arch: (d, tav) => pubblica("prg_citt_arch", Object.assign({ codice: prgTes(tav).codice }, d)), archFile: (d) => pubblica("prg_arch_f", d), rel: (dati, tav) => pubblica("prg_citt_rel", Object.assign({ codice: prgTes(tav).codice }, dati)), fai: (azione, dati, tav) => pubblica("prg_citt", Object.assign({ codice: prgTes(tav).codice, azione }, dati)), file: async (id, file, tav, ante) => (await pubblica("prg_citt_leggi", { codice: prgTes(tav).codice, id, file, anteprima: !!ante })).file,
+  vai: (tav, id) => { const h = "#progetti/" + encodeURIComponent(tav) + (id ? "/" + String(id).split("/").map(encodeURIComponent).join("/") : ""); if (location.hash === h) route(); else if (/\/nuovo$/.test(location.hash) && id) location.replace(h); else location.hash = h; } });
+function scrProgettiC(tav, id, letto) {
+  const sch = String(id || "").replace(/\/relazione$/, ""), rel = sch !== String(id || "");
+  const v = tesOk().length && prgTav(tav), tn = "#tavolo/" + encodeURIComponent(tav);
+  if (!v || !v.dentro) { pagina(`${testata("Progetti", "", "#attivita")}<p class="phint">${letto || !tesOk().length ? "I progetti li vede chi partecipa al Tavolo con la sua tessera." : "Carico i progetti…"}</p>`, "#home", true); if (!letto && tesOk().length) tavoliScarica().then(() => { if (location.hash.startsWith("#progetti/")) scrProgettiC(tav, id, true); }); return; }
+  pagina(`${testata(id === "nuovo" ? "Nuovo progetto" : rel ? "Relazione" : id ? "Progetto" : "Progetti", v.nome, rel ? "#progetti/" + encodeURIComponent(tav) + "/" + encodeURIComponent(sch) : id ? "#progetti/" + encodeURIComponent(tav) : tn)}<div id="prj-box"></div>`, "#home", true);
+  PROGETTI.render($("#prj-box"), { id: v.id, nome: v.nome, nuovo: true }, id || null);
+}
+/* nella pagina del Tavolo: quanti progetti e che cosa tocca a me */
+async function prgSunto(v) { try { const L = (await pubblica("prg_citt_leggi", { codice: prgTes(v.id).codice, tavolo: v.id })).progetti, n = L.filter(x => !["Concluso", "Non approvato"].includes(x.fase)).length, m = L.reduce((a, x) => a + x.mie.length, 0), e = $("#tvp-prs"); if (e) { e.textContent = n ? n + (n === 1 ? " progetto aperto" : " progetti aperti") : L.length ? "Nessun progetto aperto" : "Ancora nessun progetto"; if (m) e.append(" · ", Object.assign(document.createElement("strong"), { textContent: m === 1 ? "1 cosa tocca a te" : m + " cose toccano a te" })); } } catch (e) { } }
+/* ---------- richiesta della tessera «Partecipante esterno» ---------- */
+function scrEsterno(sub) {
+  const gia = ls.get("esterno", null);
+  if (gia && sub !== "nuova") { pagina(`${testata("Partecipante esterno", "Tavoli tematici", "#attivita")}${pFatto("Richiesta inviata", "Il Comitato la esamina con il Referente del Tavolo e ti risponde per e-mail. Se è accolta ricevi il codice per attivare la tessera.")}
+      ${ricevuta([["Numero", gia.id], ["Inviata il", gia.t], ["E-mail", gia.email]])}<a class="pbt pb" href="#tessera-aggiungi">Ho ricevuto il codice</a><a class="pbt ps" href="#attivita">Torna alle attività</a><a class="pbt ps" href="#esterno/nuova">Invia un'altra richiesta</a>`, "#home"); return; }
+  const p = profilo(), nn = String(p.nome || "").trim().split(/\s+/), T = tavoliVista(tavC());
+  const c = (id, l, t, req, ph, v, ac) => `<div class="f"><label for="es_${id}">${esc(l)}${req ? ' <span class="req">*</span>' : ""}</label><input class="in" id="es_${id}" type="${t}" maxlength="120" ${ac ? `autocomplete="${ac}"` : ""} placeholder="${esc(ph || "")}" value="${esc(v || "")}"></div>`;
+  pagina(`${testata("Partecipante esterno", "Chiedi la tessera per i Tavoli tematici", "#attivita")}
+    ${nota("Per esperti e rappresentanti di associazioni che non sono aderenti. La tessera vale solo per i Tavoli tematici: partecipi alle riunioni su invito del Referente, con funzione consultiva e senza voto.")}
+    <div class="es-f">${c("nome", "Nome", "text", true, "", nn.length > 1 ? nn.slice(0, -1).join(" ") : "", "given-name")}${c("cognome", "Cognome", "text", true, "", nn.length > 1 ? nn[nn.length - 1] : "", "family-name")}${c("email", "E-mail", "email", true, "", p.email, "email")}${c("telefono", "Telefono", "tel", false, "Facoltativo", p.telefono, "tel")}
+      ${c("ente", "Ente o associazione", "text", false, "Se rappresenti un'associazione o un ente", "", "organization")}${c("qualifica", "Competenza o professione", "text", false, "es. agronomo, insegnante, ingegnere")}
+      <div class="f"><span class="lb">A quali Tavoli vuoi partecipare</span><div class="es-t" id="es_tav">${T.length ? T.map(v => `<label>${tavLogo(v)}<span>${esc(v.nome)}</span><input type="checkbox" value="${esc(v.id)}"></label>`).join("") : `<p class="phint">Carico i Tavoli…</p>`}</div></div>
+      <div class="f"><label for="es_motivo">Perché vuoi partecipare</label><textarea class="in" id="es_motivo" rows="3" maxlength="800"></textarea></div>
+      <input id="es_website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+      <div class="es-i"><p>${esc(INFO("gestire la partecipazione ai Tavoli tematici"))}</p><button type="button" class="link" id="es-inf">Leggi l'informativa completa</button></div>
+      <label class="pck"><input type="checkbox" id="es-ok"><i>✓</i><span>Ho letto l'informativa sui dati personali</span></label></div>
+    <p class="perr" id="es-e" role="alert" hidden></p><button type="button" class="pbt pb" id="es-inv">Invia la richiesta</button><a class="pbt ps" href="#attivita">Annulla</a>`, false);
+  if (!T.length) tavoliScarica().then(k => { const b = $("#es_tav"); if (b) b.innerHTML = tavoliVista(k).map(v => `<label>${tavLogo(v)}<span>${esc(v.nome)}</span><input type="checkbox" value="${esc(v.id)}"></label>`).join("") || `<p class="phint">Nessun Tavolo disponibile ora: puoi inviare lo stesso la richiesta.</p>`; });
+  $(".es-f").addEventListener("input", () => { $("#es-e").hidden = true; });
+  $("#es-inf").onclick = () => informativaCompleta();
+  $("#es-inv").onclick = async () => {
+    const g = (k) => $("#es_" + k).value.trim(), er = $("#es-e"), ko = (m, k) => { er.textContent = m; er.hidden = false; const x = k && $("#es_" + k); (x || er).scrollIntoView({ block: "center" }); if (x) x.focus(); };
+    er.hidden = true;
+    if (g("nome").length < 2) return ko("Scrivi il nome.", "nome"); if (g("cognome").length < 2) return ko("Scrivi il cognome.", "cognome");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g("email"))) return ko("Scrivi un indirizzo e-mail valido: serve per ricevere il codice della tessera.", "email");
+    if (!g("ente") && !g("qualifica")) return ko("Scrivi l'ente o l'associazione, oppure la tua competenza.", "ente");
+    if (!$("#es-ok").checked) return ko("Conferma di aver letto l'informativa.");
+    const b = $("#es-inv"); b.disabled = true; b.textContent = "Invio…";
+    try { const r = await pubblica("esterno_richiesta", { richiesta: { nome: g("nome"), cognome: g("cognome"), email: g("email"), telefono: g("telefono"), ente: g("ente"), qualifica: g("qualifica"), motivo: g("motivo"), website: g("website"), consenso: true, tavoli: $$("#es_tav input:checked").map(x => x.value) } });
+      ls.set("esterno", { id: r.id, t: pOra(), email: g("email") }); if (location.hash === "#esterno") scrEsterno(); else location.hash = "#esterno"; }
+    catch (x) { b.disabled = false; b.textContent = "Invia la richiesta"; ko(x.rete ? "Senza rete la richiesta non parte: riprova quando sei connesso." : x.message); }
   };
 }
 
-/* ---------------- 1.8 Tavoli tematici: elenco, richiesta di entrare, logo, schede progetto, resoconto e scheda dal telefono ---------------- */
-const inizT = (n) => String(n || "").split(/[\s,]+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "T";
-const logoTav = (t, cls) => t.logo || M.logoTavoli ? `<img class="tvl ${cls || ""}" src="${esc(t.logo || M.logoTavoli)}" alt="">` : `<span class="tvl v ${cls || ""}" aria-hidden="true">${esc(inizT(t.nome))}</span>`;
-const sonoNelTavolo = (t) => !!(t.ruolo || t.membro || (OP && String(t.nucleo || "").includes(OP.nome)));
-function scrTavoli() {
-  const T = (TV && TV.tavoli || []).filter(t => t.stato !== "Chiuso"), M = T.filter(sonoNelTavolo), A = T.filter(t => !sonoNelTavolo(t));
-  const card = (t) => { const mr = t.mia_richiesta, att = (t.pratiche || []).filter(p => !CHIUSI.includes(p.stato)).length;
-    return `<div class="tvc"><a class="tvc-a" href="#tavolo/${encodeURIComponent(t.id)}">${logoTav(t)}<span style="flex:1;min-width:0"><small>${esc(t.ruolo || (sonoNelTavolo(t) ? "Componente" : "Referente " + (t.referente || "—")))}</small><b>${esc(t.nome)}</b>
-      <span class="meta"><em>${att} ${att === 1 ? "pratica aperta" : "pratiche aperte"} · ${(t.schede || []).length} ${(t.schede || []).length === 1 ? "progetto" : "progetti"}</em>${t.stato !== "Attivo" ? plx(t.stato) : ""}${(t.richieste || []).length && t.ruolo ? plx((t.richieste.length) + " da decidere", "pa") : ""}</span></span>${ic("next")}</a>
-      ${!OSPITE() && !sonoNelTavolo(t) && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<span class="tvc-r">${plx("Richiesta inviata il " + String(mr.t || "").slice(0, 10), "pa")}</span>` : `<button type="button" class="btn s2 tvc-b" data-entra="${esc(t.id)}">${ic("persone")} Chiedi di entrare</button>`) : ""}</div>`; };
-  app.innerHTML = `<main class="scr">${topbar("Tavoli tematici", "#direttivo", `<button type="button" class="ib" id="tv-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Studiano e propongono: decide il Direttivo")}<div class="cnt">
-    ${lgTop("logoTavoli")}
-    ${!TV ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i Tavoli.</p>` : ""}
-    <section class="sec"><div class="lbl">I miei Tavoli</div><div class="tvg">${M.length ? M.map(card).join("") : `<p class="hint">Non fai ancora parte di un Tavolo.</p>`}</div></section>
-    ${A.length ? `<section class="sec"><div class="lbl">Altri Tavoli del Comitato</div><div class="tvg">${A.map(card).join("")}</div>
-      ${OSPITE() ? "" : `<span class="hint">Chiedi di entrare: decidono il Referente o il vice del Tavolo. Ti arriva una notifica.</span>`}</section>` : ""}
-    ${OSPITE() || !TV ? "" : `<section class="sec" id="tv-prj"><div class="lbl">Progetti dei Tavoli</div><div id="prj-box"></div></section>`}
-    ${OSPITE() ? `<div class="note">${ic("shield")}<span>Sola lettura: i Tavoli sono gruppi di lavoro del Comitato; puoi seguirne pratiche, schede e proposte.</span></div>` : `<section class="sec"><div class="lbl">Un tema senza Tavolo?</div><button type="button" class="btn s2" id="tv-nuovo">${ic("proposta")} Proponi un nuovo Tavolo ai Coordinatori</button><span class="hint">Il Tavolo si istituisce con la delibera del Direttivo: la richiesta arriva ai Coordinatori.</span></section>`}
-  </div>${nav("#direttivo")}</main>`;
-  if ($("#prj-box")) { const N = T.map(tavPrg).filter(t => t.nuovo); PROGETTI.render($("#prj-box"), { id: "", nome: "", tutti: N, nuovo: N.length > 0 }); }      // 1.19 sotto i Tavoli, i progetti di tutti
-  $("#tv-agg").onclick = async () => { PROGETTI.scorda(); await tavoliScarica(); scrTavoli(); };
-  $$("[data-entra]").forEach(b => b.onclick = () => chiediIngresso((TV.tavoli || []).find(t => t.id === b.dataset.entra), scrTavoli));
-  const nt = $("#tv-nuovo"); if (nt) nt.onclick = () => {
-    const o = modale(`<h2>Proponi un nuovo Tavolo</h2><p class="sub">La richiesta arriva ai Coordinatori, che la portano in seduta del Direttivo.</p>
-      <div class="f"><label for="nt-n">Nome del Tavolo <span class="req">*</span></label><input class="in" id="nt-n" maxlength="80" placeholder="es. Cultura ed eventi"></div>
-      <div class="f"><label for="nt-m">Materia</label><input class="in" id="nt-m" maxlength="200" placeholder="Di cosa si occuperebbe"></div>
-      <div class="f"><label for="nt-x">Perché serve</label><textarea class="in" id="nt-x" rows="3" maxlength="600"></textarea></div>
-      <button type="button" class="btn p" id="nt-ok">Invia la richiesta</button><button type="button" class="btn t" id="nt-no">Annulla</button>`);
-    o.querySelector("#nt-no").onclick = chiudiModale;
-    o.querySelector("#nt-ok").onclick = async (e) => { e.target.disabled = true;
-      try { await call("tavolo_proposta", { nome: $("#nt-n").value.trim(), materia: $("#nt-m").value.trim(), motivo: $("#nt-x").value.trim() }); chiudiModale(); toast("Richiesta inviata ai Coordinatori."); }
-      catch (x) { e.target.disabled = false; toast(x.message); } };
-  };
-}
-/* ---------------- 1.11 Appunti (modulo comune con il Gestionale) ---------------- */
-APPUNTI.init({ call: (a, d, ms) => call(a, d, ms), toast: (t) => toast(t), puoInoltrare: () => GUIDA(), inoltrato: () => { tavoliScarica(); },
-  vai: (id) => { const h = id ? "#appunti/" + encodeURIComponent(id) : "#appunti"; if (location.hash === h) route(); else location.hash = h; }, fissa: (id) => history.replaceState(null, "", "#appunti/" + encodeURIComponent(id)) });
-function scrAppunti(id) {
-  app.innerHTML = `<main class="scr">${topbar("Appunti", id ? "#appunti" : "#direttivo", "", id ? "" : "Personali e del Direttivo")}<div class="cnt apn-cnt"><div id="apn-box"></div></div>${nav("#direttivo")}</main>`;
-  APPUNTI.render($("#apn-box"), id || null);
-}
-/* ---------------- 1.17 Progetti dei Tavoli (modulo comune con il Gestionale e l'App Cittadino) ---------------- */
-/* 1.18 relazione di progetto: il generatore Word/PDF (relazione.js) e i modelli del Comitato si scaricano solo al primo uso, poi restano sul dispositivo */
-let relLib = null;
-const relCarica = () => relLib = relLib || new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "relazione.js?v=" + VERSIONE; s.onload = () => ok(); s.onerror = () => { relLib = null; s.remove(); ko(new Error("Per preparare la relazione la prima volta serve la rete.")); }; document.head.append(s); });
-const relMem = {};
-async function relModello(k) {
-  if (relMem[k]) return relMem[k]; const ck = "modello/" + k + "?v=" + encodeURIComponent(M.ver || ""); let v = null;
-  try { const r = await (await caches.open("ctdir-stampa")).match(ck); if (r) v = await r.json(); } catch (e) { }
-  if (!v) { v = (await call("marchio_file", { k }, 120000)).dati; if (v) try { await (await caches.open("ctdir-stampa")).put(ck, new Response(JSON.stringify(v))); } catch (e) { } }
-  return relMem[k] = v;
-}
-async function relazioneModelli(tav) {
-  await relCarica(); const [modello, font, img] = await Promise.all(["docRelazione", "lettera", "letteraImg"].map(relModello)), t = (TV && TV.tavoli || []).find(x => x.id === tav) || {};
-  return { modello, font, img, marchio: M, logo: t.logo || M.logoTavoli || "" };
-}
-PROGETTI.init({ appunto: (id) => { location.hash = "#appunti/" + encodeURIComponent(id); }, relazione: relazioneModelli, toast: (t) => toast(t), zone: () => M.zoneBrevi || [], modulo: (id) => { location.hash = "#pratica/" + encodeURIComponent(id); },
-  lista: async (tavolo) => (await call("prg_list", { tavolo })).progetti, leggi: async (id) => (await call("prg_leggi", { id })).progetto,
-  arch: (d) => call("prg_arch", d, 60000), archFile: (d) => call("prg_arch_f", d, 120000), rel: (dati) => call("prg_rel", dati, 90000), fai: (azione, dati) => call("prg_fai", Object.assign({ azione }, dati), azione === "relazione" ? 180000 : 60000), file: async (id, file, tav, ante) => (await call("prg_file", { id, file, anteprima: !!ante }, 60000)).file,
-  vai: (tav, id) => { const h = !id ? "#progetti/" + encodeURIComponent(tav) : id === "nuovo" ? "#progetti/" + encodeURIComponent(tav) + "/nuovo" : "#progetto/" + String(id).split("/").map(encodeURIComponent).join("/"); if (location.hash === h) route(); else if (/\/nuovo$/.test(location.hash) && id) location.replace(h); else location.hash = h; } });
-const tavPrg = (t) => ({ id: t.id, nome: t.nome, nuovo: t.stato === "Attivo" && LIVELLO() !== "invitato" && !!(sonoNelTavolo(t) || t.guida || GUIDA()) });
-function scrProgetti(tid, sub) {
-  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
-  app.innerHTML = `<main class="scr">${topbar(sub === "nuovo" ? "Nuovo progetto" : "Progetti", (sub ? "#progetti/" : "#tavolo/") + encodeURIComponent(tid), "", t ? t.nome : "Tavolo tematico")}<div class="cnt prj-cnt"><div id="prj-box"></div></div>${nav("#direttivo")}</main>`;
-  PROGETTI.render($("#prj-box"), t ? tavPrg(t) : { id: tid, nome: "", nuovo: false }, sub === "nuovo" ? "nuovo" : null);
-}
-function scrProgetto(id, sotto) {
-  const trova = () => (TV && TV.tavoli || []).find(x => (x.schede || []).some(y => y.id === id)), t = trova(), qui = location.hash;
-  app.innerHTML = `<main class="scr">${topbar(sotto ? "Relazione" : "Progetto", sotto ? "#progetto/" + encodeURIComponent(id) : t ? "#progetti/" + encodeURIComponent(t.id) : "#tavoli", "", t ? t.nome : "")}<div class="cnt prj-cnt"><div id="prj-box"></div></div>${nav("#direttivo")}</main>`;
-  if (t) PROGETTI.render($("#prj-box"), tavPrg(t), id + (sotto ? "/relazione" : ""));
-  else tavoliScarica().then(() => { if (location.hash !== qui) return; if (trova()) scrProgetto(id, sotto); else $("#prj-box").innerHTML = `<p class="hint">Progetto non trovato.</p>`; });
-}
-function chiediIngresso(t, poi) {
-  if (!t) return;
-  const o = modale(`<h2>Chiedi di entrare nel Tavolo</h2><p class="sub">${esc(t.nome)} · Referente ${esc(t.referente || "—")}${t.vice ? " e vice " + esc(t.vice) : ""}</p>
-    <div class="f"><div class="lb">Come vuoi partecipare</div><div class="chips" role="group"><button type="button" class="chip" data-ru="Nucleo stabile" aria-pressed="true">Nucleo stabile</button><button type="button" class="chip" data-ru="Partecipante" aria-pressed="false">Partecipante</button></div></div>
-    <div class="f"><label for="ci-m">Perché (facoltativo)</label><textarea class="in" id="ci-m" rows="3" maxlength="500" placeholder="Competenze, zona che conosci, tempo a disposizione"></textarea></div>
-    <button type="button" class="btn p" id="ci-ok">Invia la richiesta</button><button type="button" class="btn t" id="ci-no">Annulla</button>`);
-  let ru = "Nucleo stabile";
-  o.querySelectorAll("[data-ru]").forEach(b => b.onclick = () => { ru = b.dataset.ru; o.querySelectorAll("[data-ru]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
-  o.querySelector("#ci-no").onclick = chiudiModale;
-  o.querySelector("#ci-ok").onclick = async (e) => { e.target.disabled = true;
-    try { await call("tavolo_richiesta", { id: t.id, motivo: $("#ci-m").value.trim(), ruolo: ru }); chiudiModale(); toast("Richiesta inviata al Referente del Tavolo."); await tavoliScarica(); poi(); }
-    catch (x) { e.target.disabled = false; toast(x.message); } };
-}
-async function decidiIngresso(t, nome, accetta, tipo) {
-  const nota = accetta ? "" : (prompt("Motivo (facoltativo, lo riceve " + nome + "):") || "");
-  try { await call("tavolo_richiesta_esito", { id: t.id, nome, tipo, accetta, nota }); toast(accetta ? nome + " è entrato nel Tavolo." : "Richiesta non accolta."); await tavoliScarica(); scrTavolo(t.id); }
-  catch (x) { toast(x.message); }
-}
-async function prendiInoltro(t, id) {
-  try { await call("tavolo_assegna", { id, tavolo: t.id }); toast("Pratica " + id + " assegnata al Tavolo."); await tavoliScarica(); scrTavolo(t.id); } catch (x) { toast(x.message); }
-}
-/* resoconto del Tavolo (modulo VTA) e scheda progetto: dal telefono li scrivono il Referente e il vice (o un Coordinatore).
-   Arrivano nell'archivio come documenti interni; firma e trasmissione al Segretario si fanno dal Gestionale. */
-const OPZ_TAV = ["Verde e beni comuni", "Strade e viabilità", "Ambiente e rifiuti", "Scuole, giovani e socialità"];
-const oggiIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-let dz = null;
-const fI = (k, lab, req, tipo, ph, hint) => `<div class="f" data-f="${k}"><label for="d_${k}">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</label>${tipo === "area" ? `<textarea class="in" id="d_${k}" data-k="${k}" rows="3" maxlength="4000" placeholder="${esc(ph || "")}">${esc(dz.v[k] || "")}</textarea>` : `<input class="in" id="d_${k}" data-k="${k}" type="${tipo || "text"}" value="${esc(dz.v[k] || "")}" placeholder="${esc(ph || "")}">`}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</div>`;
-const fChips = (k, lab, req, opts, multi) => { const cur = dz.v[k]; const on = (o) => multi ? (cur || []).includes(o) : cur === o;
-  return `<div class="f" data-f="${k}" role="group" aria-label="${esc(lab)}"><div class="lb">${esc(lab)}${req ? ` <span class="req">*</span>` : ""}</div><div class="chips">${opts.map(o => `<button type="button" class="chip" data-ch="${k}" data-o="${esc(o)}" data-m="${multi ? 1 : ""}" aria-pressed="${on(o)}">${esc(o)}</button>`).join("")}</div></div>`; };
-function legaDz(salva) {
-  $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { dz.v[i.dataset.k] = i.value; salva(); i.closest(".f").classList.remove("err"); });
-  $$("[data-ch]").forEach(b => b.onclick = () => { const k = b.dataset.ch, o = b.dataset.o;
-    if (b.dataset.m) { const s = new Set(dz.v[k] || []); s.has(o) ? s.delete(o) : s.add(o); dz.v[k] = [...s]; } else dz.v[k] = dz.v[k] === o ? "" : o;
-    $$(`[data-ch="${k}"]`).forEach(x => x.setAttribute("aria-pressed", b.dataset.m ? (dz.v[k] || []).includes(x.dataset.o) : x.dataset.o === dz.v[k])); b.closest(".f").classList.remove("err"); salva(); });
-}
-function errDz(manca) {
-  const e = $("#dz-e"); $$(".f.err").forEach(x => x.classList.remove("err"));
-  if (!manca.length) { e.hidden = true; return false; }
-  manca.forEach(([id]) => { const f = $(`.f[data-f="${id}"]`); if (f) f.classList.add("err"); });
-  e.hidden = false; e.innerHTML = `${ic("info")}<span><b>Mancano:</b> ${manca.map(x => esc(x[1])).join(" · ")}</span>`;
-  const f = $(`.f[data-f="${manca[0][0]}"]`); if (f) f.scrollIntoView({ block: "center", behavior: "smooth" }); return true;
-}
-function righeDz(k, campi, vuoto) {
-  const L = dz.v[k] = dz.v[k] && dz.v[k].length ? dz.v[k] : [vuoto()];
-  return `<div class="dzr" id="dzr-${k}">${L.map((r, i) => `<div class="card dzr-i"><div class="dzr-h"><b>${k === "argomenti" ? "Argomento " : "Azione "}${i + 1}</b>${L.length > 1 ? `<button type="button" class="gx" data-rx="${k}" data-i="${i}" aria-label="Togli">×</button>` : ""}</div>
-    ${campi.map(([c, lab, tipo, ph]) => `<div class="f"><label for="r_${k}_${i}_${c}">${esc(lab)}</label>${tipo === "area" ? `<textarea class="in" id="r_${k}_${i}_${c}" data-r="${k}" data-i="${i}" data-c="${c}" rows="3" placeholder="${esc(ph || "")}">${esc(r[c] || "")}</textarea>` : `<input class="in" id="r_${k}_${i}_${c}" data-r="${k}" data-i="${i}" data-c="${c}" type="${tipo || "text"}" value="${esc(r[c] || "")}" placeholder="${esc(ph || "")}">`}</div>`).join("")}</div>`).join("")}
-    <button type="button" class="btn t" data-radd="${k}">+ Aggiungi ${k === "argomenti" ? "un argomento" : "un'azione"}</button></div>`;
-}
-function legaRighe(salva, ridisegna) {
-  $$("[data-r]").forEach(i => i.oninput = () => { dz.v[i.dataset.r][+i.dataset.i][i.dataset.c] = i.value; salva(); });
-  $$("[data-rx]").forEach(b => b.onclick = () => { dz.v[b.dataset.rx].splice(+b.dataset.i, 1); salva(); ridisegna(); });
-  $$("[data-radd]").forEach(b => b.onclick = () => { const k = b.dataset.radd; dz.v[k].push(k === "argomenti" ? { titolo: "", riferimento: "", sintesi: "", proposta: "" } : { cosa: "", chi: "", entro: "" }); salva(); ridisegna(); });
-}
-function scrResoconto(tid) {
-  const t = (TV && TV.tavoli || []).find(x => x.id === tid);
-  if (!t || !t.guida) { toast("Il resoconto lo scrivono il Referente o il vice del Tavolo."); location.hash = "#tavolo/" + encodeURIComponent(tid); return; }
-  const kb = "vta_" + tid, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a))[0];
-  if (!dz || dz.tipo !== "vta" || dz.tid !== tid) dz = ls.get(kb, null) || { tipo: "vta", tid, token: token(), v: {
-    numero: sed ? sed.numero : "", data: sed ? sed.data : oggiIso(), orario: sed ? sed.ora : "", luogo: sed ? sed.luogo || "" : "", modalita: "In presenza",
-    referente: t.referente || "", componenti: [t.referente, t.vice].concat((t.membri || []).filter(m => m.tipo === "Direttivo").map(m => m.nome)).filter(Boolean).join(", "),
-    aderenti: (t.membri || []).filter(m => m.tipo !== "Direttivo" && m.tipo !== "Esterno").map(m => m.nome).join(", "), ospiti: (t.membri || []).filter(m => m.tipo === "Esterno").map(m => m.nome + (m.ente ? " (" + m.ente + ")" : "")).join(", "),
-    argomenti: sed && (sed.odg || []).length ? sed.odg.map(x => ({ titolo: x, riferimento: (String(x).match(/\b[A-Z]{3}-\d{4}-\d{4}\b/) || [""])[0], sintesi: "", proposta: "" })) : [], azioni: [] } };
-  /* 1.13 appunti: quelli della riunione già spuntati, poi gli altri inoltrati al Tavolo */
-  const sRif = (t.sedute || []).find(x => x.numero === dz.v.numero) || sed, inS = ((sRif && sRif.appunti) || []).map(p => ({ id: p.id, titolo: p.titolo, autore: p.autore, pdf: p.pdf, nome: p.nome, files: p.files || [], sed: true }));
-  const ALL = inS.concat((t.appunti || []).filter(p => !inS.some(x => x.id === p.id)).map(p => ({ id: p.id, titolo: p.titolo, autore: p.autore, files: [] })));
-  if (!dz.all) dz.all = inS.map(p => p.id);
-  const salva = () => ls.set(kb, dz);
-  app.innerHTML = `<main class="scr">${topbar("Resoconto del Tavolo", "#tavolo/" + encodeURIComponent(tid), "", t.nome)}<div class="cnt dzf" id="frm">
-    ${intestaTavolo(t, "Resoconto della riunione")}
-    <div class="note">${ic("info")}<span>Modulo VTA: le proposte che scrivi negli argomenti arrivano da sole al Direttivo. Firma e trasmissione al Segretario si fanno poi dal Gestionale.</span></div>
-    <section class="sec"><div class="lbl">Riunione</div><div class="dz2">${fI("numero", "Riunione n.", false, "text", "es. 2/2026")}${fI("data", "Data", true, "date")}${fI("orario", "Orario", false, "text", "es. 18:00–19:30")}${fI("luogo", "Luogo")}</div>
-      ${fChips("modalita", "Modalità", false, ["In presenza", "In collegamento audio-video", "Mista"])}</section>
-    <section class="sec"><div class="lbl">Partecipanti</div>${fI("referente", "Referente", true)}${fI("componenti", "Componenti del Direttivo presenti", false, "area")}${fI("aderenti", "Aderenti e volontari", false, "area")}${fI("ospiti", "Ospiti ed esperti", false, "area")}</section>
-    <section class="sec" data-f="argomenti"><div class="lbl">Argomenti trattati <span class="req">*</span></div>${righeDz("argomenti", [["titolo", "Argomento", "text", "Titolo"], ["riferimento", "Pratica di riferimento", "text", "es. SEG-2026-0012"], ["sintesi", "Sintesi della discussione", "area"], ["proposta", "Proposta da sottoporre al Direttivo", "area", "Facoltativa: se la scrivi, va al Direttivo"]], () => ({ titolo: "", riferimento: "", sintesi: "", proposta: "" }))}
-      ${fI("svolgimento", "Note sullo svolgimento", false, "area")}</section>
-    <section class="sec"><div class="lbl">Azioni concordate</div>${righeDz("azioni", [["cosa", "Cosa", "text"], ["chi", "Chi", "text"], ["entro", "Entro", "date"]], () => ({ cosa: "", chi: "", entro: "" }))}${fI("prossima", "Prossima riunione", false, "date")}</section>
-    ${ALL.length ? `<section class="sec"><div class="lbl">Appunti da allegare</div>${ALL.map(p => `<label class="ck tv-ck"><input type="checkbox" data-all="${esc(p.id)}" ${dz.all.includes(p.id) ? "checked" : ""}> <span><b>${esc(p.titolo)}</b><small style="display:block;color:var(--muted)">${esc(p.autore)}${p.sed ? " · allegato alla convocazione" + (p.files.length ? ", con " + p.files.length + " file" : "") : " · inoltrato al Tavolo"}</small></span></label>`).join("")}<span class="hint">Si allega una copia in PDF: la prende l'archivio, il telefono non scarica nulla.</span></section>` : ""}
-    <div id="dz-e" class="note d" hidden></div>
-  </div><div class="foot"><button type="button" class="btn p" id="dz-ok">Invia il resoconto</button></div>${laterale("#tavoli")}</main>`;
-  legaDz(salva); legaRighe(salva, () => { const y = scrollY; scrResoconto(tid); scrollTo(0, y); });
-  $$("[data-all]").forEach(i => i.onchange = () => { dz.all = $$("[data-all]").filter(x => x.checked).map(x => x.dataset.all); salva(); });
-  $("#dz-ok").onclick = async (e) => {
-    const atts = ALL.filter(p => dz.all.includes(p.id)).flatMap(p => { const d = "Appunto " + p.id + " di " + p.autore; return (p.pdf ? [{ daFile: p.pdf, name: p.nome, title: p.titolo, desc: d }] : [{ daAppunto: p.id, title: p.titolo, desc: d }]).concat(p.files.map(f => ({ daFile: f.id, name: f.nome, title: f.nome, desc: "File dell'appunto " + p.id }))); }).slice(0, 12);
-    const v = dz.v, arg = (v.argomenti || []).filter(a => String(a.titolo || "").trim() || String(a.sintesi || "").trim()), az = (v.azioni || []).filter(a => String(a.cosa || "").trim());
-    const manca = []; if (!v.data) manca.push(["data", "Data"]); if (!String(v.referente || "").trim()) manca.push(["referente", "Referente"]); if (!arg.length) manca.push(["argomenti", "Almeno un argomento"]);
-    if (errDz(manca)) return;
-    const values = { tavolo: t.nome, numero: v.numero || "", data: v.data, orario: v.orario || "", modalita: v.modalita || "", luogo: v.luogo || "",
-      referente: v.referente, componenti: v.componenti || "", aderenti: v.aderenti || "", ospiti: v.ospiti || "", argomenti: arg.map(a => ({ titolo: a.titolo || "", riferimento: a.riferimento || "", sintesi: a.sintesi || "", proposta: a.proposta || "" })),
-      svolgimento: v.svolgimento || "", azioni: az, prossima: v.prossima || "" };
-    e.target.disabled = true; e.target.textContent = "Invio in corso…";
-    try { const r = await call("create", { payload: { type: "verbale_tavolo", token: dz.token, values, riservato: {}, stato: "Nuovo", sigs: {}, atts }, origine: "Direttivo" }, 180000);
-      ls.del(kb); dz = null; toast("Resoconto " + r.id + " inviato: firmalo dal Gestionale."); await tavoliScarica(); location.hash = "#tavolo/" + encodeURIComponent(tid); }
-    catch (x) { e.target.disabled = false; e.target.textContent = "Invia il resoconto"; errDz([]); toast(x instanceof ErrRete ? "Senza rete: il resoconto resta sul telefono, riprova quando torna la connessione." : x.message); }
-  };
-}
-
-/* ---------------- percorsi ---------------- */
 function route() {
-  chiudiModale(); $$(".fview").forEach(x => x.remove()); if (APPUNTI.aperta()) APPUNTI.chiudi(); PROGETTI.chiudi();
-  if (/^#collega/.test(location.hash)) { const L = leggiLink(location.href); history.replaceState(null, "", location.pathname + location.search);
-    if (!L || L.errore) { toast("Il link dell'archivio non è valido."); }
-    else if (!KEY) { API = L.api; ls.set("api", API); if (L.k) ls.set("chiavePronta", L.k); toast("Archivio del Comitato collegato dal link."); }
-    else { cambiaArchivio(L.api, L.k); return; } }
-  if (!KEY || !OP) { scrAccesso(); return; }
-  const h = location.hash.replace(/^#/, "");
-  const [a, b, c] = h.split("/").map(x => x && decodeURIComponent(x));
-  window.scrollTo(0, 0);
-  if (OSPITE() && (["volontari", "direttivo", "riunioni", "riunione", "messaggi", "cittadini", "componenti", "documenti", "appunti", "progetti", "progetto", "cartaceo", "tessera", "tessera-qr", "qr"].includes(a) || (a === "tavolo" && c))) { toast("Funzione riservata al Consiglio Direttivo."); location.replace("#home"); return; }
-  if (OSPITE() && (!a || a === "home")) { scrHomeOspite(); return; }
-  if (!a || a === "home") scrHome();
-  else if (a === "assegnate") scrAssegnate();
-  else if (a === "direttivo") scrDirettivo();
-  else if (a === "menu") scrMenu();
-  else if (a === "riunioni") scrRiunioni();
-  else if (a === "collega" && b) scrCollegata(b);
-  else if (a === "componenti") scrComponenti();
-  else if (a === "messaggi") scrMessaggi();
-  else if (a === "cittadini") scrCittadini(b || "");
-  else if (a === "cartaceo" && b) scrCartaceoForm(b);
-  else if (a === "cartaceo") scrCartaceo();
-  else if (a === "condividi") scrCondividi();
-  else if (a === "condividi-qr") scrCondividiQr();
-  else if (a === "riunione") scrSeduta(b);
-  else if (a === "tavolo" && c === "resoconto") scrResoconto(b);
-  else if (a === "tavolo" && c === "scheda") location.replace("#progetti/" + encodeURIComponent(b) + "/nuovo");
-  else if (a === "tavolo") scrTavolo(b);
-  else if (a === "tavoli") scrTavoli();
-  else if (a === "progetti") scrProgetti(b, c);
-  else if (a === "progetto") scrProgetto(b, c === "relazione");
-  else if (a === "appunti") scrAppunti(b);
-  else if (a === "stampa") scrStampa(b);
-  else if (a === "pratica") scrPratica(b);
-  else if (a === "documenti") scrDocumenti();
-  else if (a === "mappa") scrMappa(b === "punto" ? "punto" : b, b === "punto" ? c : null);
-  else if (a === "segnala" && b === "nuova") scrNuova(c || "");
-  else if (a === "segnala" && b === "urgente") scrNuova("", true);
-  else if (a === "segnala") scrSegnala();
-  else if (a === "criticita") scrCriticita();
+  chiudiModale(); if (!PORT) PROGETTI.chiudi();
+  const h = PORT ? HASH : location.hash.replace(/^#/, "");
+  const q = PORT ? null : new URLSearchParams(location.search).get("modulo");
+  if (!h && q && FORMS[q]) { location.replace("#modulo/" + q); return; }
+  app.classList.toggle("larga", PORT && (!h || h === "home"));
+  app.classList.toggle("modpc", PORT && /^modulo\//.test(h || ""));
+  if (PORT && (!h || ["home", "inviate", "allerta", "benvenuto"].includes(h))) { scrPortale(); return; }
+  if (PORT && h === "profilo") { scrPortale(); informativaCompleta(); return; }
+  if (!h) { if (!ls.get("visto") && !standalone()) scrBenvenuto(); else scrHome(); return; }
+  const [a, b, c] = h.split("/");
+  if (a === "home") scrHome();
+  else if (a === "benvenuto") scrBenvenuto();
+  else if (a === "modulo") scrModulo(b, c != null ? +c : null);
+  else if (a === "ok") scrOk();
+  else if (a === "inviate") scrInviate();
   else if (a === "allerta") scrAllerta();
   else if (a === "avvisi") scrAvvisi();
-  else if (a === "profilo") scrProfilo();
-  else if (a === "qr") scrQr();
-  else if (a === "tessera") scrTessera();
-  else if (a === "tessera-qr") scrTesseraQr();
-  else if (a === "volontari") scrVolontariDir(b ? decodeURIComponent(b) : "");
+  else if (a === "profilo") scrProfilo(b);
+  else if (!PORT && a === "tessere") scrTessere();
+  else if (!PORT && a === "tessera-aggiungi") scrTesseraAggiungi();
+  else if (!PORT && a === "tessera") scrTessera(b);
+  else if (!PORT && a === "tessera-qr") scrTesseraQr(b);
+  else if (!PORT && a === "lascia") scrLascia(b);
+  else if (!PORT && a === "lasciato") scrLasciato(b);
+  else if (a === "volontari" && !PORT) scrVolontari(b === "benvenuto");
+  else if (!PORT && (a === "attivita" || a === "tavoli")) scrAttivita();
+  else if (!PORT && a === "progetti") scrProgettiC(decodeURIComponent(b || ""), c ? decodeURIComponent(c) + (/\/relazione$/.test(location.hash) ? "/relazione" : "") : "");
+  else if (!PORT && a === "tavolo") scrTavoloC(decodeURIComponent(b || ""));
+  else if (!PORT && a === "direttivo") scrDirettivoC();
+  else if (!PORT && a === "direttivo-msg") scrMsgDir(decodeURIComponent(b || ""));
+  else if (!PORT && a === "esterno") scrEsterno(b);
   else scrHome();
 }
-window.addEventListener("hashchange", route);
-window.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const o = $("#ov"), b = o && [...o.querySelectorAll("button")].find(x => /^(Annulla|Chiudi|Non ora)/.test(x.textContent.trim())); if (b) b.click(); });
-applicaMarchio();
-route();
-if (KEY && OP) sincronizza().then(ok => { eventoStato().then(() => { if (location.hash.replace("#", "") === "home" || !location.hash) { boxEvento(); } }); if (ok && (!location.hash || /^#(home|assegnate|documenti)$/.test(location.hash))) route(); });
-if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
+if (PORT) {
+  document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return; const h = a.getAttribute("href"); if (h === "#" || a.classList.contains("inf-link")) return; e.preventDefault(); if (h === "#profilo") { informativaCompleta(); return; } go(h); });
+  document.body.classList.add("port");
+  const avvio = (m) => { HASH = m && FORMS[m] ? "modulo/" + m : ""; route(); };
+  try { if (window.google && google.script && google.script.url) google.script.url.getLocation(l => avvio((l.parameter || {}).modulo)); else avvio(new URLSearchParams(location.search).get("modulo")); } catch (e) { avvio(""); }
+} else { window.addEventListener("hashchange", route); route(); }
+caricaStato();
+if (!PORT && "serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
 }
