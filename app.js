@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.22.3";
+const VERSIONE = "1.23.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -611,17 +611,20 @@ async function apriFile(fid, nome, btn, link) {
 /* ---------------- documenti interni ---------------- */
 let docFiltro = "tutti", docQ = "";
 function scrDocumenti() {
-  const F = { tutti: INTERNI, verbali: ["verbale_assemblea", "verbale_direttivo"], resoconti: ["verbale_tavolo"], schede: ["scheda"], patti: ["patto"], comunicazioni: ["comunicazione"] };
+  const reg = (location.hash.split("/")[1] || "") === "regolamenti" && !docQ; if (reg) docFiltro = "regolamenti";
+  const F = { tutti: INTERNI, regolamenti: [], verbali: ["verbale_assemblea", "verbale_direttivo"], resoconti: ["verbale_tavolo"], schede: ["scheda"], patti: ["patto"], comunicazioni: ["comunicazione"] };
   const base = ITEMS.filter(i => INTERNI.includes(i.type));
   const l = base.filter(i => F[docFiltro].includes(i.type) && (!docQ || [i.id, i.oggetto, i.estratto].join(" ").toLowerCase().includes(docQ))).sort(piuRecenti);
   app.innerHTML = `<main class="scr"><div class="cnt">
     <div><h2 class="h2">Documenti interni</h2><p class="sub">Tutti i documenti del Direttivo, in sola lettura.</p></div>
     <form class="cerca" id="dq" role="search"><span>${ic("search")}</span><input class="in" type="search" id="dq-i" placeholder="Cerca per titolo o codice" value="${esc(docQ)}" aria-label="Cerca nei documenti"></form>
-    <div class="tabs" role="group" aria-label="Tipo">${[["tutti", "Tutti"], ["verbali", "Verbali"], ["resoconti", "Resoconti"], ["schede", "Schede"], ["patti", "Patti"], ["comunicazioni", "Comunicazioni"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === docFiltro}">${t}</button>`).join("")}</div>
-    <div class="sec" id="dl">${l.length ? l.map(i => riga(i)).join("") : `<p class="hint">Nessun documento${docQ ? " trovato" : " in questo elenco"}.</p>`}</div>
+    <div class="tabs" role="group" aria-label="Tipo">${[["tutti", "Tutti"], ["regolamenti", "Regolamenti"], ["verbali", "Verbali"], ["resoconti", "Resoconti"], ["schede", "Schede"], ["patti", "Patti"], ["comunicazioni", "Comunicazioni"]].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === docFiltro}">${t}</button>`).join("")}</div>
+    <div id="dreg"${docQ || !["tutti", "regolamenti"].includes(docFiltro) ? " hidden" : ""}></div>
+    <div class="sec" id="dl"${docFiltro === "regolamenti" && !docQ ? " hidden" : ""}>${l.length ? l.map(i => riga(i)).join("") : `<p class="hint">Nessun documento${docQ ? " trovato" : " in questo elenco"}.</p>`}</div>
     <div class="note">${ic("shield")}<span>Puoi leggere e aprire i PDF. Creare e modificare i documenti spetta ai Coordinatori, nel Gestionale.</span></div>
   </div>${nav("#documenti")}</main>`;
-  $$("[data-f]").forEach(b => b.onclick = () => { docFiltro = b.dataset.f; scrDocumenti(); });
+  $$("[data-f]").forEach(b => b.onclick = () => { docFiltro = b.dataset.f; if (location.hash !== "#documenti") history.replaceState(null, "", "#documenti"); scrDocumenti(); });
+  { const rg = $("#dreg"); if (!rg.hidden) REGOL.render(rg); }
   const q = $("#dq-i"); let t0 = 0; q.oninput = () => { clearTimeout(t0); t0 = setTimeout(() => { docQ = q.value.trim().toLowerCase(); scrDocumenti(); const n = $("#dq-i"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   $("#dq").onsubmit = (e) => e.preventDefault();
 }
@@ -875,8 +878,8 @@ function scrAvvisi() {
     ${daFare().length ? `<section class="sec"><div class="lbl">Da fare</div>${daFare().map(x => `<a class="avv ev" href="${x.h}"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">${ic("clock")}</span><div><small style="color:var(--danger)">${esc(x.k)}</small><p style="color:var(--text);font-weight:700;margin:0">${esc(x.t)}</p><p style="margin:0">${esc(x.s)}</p></div></a>`).join("")}</section>` : ""}
     <div id="avv-al"></div>
     <section class="sec"><div class="lbl">Notifiche importanti</div>${n.length ? n.slice(0, 25).map(x => { const it = ITEMS.find(i => i.id === x.id);
-      const hr = it && x.tipo !== "progetto" ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "progetto" && x.id ? "#progetto/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
-      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI", progetto: "PROGETTI" };
+      const hr = x.tipo === "regolamento" ? "#documenti/regolamenti" : it && x.tipo !== "progetto" ? "#pratica/" + encodeURIComponent(x.id) : x.tipo === "convocazione" && x.id ? "#riunione/" + encodeURIComponent(x.id) : x.tipo === "tavolo" && /^TAV-/.test(x.id) ? "#tavolo/" + encodeURIComponent(x.id) : x.tipo === "progetto" && x.id ? "#progetto/" + encodeURIComponent(x.id) : x.tipo === "appunto" && x.id ? "#appunti/" + encodeURIComponent(x.id) : /^(richiesta|tavolo)$/.test(x.tipo) ? "#riunioni" : x.tipo === "direttivo" ? "#messaggi" : x.tipo === "cittadino" ? "#cittadini/" + encodeURIComponent(x.id) : x.tipo === "volontari" ? "#volontari/" + encodeURIComponent(x.id) : "";
+      const TN = { assegnata: "PRATICA ASSEGNATA", convocazione: "RIUNIONE", richiesta: /completa/.test(x.testo) ? "RICHIESTA COMPLETA" : "CONVOCAZIONE DA FIRMARE", tavolo: "TAVOLO", direttivo: "DAI COORDINATORI", cittadino: "DA UN CITTADINO", firma: "DOCUMENTO APPROVATO", evento: "EVENTO", volontari: "VOLONTARI", appunto: "APPUNTI", progetto: "PROGETTI", regolamento: "REGOLAMENTI" };
       return `<${hr ? `a href="${hr}"` : "div"} class="avv${tms(x.t) > visto ? " ev" : ""}"><span class="ic" style="background:var(--primary-soft);color:var(--primary)">${ic("bell")}</span><div><small style="color:var(--primary)">${esc(TN[x.tipo] || String(x.tipo || "").toUpperCase())} · ${esc(dataIt(x.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><p style="color:var(--text)">${esc(x.testo)}</p></div></${hr ? "a" : "div"}>`; }).join("") : `<p class="hint">Nessuna notifica importante.</p>`}</section>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("info")}<span>Ti avvisiamo solo quando devi fare qualcosa o quando una decisione è definitiva: pratica assegnata a te o al tuo Tavolo, convocazioni, richieste da firmare, decisioni sulle proposte del tuo Tavolo, documento approvato da tutti i Coordinatori, allerta arancione o rossa. Non per ogni singola firma o passaggio intermedio.</span></div>
     <section class="sec"><div class="lbl">Avvisi ai cittadini</div><div id="avv-l" class="avvl"><p class="hint">Caricamento…</p></div></section>
@@ -1737,7 +1740,7 @@ async function inviaCartaceo() {
    No: le singole firme dei Coordinatori, cambi di stato intermedi, modifiche, nuove pratiche non tue, PEC, Comune, ente. */
 function importante(n) {
   const t = n.tipo, x = String(n.testo || "");
-  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "progetto", "esterno"].includes(t)) return true;
+  if (["assegnata", "convocazione", "richiesta", "tavolo", "direttivo", "cittadino", "volontari", "appunto", "progetto", "esterno", "regolamento"].includes(t)) return true;
   if (t === "firma") return /^Firmato da tutti|^Firmato dal Coordinatore proponente|è in vigore/.test(x);
   if (t === "evento") return /MODALITÀ CRITICITÀ|avviata|programmata/i.test(x);
   return false;
@@ -3216,7 +3219,104 @@ const PROGETTI = (function () {
       h("p", { class: "prj-nt" }, "Le foto del dopo si aggiungono nel diario."), h("div", { class: "prj-az" }, btn("Invia al Direttivo", "pri", e => occupa(e.currentTarget, async () => { const d = { valori: { risultati: ri.value, mantenimento: ma.value, n_volontari: nv.value, ore: or.value, risposte: rs.value, criticita: cr.value } }; await fai("chiudi", d, "Risultati mandati al Direttivo."); o.via(); }), { id: "prj-dok" }), btn("Annulla", "", () => o.via())));
   }
   function cambiaIcona() { const o = finestra("Scegli un'icona", h("div", { class: "prj-ii" }, ICONE.map(x => h("button", { type: "button", "aria-label": "Icona " + x, "aria-pressed": x === P.icona ? "true" : "false", onclick: e => occupa(e.currentTarget, async () => { await fai("icona", { icona: x }); o.via(); }) }, x)))); }
-  return { init: (o) => { H = o; }, render, chiudi: () => { RELPAG.chiudi(); PRGARCH.chiudi(); giro++; P = null; box = null; chiudiFinestre(); }, scorda: () => { PRGARCH.scorda(); for (const k in CH) delete CH[k]; }, comeFunziona };
+  /* 2.25 finestre e lettore usati anche dai Regolamenti: PDF a pagine, Word con solo testo e foto */
+  async function vedi(titolo, bytes, mime) {
+    if (mime === "application/pdf") { const doc = await apriPdf(bytes); let scala = () => { }; const el = h("div", { class: "prj-pv", tabindex: "0", "aria-label": titolo + ", " + doc.numPages + " pagine" }), o = finestra(titolo, h("div", { class: "prj-pz" }, h("small", {}, doc.numPages + (doc.numPages === 1 ? " pagina" : " pagine")), tastiZoom(d => scala(d))), el); o.classList.add("prj-pvo"); scala = await paginePdf(el, doc); return; }
+    const r = await RELIMP.leggi(bytes.slice().buffer, true), c = RELPAG.pulisci(r.html), I = Object.fromEntries(r.foto.map(f => [f.k, f]));
+    c.querySelectorAll("figure").forEach(f => { const y = I[f.getAttribute("data-f")]; if (!y) { f.remove(); return; } const im = h("img", { alt: "" }); im.src = URL.createObjectURL(new Blob([y.bytes], { type: y.mime })); im.onload = () => URL.revokeObjectURL(im.src); f.replaceChildren(im); });
+    const o = finestra(titolo, h("div", { class: "prj-lg arc-tt", tabindex: "0" }, h("p", { class: "prj-so" }, "Solo il testo e le foto: l'impaginazione si vede scaricando il file."), [...c.childNodes])); o.classList.add("prj-pvo");
+  }
+  return { strumenti: { h, btn, ic, finestra, chiedi, occupa, vedi }, init: (o) => { H = o; }, render, chiudi: () => { RELPAG.chiudi(); PRGARCH.chiudi(); giro++; P = null; box = null; chiudiFinestre(); }, scorda: () => { PRGARCH.scorda(); for (const k in CH) delete CH[k]; }, comeFunziona };
+})();
+/* 2.25 – Regolamenti nei Documenti interni. Stesso file in Gestionale e App Direttivo.
+   Regolamenti del Comune: si leggono. Regolamento interno: bozza → Direttivo → Assemblea → in vigore. Si scrive e si carica solo dal Gestionale (H.gest).
+   H = { gest, scrive() → true se c'è l'editor (Gestionale su PC), api(azione, dati, ms), toast, editor(reg, b64, salva, dopo), verbali(organo) → [[id, testo]] } */
+const REGOL = (function () {
+  const { h, btn, ic, finestra, chiedi, occupa, vedi } = PROGETTI.strumenti;
+  let H = {}, D = null, giro = 0;
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", TONO = { "In vigore": "ok", Approvato: "ok", Bozza: "bz", "Al Direttivo": "vo", "All'Assemblea": "vo", Superato: "su" };
+  const it = (d) => String(d || "").slice(0, 10).split("-").reverse().join("/"), oggi = () => new Date().toLocaleDateString("sv-SE"), domani = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + 1); return x.toLocaleDateString("sv-SE"); };
+  const byte = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const b64 = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(new Error("Il file non si legge.")); r.readAsDataURL(f); });
+  const chip = (t) => h("span", { class: "rgl-ch " + (TONO[t] || "") }, t === "Approvato" ? "Approvato, non ancora in vigore" : t);
+  const interno = (x) => x.tipo === "interno", aperta = () => D.regolamenti.find(x => interno(x) && ["Bozza", "Al Direttivo", "All'Assemblea"].includes(x.stato)), vigente = () => D.regolamenti.find(x => interno(x) && x.stato === "In vigore");
+  const prendi = (x, n) => H.api("reg_file", n == null ? { id: x.id } : { id: x.id, n }, 180000);
+  const leggi = (x, b, n) => occupa(b, async () => { const f = await prendi(x, n); await vedi(x.titolo, byte(f.b64), f.mime); });
+  const scarica = (x, b, n) => occupa(b, async () => { const f = await prendi(x, n), a = h("a", { href: URL.createObjectURL(new Blob([byte(f.b64)], { type: f.mime })), download: f.nome }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); });
+  const leg = (t, fn, id) => btn(t, "", (e) => fn(e.currentTarget), id ? { id } : {});
+  const campo = (l, x, n) => h("label", { class: "rgl-f" }, h("b", {}, l), x, n ? h("small", {}, n) : null);
+  const voto = (v) => v ? h("p", { class: "rgl-v" }, h("b", {}, v.esito === "approvato" ? "Approvato" : "Non approvato"), " il " + it(v.data) + (v.prima ? "" : ": " + v.favorevoli + " favorevoli, " + v.contrari + " contrari, " + v.astenuti + " astenuti; " + v.presenti + " presenti su " + v.totale) + ". Verbale: " + v.verbale + ".") : null;
+
+  async function render(box) {
+    const g = ++giro; box.classList.add("prj", "rgl"); box.replaceChildren(h("h3", { class: "rgl-h" }, "Regolamenti"), h("p", { class: "rgl-n" }, "Caricamento…"));
+    try { D = await H.api("reg_elenco"); } catch (e) { if (g === giro) box.replaceChildren(h("h3", { class: "rgl-h" }, "Regolamenti"), h("p", { class: "rgl-n" }, e.message)); return; }
+    if (g === giro) disegna(box);
+  }
+  function disegna(box) {
+    const R = D.regolamenti, com = R.filter(x => !interno(x) && x.stato !== "Superato"), ap = aperta(), vg = vigente(), fut = R.filter(x => interno(x) && x.stato === "Approvato"), ve = R.filter(x => x.stato === "Superato"), rif = () => render(box), guida = D.puo.guida && H.gest;
+    box.replaceChildren(h("div", { class: "rgl-t" }, h("h3", { class: "rgl-h" }, "Regolamenti"), guida ? btn("Carica un regolamento", "pri", () => carica(rif), { id: "rgl-carica" }) : null),
+      h("h4", {}, "Regolamento interno"),
+      vg ? scheda(vg, rif, h("div", { class: "rgl-az" }, leg("Leggi", b => leggi(vg, b)), leg("Scarica", b => scarica(vg, b)), H.gest && D.puo.testo && !ap && !fut.length ? leg("Proponi una modifica", b => proponi(vg, b, rif), "rgl-proponi") : null, copiaB(vg, guida, rif), eliB(vg, rif))) : null, ...fut.map(x => scheda(x, rif, h("div", { class: "rgl-az" }, leg("Leggi", b => leggi(x, b)), leg("Scarica", b => scarica(x, b)), copiaB(x, guida, rif)))),
+      ap ? lavoro(ap, rif) : !vg && !fut.length ? h("p", { class: "rgl-n" }, guida ? "Non c'è ancora. Carica la bozza: poi la votano il Direttivo e l'Assemblea." : "Non c'è ancora un Regolamento interno approvato.") : null,
+      h("h4", {}, "Regolamenti del Comune"), h("p", { class: "rgl-n" }, "Sono atti del Comune: il Comitato li legge, non li modifica."),
+      ...(com.length ? com.map(x => scheda(x, rif, h("div", { class: "rgl-az" }, leg("Leggi", b => leggi(x, b)), leg("Scarica", b => scarica(x, b)), guida ? leg("Carica il testo aggiornato", () => carica(rif, x)) : null, eliB(x, rif)))) : [h("p", { class: "rgl-n" }, guida ? "Nessuno. Carica il Regolamento dei Comitati Territoriali." : "Nessuno.")]),
+      ve.length ? h("details", { class: "rgl-ve" }, h("summary", {}, "Testi non più in vigore (" + ve.length + ")"), ...ve.map(x => h("div", { class: "rgl-r" }, h("span", {}, x.titolo, h("small", {}, "in vigore dal " + it(x.dal) + (x.estremi ? " · " + x.estremi : ""))), leg("Leggi", b => leggi(x, b)), leg("Scarica", b => scarica(x, b))))) : null);
+    [...box.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
+  }
+  const scheda = (x, rif, az) => h("article", { class: "rgl-c", "data-reg": x.id }, h("div", { class: "rgl-ct" }, h("b", {}, x.titolo), chip(x.stato)), h("p", { class: "rgl-m" }, [x.estremi, (x.stato === "Approvato" ? "In vigore dal " : "Dal ") + it(x.dal), interno(x) && x.rev > 1 ? "revisione " + x.rev : ""].filter(Boolean).join(" · ")), interno(x) && x.assemblea ? voto(x.assemblea) : null, x.copia ? h("p", { class: "rgl-v" }, "Copia inviata all'Assessorato il " + it(x.copia.data) + (x.copia.nota ? " (" + x.copia.nota + ")" : "") + ".") : null, interno(x) && !x.copia && H.gest && D.puo.guida ? h("p", { class: "rgl-av" }, "Manca la copia all'Assessorato competente (art. 15 del Regolamento comunale).") : null, az, interno(x) ? storia(x) : null);
+  const copiaB = (x, guida, rif) => guida && !x.copia ? leg("Registra la copia inviata", () => copia(x, rif), "rgl-copia") : null;
+  const eliB = (x, rif) => H.gest && D.puo.elimina && (!interno(x) || (x.stato === "Bozza" ? !x.passati.length : x.assemblea && x.assemblea.prima)) ? h("button", { type: "button", class: "rgl-el", onclick: async e => { const b = e.currentTarget; if (await chiedi("Eliminare «" + x.titolo + "»?", "Il file resta 30 giorni nel cestino di Google Drive.", "Elimina")) occupa(b, async () => { await H.api("reg_elimina", { id: x.id }); H.toast("Eliminato."); rif(); }); } }, "Elimina") : null;
+  const storia = (x) => x.storico.length ? h("details", { class: "rgl-ve" }, h("summary", {}, "Passaggi"), h("ul", { class: "rgl-s" }, x.storico.slice().reverse().map(s => h("li", {}, s.cosa, h("small", {}, s.t + " · " + s.da)))), ...x.passati.map(p => h("div", { class: "rgl-r" }, h("span", {}, "Testo versione " + p.ver, h("small", {}, p.perche)), leg("Leggi", b => leggi(x, b, p.n)), leg("Scarica", b => scarica(x, b, p.n))))) : null;
+
+  /* modifica aperta: a che punto è e che cosa si può fare adesso */
+  function lavoro(x, rif) {
+    const P = ["Bozza", "Al Direttivo", "All'Assemblea"], k = P.indexOf(x.stato), guida = H.gest && D.puo.guida, word = x.mime === DOCX;
+    const passi = h("ol", { class: "rgl-p" }, ["Bozza", "Direttivo", "Assemblea", "In vigore"].map((t, i) => h("li", { class: i < k ? "si" : i === k ? "ora" : "", "aria-current": i === k ? "step" : null }, h("i", { "aria-hidden": "true" }, i < k ? "✓" : String(i + 1)), t)));
+    const az = h("div", { class: "rgl-az" }), agg = (...b) => az.append(...b.filter(Boolean));
+    if (!k && H.gest && D.puo.testo) {
+      if (word && H.scrive()) agg(btn("Modifica su carta intestata", "pri", e => occupa(e.currentTarget, async () => { const f = await prendi(x); await H.editor(x, f.b64, async (d) => { const r = await H.api("reg_salva", { id: x.id, ver: d.ver, b64: d.b64, carta: d.tipo }, 240000); return r.regolamento; }, rif); }), { id: "rgl-scrivi" }));
+      agg(leg(word ? "Sostituisci con un file Word" : "Carica la versione Word", b => sostituisci(x, b, rif), "rgl-sost"), guida ? btn("Porta al Direttivo", word && H.scrive() ? "" : "pri", () => presenta(x, rif), { id: "rgl-presenta" }) : null);
+    }
+    if (k > 0 && guida) agg(btn(k === 1 ? "Registra il voto del Direttivo" : "Registra il voto dell'Assemblea", "pri", () => esito(x, k === 2, rif), { id: "rgl-esito" }), leg("Riporta in bozza", () => indietro(x, rif), "rgl-bozza"));
+    agg(leg("Leggi", b => leggi(x, b)), leg("Scarica", b => scarica(x, b)), eliB(x, rif));
+    const nota = !k ? (H.gest ? D.puo.testo && word && !H.scrive() ? "Il testo si scrive dal Gestionale aperto sul computer." : D.puo.testo && !word ? "È un PDF: per modificarlo serve la versione Word." : "" : "Il testo si modifica dal Gestionale.") : k === 1 ? "Il testo è fermo in attesa del voto del Direttivo. Se approva, passa all'Assemblea." : "Il Direttivo ha approvato. Ora vota l'Assemblea, con almeno il 30% degli aderenti presenti (art. 8 del Regolamento comunale).";
+    return h("article", { class: "rgl-c ap", "data-reg": x.id }, h("div", { class: "rgl-ct" }, h("b", {}, vigente() ? "Modifica in corso" : "Nuovo Regolamento interno"), chip(x.stato)), h("p", { class: "rgl-m" }, "Revisione " + x.rev + " · testo versione " + x.ver + " · aggiornato il " + x.aggiornato + " da " + x.agg_da), passi, x.riepilogo ? h("div", { class: "rgl-ri" }, h("b", {}, "Che cosa cambia"), h("p", {}, x.riepilogo)) : null, k > 0 ? voto(x.direttivo) : null, nota ? h("p", { class: "rgl-n" }, nota) : null, az, storia(x));
+  }
+
+  /* ---------------- finestre (solo Gestionale) */
+  const data = (id, v, max) => h("input", { type: "date", id, value: v || "", max: max || null }), num = (id, v) => h("input", { type: "number", id, min: "0", step: "1", inputmode: "numeric", value: v == null ? "" : v }), txt = (id, v, ph) => h("input", { type: "text", id, maxlength: "200", value: v || "", placeholder: ph || "" });
+  const verbale = (id, organo) => { const L = (H.verbali && H.verbali(organo)) || [], i = txt(id, "", "es. verbale n. 4 del 12/01/2027"); if (!L.length) return i; i.setAttribute("list", id + "-l"); return h("span", { class: "rgl-dl" }, i, h("datalist", { id: id + "-l" }, L.map(([k, t]) => h("option", { value: k + " – " + t })))); };
+  const V = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
+  const invia = (o, b, azione, dati, fatto, rif, ms) => occupa(b, async () => { const d = await dati(); if (!d) return; await H.api(azione, d, ms || 90000); o.via(); H.toast(fatto); rif(); });
+  function carica(rif, vecchio) {
+    let tipo = vecchio ? "comunale" : "interno", gia = false; const ap = aperta(), corpo = h("div", { class: "rgl-g" }), fi = h("input", { type: "file", id: "rgl-file", accept: ".docx,.pdf,application/pdf," + DOCX });
+    const scelta = (n, L, v, fn) => h("div", { class: "rgl-sc", role: "radiogroup", "aria-label": n }, L.map(([k, t, s]) => h("label", {}, h("input", { type: "radio", name: "rgl-" + n, value: k, checked: k === v, onchange: () => fn(k) }), h("span", {}, h("b", {}, t), h("small", {}, s)))));
+    const dis = () => { const c = tipo === "comunale"; corpo.replaceChildren(...[
+      c ? campo("Titolo", txt("rgl-tit", vecchio ? vecchio.titolo : D.regolamenti.some(x => !interno(x)) ? "" : "Regolamento per l'articolazione dei Comitati Territoriali"), "Con lo stesso titolo, il testo con la data più recente prende il posto di quello prima.") : scelta("stato", [["no", "È da approvare", "Una bozza o una proposta: la votano il Direttivo e poi l'Assemblea"], ["si", "È già approvato", "L'Assemblea l'ha già votato: diventa il testo in vigore"]], gia ? "si" : "no", k => { gia = k === "si"; dis(); }),
+      c ? campo("Delibera", txt("rgl-est", "", "es. Delibera C.C. n. 7 del 6 marzo 2025")) : null, !c && gia ? campo("Approvato dall'Assemblea il", data("rgl-ass", "", oggi())) : null, !c && gia ? campo("Verbale dell'Assemblea", verbale("rgl-vb", "assemblea")) : null, c || gia ? campo("In vigore dal", data("rgl-dal")) : null,
+      !c && !gia && ap ? h("p", { class: "rgl-av" }, "C'è già una modifica aperta (" + ap.id + "): per cambiare il testo usa «Sostituisci con un file Word» nella sua scheda.") : null, !c && !gia ? campo("Che cosa cambia", h("textarea", { id: "rgl-rie", rows: "3", maxlength: "3000", placeholder: "Facoltativo adesso, serve per portarlo al Direttivo" })) : null].filter(Boolean)); };
+    const o = finestra(vecchio ? "Carica il testo aggiornato" : "Carica un regolamento", vecchio ? "" : scelta("tipo", [["interno", "Regolamento interno", "Lo scrive il Direttivo e lo approva l'Assemblea"], ["comunale", "Regolamento del Comune", "Per esempio quello dei Comitati Territoriali. Solo da leggere"]], tipo, k => { tipo = k; dis(); }), corpo, campo("File", fi, "Word (.docx) o PDF, massimo 20 MB. Per modificare il testo qui serve il Word."),
+      h("div", { class: "prj-az" }, btn("Carica", "pri", e => invia(o, e.currentTarget, "reg_carica", async () => { const f = fi.files[0]; if (!f) throw new Error("Scegli il file."); if (f.size > 20 * 1048576) throw new Error("File troppo grande: massimo 20 MB."); return { tipo, approvato: tipo === "interno" && gia, titolo: V("rgl-tit"), estremi: V("rgl-est"), dal: V("rgl-dal"), data: V("rgl-ass"), verbale: V("rgl-vb"), riepilogo: V("rgl-rie"), file: { name: f.name, b64: await b64(f) } }; }, "Regolamento caricato.", rif, 240000), { id: "rgl-ok" }), btn("Annulla", "", () => o.via())));
+    dis();
+  }
+  const proponi = async (x, b, rif) => { if (await chiedi("Proporre una modifica?", "Si apre una copia da modificare. Il testo in vigore resta valido finché la modifica non è approvata dal Direttivo e poi dall'Assemblea.", "Apri la modifica")) occupa(b, async () => { await H.api("reg_proponi", { id: x.id }, 120000); H.toast("Modifica aperta."); rif(); }); };
+  function sostituisci(x, b, rif) { const i = h("input", { type: "file", accept: ".docx," + DOCX, onchange: () => { const f = i.files[0]; if (!f) return; occupa(b, async () => { if (!/\.docx$/i.test(f.name)) throw new Error("Serve un file Word (.docx)."); if (f.size > 20 * 1048576) throw new Error("File troppo grande: massimo 20 MB."); await H.api("reg_salva", { id: x.id, ver: x.ver, nome: f.name, b64: await b64(f) }, 240000); H.toast("Testo sostituito."); rif(); }); } }); i.click(); }
+  function presenta(x, rif) {
+    const t = h("textarea", { id: "rgl-rie", rows: "5", maxlength: "3000", placeholder: "Per esempio: art. 14, il responsabile del progetto lo sceglie il Referente del Tavolo" }, x.riepilogo), o = finestra("Porta al Direttivo", campo("Che cosa cambia", t, "Lo leggono il Direttivo e l'Assemblea prima di votare."), h("p", { class: "rgl-n" }, "Da qui il testo non si modifica più, salvo riportarlo in bozza. I componenti del Direttivo ricevono un avviso. Ricorda di mettere il punto all'ordine del giorno."),
+      h("div", { class: "prj-az" }, btn("Porta al Direttivo", "pri", e => invia(o, e.currentTarget, "reg_presenta", () => ({ id: x.id, ver: x.ver, riepilogo: t.value }), "Portato al Direttivo.", rif), { id: "rgl-ok" }), btn("Annulla", "", () => o.via())));
+  }
+  function esito(x, ass, rif) {
+    const N = D.numeri || {}, no = h("div", { role: "status", class: "rgl-n" }), dal = data("rgl-dal"), gd = data("rgl-dt", "", oggi()); let si = true;
+    const regola = () => { const tot = +V("rgl-tot") || 0, pr = +V("rgl-pr") || 0; no.textContent = !tot ? "" : ass ? "Numero legale: " + Math.ceil(tot * 30 / 100) + " aderenti, il 30%." + (pr ? " Per approvare: almeno " + (Math.floor(pr / 2) + 1) + " favorevoli, la maggioranza dei presenti." : "") : "Seduta valida con almeno " + (Math.floor(tot / 2) + 1) + " componenti e un Coordinatore. Per approvare: più favorevoli che contrari."; };
+    gd.onchange = () => { if (ass && gd.value && !dal.value) dal.value = domani(gd.value); };
+    const rDal = campo("In vigore dal", dal, "Proposto il giorno dopo l'Assemblea: cambialo se il testo prevede altro."), sc = h("div", { class: "rgl-sc", role: "radiogroup", "aria-label": "Esito" }, [[true, "Approvato"], [false, "Non approvato"]].map(([k, t]) => h("label", {}, h("input", { type: "radio", name: "rgl-es", value: k ? "si" : "no", checked: k, onchange: () => { si = k; if (ass) rDal.hidden = !k; } }), h("span", {}, h("b", {}, t), h("small", {}, k ? (ass ? "Diventa il testo in vigore" : "Passa all'Assemblea") : "Il testo torna in bozza")))));
+    const o = finestra(ass ? "Voto dell'Assemblea" : "Voto del Direttivo", sc, h("div", { class: "rgl-2" }, campo("Data della seduta", gd), campo("Verbale", verbale("rgl-vb", ass ? "assemblea" : "direttivo"))), h("div", { class: "rgl-2" }, campo(ass ? "Aderenti al Comitato" : "Componenti del Direttivo", num("rgl-tot", (ass ? N.aderenti : N.direttivo) || ""), ass ? "Contati dalle adesioni in archivio: controlla il numero." : "Con diritto di voto"), campo("Presenti con diritto di voto", num("rgl-pr"))), h("div", { class: "rgl-2 tre" }, campo("Favorevoli", num("rgl-fa")), campo("Contrari", num("rgl-co", 0)), campo("Astenuti", num("rgl-as", 0))), no, ass ? rDal : "",
+      h("div", { class: "prj-az" }, btn("Registra il voto", "pri", e => invia(o, e.currentTarget, "reg_esito", () => ({ id: x.id, organo: ass ? "assemblea" : "direttivo", esito: si ? "approvato" : "respinto", data: gd.value, verbale: V("rgl-vb"), totale: V("rgl-tot"), presenti: V("rgl-pr"), favorevoli: V("rgl-fa"), contrari: V("rgl-co"), astenuti: V("rgl-as"), dal: dal.value }), "Voto registrato.", rif), { id: "rgl-ok" }), btn("Annulla", "", () => o.via())));
+    o.addEventListener("input", regola); regola();
+  }
+  function indietro(x, rif) { const t = txt("rgl-mo", "", "es. il Direttivo chiede di riscrivere l'art. 9"), o = finestra("Riportare in bozza?", h("p", {}, "Il testo torna modificabile. Dopo le correzioni serve di nuovo il voto del Direttivo e poi quello dell'Assemblea. La versione attuale resta tra i passaggi."), campo("Perché", t), h("div", { class: "prj-az" }, btn("Riporta in bozza", "pri", e => invia(o, e.currentTarget, "reg_bozza", () => ({ id: x.id, motivo: t.value }), "Il testo è di nuovo in bozza.", rif), { id: "rgl-ok" }), btn("Annulla", "", () => o.via()))); }
+  function copia(x, rif) { const d = data("rgl-dt", oggi(), oggi()), t = txt("rgl-no", "", "es. PEC del 20/01/2027, protocollo 1234"), o = finestra("Copia all'Assessorato", h("p", {}, "Una copia del Regolamento interno approvato va all'Assessorato competente (art. 15 del Regolamento comunale). Qui registri l'invio già fatto: il Gestionale non spedisce niente."), campo("Inviata il", d), campo("Riferimento", t, "Facoltativo"), h("div", { class: "prj-az" }, btn("Registra", "pri", e => invia(o, e.currentTarget, "reg_copia", () => ({ id: x.id, data: d.value, nota: t.value }), "Invio registrato.", rif), { id: "rgl-ok" }), btn("Annulla", "", () => o.via()))); }
+  return { init: (o) => { H = o; }, render };
 })();
 
 /* 2.9.8 – moduli cartacei VUOTI da stampare e compilare a mano (Gestionale e App Direttivo).
@@ -3735,6 +3835,7 @@ async function relazioneModelli(tav) {
   await relCarica(); const [modello, font, img] = await Promise.all(["docRelazione", "lettera", "letteraImg"].map(relModello)), t = (TV && TV.tavoli || []).find(x => x.id === tav) || {};
   return { modello, font, img, marchio: M, logo: t.logo || M.logoTavoli || "" };
 }
+REGOL.init({ gest: false, scrive: () => false, api: (a, x, ms) => call(a, x, ms || 60000), toast: (t) => toast(t) });
 PROGETTI.init({ appunto: (id) => { location.hash = "#appunti/" + encodeURIComponent(id); }, relazione: relazioneModelli, toast: (t) => toast(t), zone: () => M.zoneBrevi || [], modulo: (id) => { location.hash = "#pratica/" + encodeURIComponent(id); },
   lista: async (tavolo) => (await call("prg_list", { tavolo })).progetti, leggi: async (id) => (await call("prg_leggi", { id })).progetto,
   arch: (d) => call("prg_arch", d, 60000), archFile: (d) => call("prg_arch_f", d, 120000), rel: (dati) => call("prg_rel", dati, 90000), fai: (azione, dati) => call("prg_fai", Object.assign({ azione }, dati), azione === "relazione" ? 180000 : 60000), file: async (id, file, tav, ante) => (await call("prg_file", { id, file, anteprima: !!ante }, 60000)).file,
