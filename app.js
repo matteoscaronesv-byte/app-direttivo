@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.22.1";
+const VERSIONE = "1.22.2";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -357,7 +357,8 @@ function scrAccesso() {
   </div></main>`;
   legaInstalla(app);
   const k = $("#k"), b = $("#entra");
-  telaLogo($("#acc-tela"), logoAcc()); if (API && !logoAcc()) prendiLogoAcc(API);
+  telaLogo($("#acc-tela"), logoAcc()); if (API) prendiLogoAcc(API);
+  if (!logoAcc() && window.LOGO_COMITATO_PRONTO) window.LOGO_COMITATO_PRONTO.then(u => { if (u && !logoAcc()) telaLogo($("#acc-tela"), u); });
   const ai0 = $("#a"); if (ai0) ai0.addEventListener("change", () => { const L = leggiLink(ai0.value); if (L && !L.errore) prendiLogoAcc(L.api); });
   const inc = $("#a-inc"); if (inc) inc.onclick = async () => { try { const t = await navigator.clipboard.readText(); const L = leggiLink(t);
       if (!L || L.errore) { toast("Negli appunti non c'è un link dell'archivio."); return; } $("#a").value = L.api; if (L.k && !k.value) k.value = L.k; toast("Link incollato."); }
