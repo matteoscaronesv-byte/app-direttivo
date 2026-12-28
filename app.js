@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.22.2";
+const VERSIONE = "1.22.3";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -179,6 +179,7 @@ function telaLogo(c, du) {
     const box = c.closest(".acc-logo"); if (box) box.classList.add("on"); }; im.src = du;
 }
 async function prendiLogoAcc(api) {
+  if (window.ICONE_APP) window.ICONE_APP(api);
   try { const r = await fetch(api + "?logo=direttivo", { cache: "no-store" }); const j = await r.json();
     if (j && j.logo) { try { localStorage.setItem(LOGO_ACC, j.logo); } catch (e) { } telaLogo($("#acc-tela"), j.logo); } } catch (e) { }
 }
@@ -221,7 +222,7 @@ async function sincronizza(forza) {
       if ((j.marchioVer !== undefined && j.marchioVer !== M.ver) || (j.marchioVer === undefined && !M.ver)) aggiornaMarchio(j.marchioVer).then(n => { if (n) route(); });
       if (!j.unchanged) { ITEMS = filtra(j.items); ls.set("items", ITEMS); const tieni = new Set(ITEMS.map(i => i.id));   // solo notifiche su pratiche e documenti visibili nell'app, o generali
         ls.set("notifiche", (j.notifiche || []).filter(importante).slice(0, 40)); }
-      SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC);
+      SYNC = { rev: j.rev || "", t: Date.now() }; ls.set("sync", SYNC); if (window.ICONE_APP) window.ICONE_APP(API);
       await riunione();
       if (!OSPITE() && (!VOL || Date.now() - (VOL.t || 0) > 10 * 60000)) volScaricaDir();
       return true;
@@ -358,7 +359,6 @@ function scrAccesso() {
   legaInstalla(app);
   const k = $("#k"), b = $("#entra");
   telaLogo($("#acc-tela"), logoAcc()); if (API) prendiLogoAcc(API);
-  if (!logoAcc() && window.LOGO_COMITATO_PRONTO) window.LOGO_COMITATO_PRONTO.then(u => { if (u && !logoAcc()) telaLogo($("#acc-tela"), u); });
   const ai0 = $("#a"); if (ai0) ai0.addEventListener("change", () => { const L = leggiLink(ai0.value); if (L && !L.errore) prendiLogoAcc(L.api); });
   const inc = $("#a-inc"); if (inc) inc.onclick = async () => { try { const t = await navigator.clipboard.readText(); const L = leggiLink(t);
       if (!L || L.errore) { toast("Negli appunti non c'è un link dell'archivio."); return; } $("#a").value = L.api; if (L.k && !k.value) k.value = L.k; toast("Link incollato."); }

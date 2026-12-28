@@ -12,19 +12,27 @@
 <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
 <script>
-/* icone con il logo del Comitato: solo se nel sito c'è la cartella facoltativa «comitato»; altrimenti restano quelle neutre */
+/* icone dell'app: neutre nel sito; quelle con il logo arrivano dall'archivio del Comitato e restano solo su questo dispositivo */
 (function () {
-  var K = "icone_dir", D = "comitato/", nota = false; try { nota = localStorage.getItem(K) === "1"; } catch (e) { }
-  function metti() { var h = document.head, c = function (s) { return h.querySelectorAll(s); };
-    c('link[rel="manifest"]').forEach(function (l) { l.href = D + "manifest.webmanifest"; });
-    c('link[rel="apple-touch-icon"]').forEach(function (l) { l.href = D + "apple-touch-icon.png"; });
-    c('link[rel="icon"]').forEach(function (l) { l.href = D + (l.getAttribute("sizes") === "48x48" ? "favicon-48.png" : "icona-192.png"); });
-    window.LOGO_COMITATO = D + "logo.png"; }
-  if (nota) metti();
-  if (location.protocol === "file:") return;
-  window.LOGO_COMITATO_PRONTO = fetch(D + "manifest.webmanifest", { cache: "no-cache" }).then(function (r) {
-    if (r.ok) { if (!nota) metti(); try { localStorage.setItem(K, "1"); } catch (e) { } return D + "logo.png"; }
-    if (r.status === 404 && nota) { try { localStorage.removeItem(K); } catch (e) { } } return ""; }).catch(function () { return nota ? D + "logo.png" : ""; });
+  var APP = "direttivo", K = "icone_app_" + APP, MAN = {"name": "App Direttivo del Comitato", "short_name": "Direttivo", "lang": "it", "description": "App per i componenti del Consiglio Direttivo del Comitato Territoriale", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#FFFFFF", "theme_color": "#FFFFFF", "shortcuts": [{"name": "Nuova segnalazione", "url": "./#segnala/nuova"}, {"name": "Allerta meteo", "url": "./#allerta"}]}, ua = navigator.userAgent, android = /Android/.test(ua), safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua), url = null;
+  function leggi() { try { return JSON.parse(localStorage.getItem(K) || "null"); } catch (e) { return null; } }
+  function metti(o) { var i = o && o.icone; if (!i || !i.i192 || !i.i512) return; var h = document.head, c = function (s) { return h.querySelectorAll(s); };
+    c('link[rel="icon"]').forEach(function (l) { l.href = l.getAttribute("sizes") === "48x48" ? i.f48 || i.i192 : i.i192; });
+    c('link[rel="apple-touch-icon"]').forEach(function (l) { l.href = i.a180 || i.i192; });
+    if (android) return;                                                   // Android prepara l'app sui server di Google: servono icone con un indirizzo pubblico
+    if (safari) { c('link[rel="manifest"]').forEach(function (l) { l.href = "manifest-safari.webmanifest"; }); return; }      // Safari: vale apple-touch-icon
+    var base = new URL("./", location.href).href, m = JSON.parse(JSON.stringify(MAN)); m.start_url = base; m.scope = base;
+    (m.shortcuts || []).forEach(function (x) { x.url = new URL(x.url, base).href; });
+    m.icons = [{ src: i.i192, sizes: "192x192", type: "image/png" }, { src: i.i512, sizes: "512x512", type: "image/png" }]; if (i.m512) m.icons.push({ src: i.m512, sizes: "512x512", type: "image/png", purpose: "maskable" });
+    var u = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" }));
+    c('link[rel="manifest"]').forEach(function (l) { l.href = u; }); if (url) URL.revokeObjectURL(url); url = u; }
+  metti(leggi());
+  /* chiede le icone all'archivio; se la versione è la stessa la risposta è di poche lettere */
+  var corso = "", ultimo = "", fatto = 0;
+  window.ICONE_APP = function (api) { api = String(api || "").trim();
+    if (!/^https:\/\/\S+\/exec$|^http:\/\/localhost[:\/]\S*\/exec$/.test(api) || corso === api || (ultimo === api && Date.now() - fatto < 6e5)) return; corso = api; var o = leggi();
+    fetch(api + "?icone=" + APP + "&ver=" + encodeURIComponent(o && o.api === api ? o.ver : ""), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) { corso = ""; if (!j || !j.ok) return; fatto = Date.now(); ultimo = api;
+      if (j.icone) { var n = { api: api, ver: j.ver, icone: j.icone }; try { localStorage.setItem(K, JSON.stringify(n)); } catch (e) { } metti(n); } }).catch(function () { corso = ""; }); };
 })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
