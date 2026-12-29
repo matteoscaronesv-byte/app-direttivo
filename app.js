@@ -10,7 +10,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.23.0";
+const VERSIONE = "1.23.1";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -1534,8 +1534,23 @@ function scrSeduta(id) {
   $$("[data-r]").forEach(b => b.onclick = () => { if (b.dataset.r === "Non posso") { $("#mot-f").hidden = false; $("#mot").focus(); $$("[data-r]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; } manda(b.dataset.r, b); });
   const mo = $("#mot-ok"); if (mo) mo.onclick = () => manda("Non posso", mo);
 }
+/* 1.23.1 componenti del Tavolo, partecipanti esterni compresi. Gli elenchi si rileggono quando si apre la scheda. */
+function componentiTav(t) {
+  const M = t.membri || [], gr = [["Direttivo", "Direttivo"], ["Aderente", "Aderenti"], ["Volontario", "Volontari dell'Albo"], ["Esterno", "Partecipanti esterni"]];
+  const D0 = [[t.referente, "Referente"], [t.vice, "Vice"]].filter(x => x[0]).map(([nome, ruolo]) => ({ tipo: "Direttivo", nome, ruolo })), T = D0.concat(M);
+  const riga = (m) => `<li><span><b>${esc(m.nome)}</b>${m.ente ? `<small>${esc(m.ente)}</small>` : ""}</span>${m.tipo === "Esterno" && m.tessera === false ? plx("Senza tessera", "pa") : m.ruolo ? `<em>${esc(m.ruolo)}</em>` : ""}</li>`;
+  return `<section class="sec" id="tv-comp"><div class="lbl">Componenti del Tavolo · ${T.length}</div><div class="tvm">${gr.map(([k, l]) => { const G = T.filter(m => m.tipo === k); return G.length ? `<div class="tvm-g"><h3>${l} · ${G.length}</h3><ul>${G.map(riga).join("")}</ul></div>` : ""; }).join("")}</div>
+    ${t.guida ? `<span class="hint">Per aggiungere o togliere persone usa il Gestionale: Tavoli tematici › Gestisci i componenti.</span>` : ""}</section>`;
+}
+let tavVisto = "";
+function tavRileggi(id) {
+  if (!navigator.onLine || tavVisto === id || (TV && Date.now() - (TV.t || 0) < 20000)) { tavVisto = id; return; }
+  tavVisto = id; const h = location.hash, F = () => JSON.stringify((TV && TV.tavoli || []).find(x => x.id === id) || null), prima = F();
+  tavoliScarica().then(() => { if (location.hash !== h || prima === F() || $(".ov") || (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) return; const y = scrollY; scrTavolo(id); scrollTo(0, y); });
+}
 /* un Tavolo: pratiche, riunioni, resoconti e proposte; Referente e vice convocano */
 function scrTavolo(id) {
+  tavRileggi(id);
   const t = (TV && TV.tavoli || []).find(x => x.id === id);
   if (!t) { app.innerHTML = `<main class="scr">${topbar("Tavolo", "#home")}<div class="cnt"><p class="hint">Tavolo non trovato. Tocca Aggiorna nella Home.</p></div>${nav("")}</main>`; return; }
   const r = t.relazione || {}, sed = (t.sedute || []).slice().sort((a, b) => dtSed(b) - dtSed(a));
@@ -1543,7 +1558,7 @@ function scrTavolo(id) {
   app.innerHTML = `<main class="scr">${topbar(t.nome, "#tavoli", "", t.ruolo ? "Sei " + t.ruolo : dentro ? "Fai parte del Tavolo" : "Tavolo tematico")}<div class="cnt">
     <div class="card" style="padding:16px"><div class="tvh">${t.logo ? `<button type="button" class="tvl-z" data-logo-zoom="${esc(t.id)}" aria-label="Ingrandisci il logo del Tavolo">${logoTav(t, "l")}<span class="tvl-zi" aria-hidden="true">${ic("search")}</span></button>` : logoTav(t, "l")}<span><b>${esc(t.nome)}</b><small class="sub">${esc(t.materia || "")}</small></span></div>
       <p style="margin:6px 0 0;font-size:14px">Referente <b>${esc(t.referente || "—")}</b>${t.vice ? " · vice <b>" + esc(t.vice) + "</b>" : ""}</p>
-      ${t.nucleo ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
+      ${t.nucleo && !(t.membri || []).length ? `<p style="margin:4px 0 0;font-size:13.5px;color:var(--muted)">Nucleo: ${esc(t.nucleo)}</p>` : ""}
       ${t.obiettivi ? `<p style="margin:8px 0 0;font-size:14px">${esc(t.obiettivi)}</p>` : ""}
       <div style="margin-top:10px">${r.scaduta ? plx("Relazione al Direttivo scaduta", "pr2") : r.giorni == null ? plx("Primo resoconto da consegnare", "pa") : plx("Relazione al Direttivo entro " + r.mancano + " giorni", r.mancano <= 7 ? "pa" : "pv")}</div></div>
     ${!OSPITE() && !dentro && t.stato === "Attivo" ? (mr && mr.stato === "In attesa" ? `<div class="note">${ic("clock")}<span>Hai chiesto di entrare il ${esc(String(mr.t || "").slice(0, 10))}: decidono il Referente o il vice.</span></div>` : `<button type="button" class="btn p" id="tv-entra">${ic("persone")} Chiedi di entrare nel Tavolo</button>${mr && mr.stato === "Non accolta" ? `<span class="hint">La richiesta precedente non è stata accolta${mr.nota ? ": " + esc(mr.nota) : ""}.</span>` : ""}`) : ""}
@@ -1552,6 +1567,7 @@ function scrTavolo(id) {
       <div class="tva" style="margin-top:10px"><button type="button" class="btn p" data-acc="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Accogli</button><button type="button" class="btn t" data-rif="${esc(r.nome)}" data-tp="${esc(r.tipo || "Direttivo")}">Non accogliere</button></div></div>`).join("")}</section>` : ""}
     ${t.guida && INO.length ? `<section class="sec"><div class="lbl">Inoltrate dai componenti · da valutare</div>${INO.map(x => `<div class="li" style="display:block"><a href="#pratica/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit"><small>${esc(x.id)} · da ${esc(x.da)}</small><b style="display:block">${esc(x.oggetto || "(senza oggetto)")}</b></a>
       ${t.stato === "Attivo" ? `<button type="button" class="btn s2" style="margin-top:8px" data-prendi="${esc(x.id)}">Assegna al Tavolo</button>` : ""}</div>`).join("")}</section>` : ""}
+    ${componentiTav(t)}
     <section class="sec"><div class="lbl">Pratiche assegnate al Tavolo · ${(t.pratiche || []).length}</div>${(t.pratiche || []).length ? t.pratiche.map(p => riga({ id: p.id, type: p.type || "segnalazione", oggetto: p.oggetto, stato: p.stato, ricevuto: p.ricevuto || "" })).join("") : `<p class="hint">Nessuna pratica assegnata al Tavolo.</p>`}</section>
     <section class="sec"><div class="lbl">Riunioni</div>${sed.length ? sed.map(s => `<a class="li pr" href="#riunione/${encodeURIComponent(s.id)}"><span class="ic c-blu">${ic("cal")}</span><span style="flex:1;min-width:0"><small>Riunione n. ${esc(s.numero)}</small><b>${esc(quandoSed(s))}</b><span class="meta">${plx(s.stato, PL_SED[s.stato])}${s.mia ? plx("Tu: " + s.mia.r, PL_RISP[s.mia.r]) : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessuna riunione convocata.</p>`}</section>
     <section class="sec"><div class="lbl">Resoconti</div>${(t.resoconti || []).length ? t.resoconti.map(v => `<a class="li pr" href="#pratica/${encodeURIComponent(v.id)}"><span class="ic c-blu">${ic("doc")}</span><span style="flex:1;min-width:0"><small>${esc(v.id)}</small><b>Riunione${v.numero ? " n. " + esc(v.numero) : ""} del ${esc(dataIt(v.data, { day: "numeric", month: "long" }))}</b><span class="meta">${plx(v.firmato ? "Firmato" : "Da firmare", v.firmato ? "pv" : "pa")}${v.proposte ? "<em>" + v.proposte + (v.proposte === 1 ? " proposta" : " proposte") + "</em>" : ""}</span></span>${ic("next")}</a>`).join("") : `<p class="hint">Nessun resoconto.</p>`}
@@ -3977,7 +3993,7 @@ function route() {
   else if (a === "riunione") scrSeduta(b);
   else if (a === "tavolo" && c === "resoconto") scrResoconto(b);
   else if (a === "tavolo" && c === "scheda") location.replace("#progetti/" + encodeURIComponent(b) + "/nuovo");
-  else if (a === "tavolo") scrTavolo(b);
+  else if (a === "tavolo") { tavVisto = ""; scrTavolo(b); }
   else if (a === "tavoli") scrTavoli();
   else if (a === "progetti") scrProgetti(b, c);
   else if (a === "progetto") scrProgetto(b, c === "relazione");
