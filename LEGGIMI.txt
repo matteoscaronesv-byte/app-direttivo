@@ -1,4 +1,4 @@
-APP DIRETTIVO 1.23.1 – per il Consiglio Direttivo di un Comitato di quartiere
+APP DIRETTIVO 1.24.0 – per il Consiglio Direttivo di un Comitato di quartiere
 =========================================================================
 
 App installabile su telefono e PC (PWA). Il codice è pubblico e NEUTRO: non contiene
@@ -27,6 +27,13 @@ FUNZIONI PER RUOLO (le stesse regole le applica l'archivio)
 - Invitati senza voto: sola lettura; segnalano come Direttivo e registrano i moduli cartacei.
 - Consiglieri comunali: sola lettura senza dati personali dei cittadini; sulle segnalazioni affidate
   «Prendi in carico» e aggiornamenti dal Comune.
+
+NOVITÀ 1.24 (serve l'archivio Code.gs 2.26)
+- Componenti del Direttivo in elenco, un nome per riga, ordinati per cognome, ruolo o zona.
+- Scanner nuovo: riconosce i bordi del foglio, scatta da solo, raddrizza, toglie le ombre; filtri e più pagine. Nel modulo cartaceo legge il
+  testo e propone le voci da controllare.
+- Apertura immediata dalla copia sul dispositivo; la versione nuova si scarica in sottofondo. All'avvio una sola richiesta all'archivio.
+- Icone dell'app dall'archivio anche su Android (manifesto servito sul dispositivo): nel repository restano quelle neutre.
 
 NOVITÀ 1.23.1 (serve l'archivio Code.gs 2.25.1)
 - Tavoli tematici: i componenti comprendono i partecipanti esterni, con ente e stato della tessera.

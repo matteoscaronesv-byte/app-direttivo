@@ -1,3 +1,4 @@
+/*! ver-app:1.24.0 */
 /* App Direttivo – app pubblica e neutra per il Consiglio Direttivo di un Comitato di quartiere (1.9).
    Nome, logo, zone, confini e recapiti del Comitato NON sono nel codice: arrivano dall'archivio dopo l'accesso (marchio).
    Funzioni secondo il ruolo: Coordinatori e Segretario completi; eletti senza comunicazioni ufficiali; invitati e consiglieri in lettura. Stessa grafica dell'App Cittadino.
@@ -10,7 +11,7 @@ let API = CFG.archivio || (() => { try { return JSON.parse(localStorage.getItem(
 const GSR = () => false;                       // le parti riprese dall'App Cittadino lo usano per il Portale: qui mai
 const HS = "https:" + "/" + "/";
 let LOGO = "logo.png";
-const VERSIONE = "1.23.1";
+const VERSIONE = "1.24.0";
 const LS = "ctdir_";
 /* 1.9 marchio del Comitato (dall'archivio, conservato sul dispositivo) */
 const M0 = { ver: "", nome: "Comitato", breve: "Comitato", nomeEsteso: "Comitato di quartiere", etichetta: "Comitato", territorio: "", email: "", citta: "", comune: "Comune",
@@ -99,7 +100,23 @@ let KEY = ls.get("chiave", "");
 let OP = ls.get("operatore", null);
 let ISTR_APERTA = false;
 class ErrRete extends Error { }
+/* 1.24 le letture fatte all'apertura arrivano tutte insieme; gli elenchi già scaricati si riusano per qualche minuto e si buttano a ogni modifica */
+const PRONTE = new Map(), INVOLO = new Map(), ELENCHI = { prg_list: 1, reg_elenco: 1, appunti_list: 1, vol_attivita: 1 }, SOLOLETT = /^(list|get|file|insieme|whoami|notifiche|marchio|marchio_file|tavoli_list|dir_componenti|mdir_list|msg_citt_list|evt_stato|vol_attivita|appunti_list|appunto_leggi|appunto_pdf|prg_list|prg_leggi|prg_file|prg_arch|prg_rel|reg_elenco|reg_file|tessera_mia|ocr_testo|privacy_istruzioni|tavolo_cerca|avvisi_list|avviso_foto)$/;
+const chiaveC = (a, d) => a + JSON.stringify(d || {});
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest('[id$="-agg"],[aria-label="Aggiorna"]')) PRONTE.clear(); }, true);
 async function call(action, data, ms) {
+  const k = chiaveC(action, data), p = PRONTE.get(k); if (p) { if (Date.now() - p.t < p.ms) { if (p.una) PRONTE.delete(k); return JSON.parse(p.j); } PRONTE.delete(k); }
+  if (!SOLOLETT.test(action)) PRONTE.clear(); else if (INVOLO.has(k)) return INVOLO.get(k);
+  const w = chiama(action, data, ms).then(j => { if (ELENCHI[action]) PRONTE.set(k, { j: JSON.stringify(j), t: Date.now(), ms: 180000 }); if (!SOLOLETT.test(action)) PRONTE.clear(); return j; });
+  if (SOLOLETT.test(action)) { INVOLO.set(k, w); const via = () => INVOLO.delete(k); w.then(via, via); } return w;
+}
+let senzaInsieme = false;
+async function insieme(az) {
+  if (senzaInsieme) return null; let j; try { j = await chiama("insieme", { azioni: az }, 60000); } catch (e) { if (/non riconosciuta/i.test(e.message)) { senzaInsieme = true; return null; } if (e instanceof ErrRete || e.istruzioni) throw e; return null; }
+  az.forEach((a, i) => { const r = (j.esiti || [])[i]; if (!r) return; if (r.istruzioni) { mostraIstruzioni(r.istruzioni); return; } if (!r.ok) return; const d = Object.assign({}, a); delete d.action; PRONTE.set(chiaveC(a.action, d), { j: JSON.stringify(r), t: Date.now(), ms: ELENCHI[a.action] ? 180000 : 15000, una: !ELENCHI[a.action] }); });
+  return j;
+}
+async function chiama(action, data, ms) {
   if (!API) throw new Error("Manca l'indirizzo dell'archivio del Comitato.");
   let r;
   try {
@@ -216,6 +233,8 @@ async function sincronizza(forza) {
   sincronizzando = (async () => {
     try {
       await svuotaCoda();
+      const rev0 = forza ? "" : SYNC.rev;
+      await insieme([{ action: "tavoli_list" }, { action: "list", rev: rev0 }, { action: "evt_stato" }].concat(OSPITE() ? [] : [{ action: "dir_componenti" }, { action: "mdir_list" }, { action: "msg_citt_list" }, { action: "vol_attivita" }, { action: "prg_list", tavolo: "" }, { action: "appunti_list" }, { action: "reg_elenco" }]));
       const tPrima = JSON.stringify(mieiTavoli().map(t => t.assegna)); await tavoliScarica(); (OSPITE() ? Promise.resolve() : scaricaDirettivo()).then(() => { const h = location.hash || "#home"; if ((h === "#home" || h === "#") && !$(".ov")) scrHome(); });
       const j = await call("list", { rev: forza || JSON.stringify(mieiTavoli().map(t => t.assegna)) !== tPrima ? "" : SYNC.rev }, 60000);
       if (j.operatore) { OP = Object.assign({}, OP, j.operatore); ls.set("operatore", OP); }
@@ -708,7 +727,7 @@ function scrNuova(collega, urgente) {
     <div class="f" data-f="docs"><div class="lb">Documenti</div><div class="cl-docs" id="sn-docs"></div>
       <div class="cl-add"><button type="button" class="btn s2" id="sn-scan">${ic("scan")} Scansiona un documento</button>
         <label class="btn s2" for="sn-file">${ic("doc")} Allega un file<input type="file" id="sn-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
-      <span class="hint">Verbali, lettere, planimetrie, preventivi: PDF, Word, Excel o foto, fino a 8 MB l'uno. Lo scanner crea un PDF dalle foto delle pagine.</span></div>
+      <span class="hint">Verbali, lettere, planimetrie, preventivi: PDF, Word, Excel o foto, fino a 8 MB l'uno. Lo scanner raddrizza le pagine, toglie le ombre e crea un PDF.</span></div>
     ${TA.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="sn-tav" ${st.tavoli.length ? "checked" : ""}> <span><b>Inoltra anche ai Tavoli tematici</b><small style="display:block;color:var(--muted)">Il Tavolo la vede «da valutare»; l'assegnazione resta a Coordinatori, Referente e vice.</small></span></label>
       <div class="chips" id="sn-tavl" role="group" aria-label="Tavoli tematici aperti" ${st.tavoli.length ? "" : "hidden"}>${TA.map(t => `<button type="button" class="chip" data-tv="${esc(t.id)}" aria-pressed="${st.tavoli.includes(t.id)}">${esc(t.nome)}</button>`).join("")}</div>` : ""}
     ${ass.length ? `<label class="ck" style="font-size:14px"><input type="checkbox" id="col" ${st.collega ? "checked" : ""}> <span><b>Collega alla pratica assegnata</b></span></label>
@@ -1658,7 +1677,7 @@ let cs = null;
 function scrCartaceo() {
   const mie = ITEMS.filter(i => CITTADINI.includes(i.type) && i.inserito === (OP && OP.nome) && i.origine === ORIG_CART).sort(piuRecenti);
   app.innerHTML = `<main class="scr">${topbar("Modulo cartaceo", "#segnala", "", "Trascrivi un modulo compilato a mano")}<div class="cnt">
-    <div class="note">${ic("info")}<span>Quando un cittadino ti consegna un modulo di carta, lo trascrivi qui e fotografi il foglio firmato. Arriva ai Coordinatori come pratica «Nuova» con origine «Modulo cartaceo». L'originale va consegnato al Segretario.</span></div>
+    <div class="note">${ic("info")}<span>Quando un cittadino ti consegna un modulo di carta, lo scansioni con la fotocamera, controlli le voci lette e lo invii. Arriva ai Coordinatori come pratica «Nuova» con origine «Modulo cartaceo». L'originale va consegnato al Segretario.</span></div>
     <section class="sec"><div class="lbl">Che modulo hai ricevuto?</div>
       ${Object.entries(CART).filter(([k]) => k !== "esterno" || !OSPITE()).map(([k, [t, i, c, s]]) => `<a class="li pr" href="#cartaceo/${k}" data-cart="${k}"><span class="ic ${c}">${ic(i)}</span><span style="flex:1"><b>${esc(t)}</b><span class="meta">${esc(s)}</span></span>${ic("next")}</a>`).join("")}</section>
     <section class="sec"><div class="lbl">Moduli vuoti da stampare</div>
@@ -1681,8 +1700,7 @@ function scrCartaceoForm(tipo) {
   if (!cs || cs.tipo !== tipo) cs = { tipo, v: { ricevuto: oggi() }, atts: [], token: token(), ok: false };
   const pers = tipo === "adesione" || tipo === "albo";
   app.innerHTML = `<main class="scr">${topbar(CART[tipo][0], "#cartaceo", "", "Da modulo cartaceo · arriva ai Coordinatori")}<div class="cnt cart" id="frm">
-    <div class="card cart-f"><b>Foto del modulo firmato <span class="req">*</span></b><div class="ph" id="ph"></div>
-      <span class="hint">Fronte e retro: è la prova della firma del cittadino e del consenso al trattamento dei dati.</span></div>
+    <div class="card cart-f" id="cart-scan"></div>
     <div class="card cart-d"><b>Dati del modulo (come scritti sul foglio)</b>
       ${fC("ricevuto", "Ricevuto il", true, "date")}
       ${fC("nome", "Nome", true)}${fC("cognome", "Cognome", true)}
@@ -1700,10 +1718,12 @@ function scrCartaceoForm(tipo) {
     <div id="frm-e" class="note d" hidden></div>
     <div class="note" style="background:#F1F2F4;color:#4B5563">${ic("shield")}<span>I dati del cittadino restano sul telefono solo fino all'invio. Dopo li vedono i Coordinatori e, se la pratica ti viene assegnata, anche tu.</span></div>
   </div><div class="foot"><button type="button" class="btn p" id="c-invia">Invia ai Coordinatori</button></div>${laterale("#cartaceo")}</main>`;
-  const foto = () => { const box = $("#ph"); box.innerHTML = cs.atts.map((a, i) => `<div class="t" style="background-image:url('${a.data}')"><button type="button" data-x="${i}" aria-label="Togli la foto">×</button></div>`).join("") + (cs.atts.length < MAX_FOGLI ? `<label class="add">${ic("foto")}${cs.atts.length ? "Retro / altra" : "Fronte"}<input type="file" accept="image/*" capture="environment" multiple></label>` : "");
-    $$("[data-x]", box).forEach(b => b.onclick = () => { cs.atts.splice(+b.dataset.x, 1); foto(); });
-    const inp = $("input[type=file]", box); if (inp) inp.onchange = async () => { for (const f of Array.from(inp.files).slice(0, MAX_FOGLI - cs.atts.length)) { try { cs.atts.push({ data: await riduci(f), name: "modulo_" + (cs.atts.length + 1) + ".jpg" }); } catch (e) { toast("Impossibile leggere " + f.name); } } foto(); $(".cart-f").classList.remove("err"); }; };
-  foto();
+  const CAMPI = $$("[data-k]").map(i => i.dataset.k).filter(k => k !== "ricevuto" && k !== "zona");
+  $("#cart-scan").append(SCANNER.riquadro({ pagine: cs.atts, max: MAX_FOGLI, obbligo: true, titolo: "Scansiona il modulo firmato", b1: "btn p", b2: "btn s2", toast, letto: cs.letto,
+    vedi: (a, i) => vediFoto(a.data, "Pagina " + (i + 1)), cambia: () => { $(".cart-f").classList.remove("err"); },
+    leggi: async (b64) => { const j = await call("ocr_testo", { mime: "application/pdf", b64, nome: "modulo" }, 180000); return j.testo; },
+    campi: CAMPI.concat(tipo === "albo" ? ["cellulare"] : [], ["nome", "cognome"].filter(k => !CAMPI.includes(k))),
+    riempi: (v, testo) => { cs.letto = testo; if (v.cellulare && !v.telefono) v.telefono = v.cellulare; let n = 0; Object.keys(v).forEach(k => { const i = $("#c_" + k); if (!i || i.value.trim()) return; i.value = v[k]; if (!i.value) return; cs.v[k] = i.value; const f = i.closest(".f"); f.classList.add("scr-letto"); f.classList.remove("err"); i.addEventListener("input", () => f.classList.remove("scr-letto"), { once: true }); n++; }); return n; } }));
   $$("[data-k]").forEach(i => i.oninput = i.onchange = () => { cs.v[i.dataset.k] = i.value; i.closest(".f").classList.remove("err"); if (tipo === "esterno") $$(`.f[data-f="ente"],.f[data-f="email"]`).forEach(f => f.classList.remove("err")); });
   $$("[data-tav]").forEach(i => i.onchange = () => { cs.v.tavoli = $$("[data-tav]").filter(x => x.checked).map(x => x.dataset.tav); });
   $("#c_ok").onchange = (e) => { cs.ok = e.target.checked; $("#ck-l").classList.remove("err"); };
@@ -1718,7 +1738,7 @@ async function inviaCartaceo() {
   $$(".err").forEach(x => x.classList.remove("err"));
   const lab = (k) => { const l = $(`label[for="c_${k}"]`); return l ? l.textContent.replace("*", "").trim() : k; };
   const vuoti = man.map(lab);
-  if (!cs.atts.length) { vuoti.unshift("Foto del modulo firmato"); $(".cart-f").classList.add("err"); }
+  if (!cs.atts.length) { vuoti.unshift("Scansione del modulo firmato"); $(".cart-f").classList.add("err"); }
   if (!cs.ok) { vuoti.push("Controllo di firma e consenso"); $("#ck-l").classList.add("err"); }
   if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) vuoti.push("E-mail non valida");
   if (t === "esterno" && !String(v.ente || "").trim() && !String(v.qualifica || "").trim()) { vuoti.push("Ente o competenza"); $(`.f[data-f="ente"]`).classList.add("err"); }
@@ -1736,7 +1756,7 @@ async function inviaCartaceo() {
     if (t === "proposte") values.titolo = String(v.titolo).trim();
     if (t === "rifiuti") values.tipo = { sel: ["Segnalazione"], other: "" }; }
   const payload = { type: t, token: cs.token, values, riservato: {}, stato: "Nuovo", sigs: {},
-    atts: cs.atts.map((a, i) => ({ kind: "image", name: a.name, mime: "image/jpeg", title: "Modulo cartaceo firmato – foto " + (i + 1), desc: "Ricevuto il " + v.ricevuto + " da " + OP.nome, b64: a.data.split(",")[1] })),
+    atts: cs.atts.map((a, i) => ({ kind: "image", name: a.name, mime: "image/jpeg", title: "Modulo cartaceo firmato – pagina " + (i + 1), desc: "Ricevuto il " + v.ricevuto + " da " + OP.nome, b64: a.data.split(",")[1] })),
     nota: "Trascritto da modulo cartaceo da " + OP.nome + " (ricevuto il " + v.ricevuto + "). L'originale va consegnato al Segretario." };
   const titolo = CART[t][0] + " · " + nome, btn = $("#c-invia"); inviandoC = true; btn.disabled = true; btn.textContent = "Invio in corso…";
   try {
@@ -3469,7 +3489,7 @@ async function scrCollegata(id) {
       <div class="cl-docs" id="cl-docs"></div>
       <div class="cl-add"><button type="button" class="btn s2" id="cl-scan">${ic("scan")} Scansiona un documento</button>
         <label class="btn s2" for="cl-file">${ic("doc")} Allega un file<input type="file" id="cl-file" accept=".pdf,application/pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,image/*" multiple hidden></label></div>
-      <span class="hint">Lo scanner usa la fotocamera: fotografa le pagine, l'app le raddrizza nel contrasto e crea un PDF. File fino a 8 MB.</span></div>
+      <span class="hint">Lo scanner riconosce i bordi del foglio, lo raddrizza, toglie le ombre e crea un PDF. File fino a 8 MB.</span></div>
     <div id="frm-e" class="note d" hidden></div>
   </div><div class="foot"><button type="button" class="btn p" id="cl-invia">Invia e collega a ${esc(id)}</button></div>${laterale("#assegnate")}</main>`;
   $$("[data-tc]").forEach(b => b.onclick = () => { const y = scrollY; cl.tipoC = b.dataset.tc; scrCollegata(id).then(() => scrollTo(0, y)); });
@@ -3563,63 +3583,320 @@ async function inviaCollegata(it, rec, nt, T, zona, luogo0, prev) {
 
 /* ---------------- 1.6 scanner con la fotocamera: pagine migliorate (bianco e nero o colori) → un PDF ---------------- */
 function caricaImg(file) { return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("immagine")); }; im.src = u; }); }
-async function scanPagina(file, modo) {
-  const im = await caricaImg(file), s = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight));
-  const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-  const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0, w, h);
-  const d = cx.getImageData(0, 0, w, h), p = d.data, hist = new Uint32Array(256);
-  for (let i = 0; i < p.length; i += 4) hist[(p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8]++;
-  const n = w * h, perc = (q) => { let c = 0; for (let k = 0; k < 256; k++) { c += hist[k]; if (c >= n * q) return k; } return 255; };
-  const lo = perc(0.02), hi = Math.max(lo + 20, perc(0.80)), sc = 255 / (hi - lo);
-  for (let i = 0; i < p.length; i += 4) {
-    if (modo === "bn") { const g = (p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8; let v = (g - lo) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; v = 255 * Math.pow(v / 255, 1.6); p[i] = p[i + 1] = p[i + 2] = v; }
-    else for (let c = 0; c < 3; c++) { let v = (p[i + c] - lo) * sc; p[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+/* 2.26 – Scanner dei documenti, uguale nel Gestionale e nell'App Direttivo.
+   Fotocamera dal vivo con i bordi del foglio riconosciuti e scatto automatico, raddrizzamento, correzione di ombre e luce,
+   filtri, ritaglio a mano, più pagine. Tutto il lavoro sulle immagini avviene sul dispositivo (in un thread a parte);
+   solo la lettura del testo, se richiesta, passa dall'OCR dell'archivio del Comitato. Nessuna libreria esterna. */
+const SCANNER = (function () {
+  /* ======================================================= calcolo (gira nel Worker) */
+  function MOTORE() {
+    /* bordi del foglio: gradiente → rette (Hough) → quadrilatero con il miglior riscontro */
+    function trova(px, w, h) { return cerca(px, w, h, 1) || cerca(px, w, h, .4); }
+    function cerca(px, w, h, sens) {
+      const n = w * h, g = new Float32Array(n), b = new Float32Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = px[j] * .3 + px[j + 1] * .5 + px[j + 2] * .2;
+      const K = [1, 4, 6, 4, 1], t = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -2; k <= 2; k++) s += K[k + 2] * g[y * w + Math.min(w - 1, Math.max(0, x + k))]; t[y * w + x] = s / 16; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -2; k <= 2; k++) s += K[k + 2] * t[Math.min(h - 1, Math.max(0, y + k)) * w + x]; b[y * w + x] = s / 16; }
+      const m = new Float32Array(n), dir = new Float32Array(n), hist = new Uint32Array(512);
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x;
+        const gx = b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1], gy = b[i + w - 1] + 2 * b[i + w] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - w] - b[i - w + 1];
+        m[i] = Math.hypot(gx, gy); dir[i] = Math.atan2(gy, gx); hist[Math.min(511, m[i] | 0)]++; }
+      let c = 0, th = 511; for (; th > 0; th--) { c += hist[th]; if (c > n * .07) break; } th = Math.max(14, th) * sens;
+      const ed = new Uint8Array(n), NT = 180, dg = Math.ceil(Math.hypot(w, h)), acc = new Float32Array(NT * 2 * dg);
+      for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; if (m[i] < th) continue;
+        const a = dir[i], dx = Math.round(Math.cos(a)), dy = Math.round(Math.sin(a)); if (m[i] < m[i + dy * w + dx] || m[i] < m[i - dy * w - dx]) continue; ed[i] = 1;
+        const t0 = Math.round(a * 180 / Math.PI); for (let d = -6; d <= 6; d++) { const q = ((t0 + d) % 180 + 180) % 180, r = q * Math.PI / 180; acc[q * 2 * dg + Math.round(x * Math.cos(r) + y * Math.sin(r)) + dg] += Math.min(3, m[i] / th); } }
+      const L = [], A = acc.slice(), minV = Math.min(w, h) * .18;
+      for (let k = 0; k < 26; k++) { let bi = 0, bv = 0; for (let i = 0; i < A.length; i++) if (A[i] > bv) { bv = A[i]; bi = i; } if (bv < minV) break;
+        const q = bi / (2 * dg) | 0, r = bi % (2 * dg) - dg; L.push({ q, r, v: bv });
+        for (let d = -9; d <= 9; d++) { let q2 = q + d, s = 1; if (q2 < 0) { q2 += 180; s = -1; } else if (q2 >= 180) { q2 -= 180; s = -1; } for (let e = -7; e <= 7; e++) { const r2 = r * s + e + dg; if (r2 >= 0 && r2 < 2 * dg) A[q2 * 2 * dg + r2] = 0; } } }
+      const inc = (a, c2) => { const p = a.q * Math.PI / 180, q = c2.q * Math.PI / 180, D = Math.sin(q - p); if (Math.abs(D) < .3) return null; return [(a.r * Math.sin(q) - c2.r * Math.sin(p)) / D, (c2.r * Math.cos(p) - a.r * Math.cos(q)) / D]; };
+      const V = L.filter(l => l.q < 45 || l.q >= 135), O = L.filter(l => l.q >= 45 && l.q < 135), mg = 3, fu = .04 * Math.max(w, h);
+      const lum = (x, y) => b[Math.min(h - 1, Math.max(0, y | 0)) * w + Math.min(w - 1, Math.max(0, x | 0))];
+      let mig = null;
+      for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) for (let k = 0; k < O.length; k++) for (let z = k + 1; z < O.length; z++) {
+        let P = [inc(V[i], O[k]), inc(V[j], O[k]), inc(V[j], O[z]), inc(V[i], O[z])]; if (P.some(p => !p || p[0] < -fu || p[1] < -fu || p[0] > w + fu || p[1] > h + fu)) continue;
+        P = ordina(P); const ar = area(P) / n; if (ar < .14) continue;
+        let ok = true, tot = 0, mn = 1, con = 0; const cx = (P[0][0] + P[1][0] + P[2][0] + P[3][0]) / 4, cy = (P[0][1] + P[1][1] + P[2][1] + P[3][1]) / 4;
+        for (let s = 0; s < 4 && ok; s++) { const p = P[s], q = P[(s + 1) % 4], o = P[(s + 3) % 4], ux = q[0] - p[0], uy = q[1] - p[1], vx = o[0] - p[0], vy = o[1] - p[1], lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+          if (lu < 24 || Math.abs((ux * vx + uy * vy) / (lu * lv)) > .55) { ok = false; break; }
+          let nx = -uy / lu, ny = ux / lu; if ((cx - p[0]) * nx + (cy - p[1]) * ny < 0) { nx = -nx; ny = -ny; }
+          const N = Math.max(12, lu / 4 | 0); let hit = 0, val = 0, co = 0;
+          for (let e = 1; e < N; e++) { const x = p[0] + ux * e / N, y = p[1] + uy * e / N; if (x < mg || y < mg || x > w - mg || y > h - mg) { continue; } val++;
+            let f = 0; for (let d = -2; d <= 2 && !f; d++) { const X = Math.round(x + nx * d), Y = Math.round(y + ny * d); if (X >= 0 && Y >= 0 && X < w && Y < h && ed[Y * w + X]) f = 1; } hit += f; co += lum(x + nx * 5, y + ny * 5) - lum(x - nx * 5, y - ny * 5); }
+          const su = val > N * .3 ? hit / val : 0; tot += su; mn = Math.min(mn, su); con += val ? Math.max(-20, Math.min(40, co / val)) : 0; }
+        if (!ok || mn < .3) continue;
+        const pt = tot / 4 + .35 * mn + (sens < 1 ? 1.1 : .55) * Math.sqrt(ar) + con / 4 * .022; if (!mig || pt > mig.pt) mig = { pt, P, mn, con: con / 4, su: tot / 4 };
+      }
+      if (!mig || mig.su < (sens < 1 ? .62 : .5) || (mig.con < 3 && mig.su < .75)) return null;
+      return { q: mig.P.map(p => [Math.max(0, Math.min(1, p[0] / w)), Math.max(0, Math.min(1, p[1] / h))]), punti: mig.pt };
+    }
+    function ordina(P) { const cx = P.reduce((s, p) => s + p[0], 0) / 4, cy = P.reduce((s, p) => s + p[1], 0) / 4; const A = P.slice().sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+      let k = 0, v = 1e9; A.forEach((p, i) => { if (p[0] + p[1] < v) { v = p[0] + p[1]; k = i; } }); return [0, 1, 2, 3].map(i => A[(i + k) % 4]); }
+    const area = (P) => { let s = 0; for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
+    /* raddrizza il quadrilatero; se le proporzioni sono quelle di un A4 il risultato è un A4 esatto */
+    function omografia(W, H, P) {
+      const A = [], S = [[0, 0], [W, 0], [W, H], [0, H]];
+      for (let i = 0; i < 4; i++) { const [x, y] = S[i], [u, v] = P[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); }
+      for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]]; const d = A[c][c] || 1e-9; for (let k = c; k < 9; k++) A[c][k] /= d; for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c]; if (f) for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]; } }
+      return A.map(r => r[8]).concat(1);
+    }
+    /* larghezza/altezza reali del foglio fotografato di sbieco (punto principale al centro della foto; Zhang e He, 2006) */
+    function proporzione(P, w, h) {
+      const v = (p) => [p[0] - w / 2, p[1] - h / 2, 1], X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], S = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const m1 = v(P[0]), m2 = v(P[1]), m3 = v(P[3]), m4 = v(P[2]), k2 = S(X(m1, m4), m3) / S(X(m2, m4), m3), k3 = S(X(m1, m4), m2) / S(X(m3, m4), m2), n2 = m2.map((a, i) => k2 * a - m1[i]), n3 = m3.map((a, i) => k3 * a - m1[i]);
+      if (Math.abs(n2[2]) < .02 || Math.abs(n3[2]) < .02) { const z = Math.hypot(n2[0], n2[1]) / Math.hypot(n3[0], n3[1]); return z > .2 && z < 5 ? z : 0; }
+      const f2 = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]), L = Math.max(w, h); if (!(f2 > L * L * .25 && f2 < L * L * 36)) { const z = Math.hypot(n2[0], n2[1]) / Math.hypot(n3[0], n3[1]); return z > .2 && z < 5 ? z : 0; }
+      const z = Math.sqrt((n2[0] * n2[0] + n2[1] * n2[1]) / f2 + n2[2] * n2[2]) / Math.sqrt((n3[0] * n3[0] + n3[1] * n3[1]) / f2 + n3[2] * n3[2]); return z > .2 && z < 5 ? z : 0;
+    }
+    function raddrizza(px, w, h, q, lato) {
+      const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, st = q.every((p, i) => (p[0] === 0 || p[0] === 1) && (p[1] === 0 || p[1] === 1)) ? 0 : .006;      // un filo dentro il bordo: niente striscia del tavolo
+      const P = q.map(p => [(p[0] + (cx - p[0]) * st) * w, (p[1] + (cy - p[1]) * st) * h]), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      let W = Math.max(d(P[0], P[1]), d(P[3], P[2])), H = Math.max(d(P[0], P[3]), d(P[1], P[2])); const A4 = Math.SQRT2, pr = proporzione(P, w, h); if (pr) { if (W / H < pr) W = H * pr; else H = W / pr; } const r = Math.max(W, H) / Math.min(W, H);
+      if (r > 1.2 && r < 1.65) { if (W > H) H = W / A4; else W = H / A4; }
+      const k = Math.min(1.25, lato / Math.max(W, H)); W = Math.max(8, Math.round(W * k)); H = Math.max(8, Math.round(H * k));
+      const M = omografia(W, H, P), o = new Uint8ClampedArray(W * H * 4);
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const z = M[6] * x + M[7] * y + 1; let u = (M[0] * x + M[1] * y + M[2]) / z, v = (M[3] * x + M[4] * y + M[5]) / z;
+        u = u < 0 ? 0 : u > w - 1.001 ? w - 1.001 : u; v = v < 0 ? 0 : v > h - 1.001 ? h - 1.001 : v; const a = u | 0, b = v | 0, fx = u - a, fy = v - b, j = (b * w + a) * 4, e = j + w * 4;
+        for (let c = 0; c < 3; c++) o[i + c] = (px[j + c] * (1 - fx) + px[j + 4 + c] * fx) * (1 - fy) + (px[e + c] * (1 - fx) + px[e + 4 + c] * fx) * fy; o[i + 3] = 255; }
+      return { px: o, w: W, h: H };
+    }
+    /* luce del foglio, stimata a riquadri: togliendola spariscono ombre e giallo della lampada */
+    function sfondo(px, w, h) {
+      const B = Math.max(8, Math.round(Math.max(w, h) / 90)), gw = Math.ceil(w / B), gh = Math.ceil(h / B), S = [new Float32Array(gw * gh), new Float32Array(gw * gh), new Float32Array(gw * gh)], L = new Float32Array(B * B), I = new Int32Array(B * B);
+      for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) { let n = 0; for (let y = gy * B; y < Math.min(h, gy * B + B); y += 2) for (let x = gx * B; x < Math.min(w, gx * B + B); x += 2) { const j = (y * w + x) * 4; I[n] = j; L[n++] = px[j] * .3 + px[j + 1] * .59 + px[j + 2] * .11; }
+        const T = Float32Array.from(L.subarray(0, n)).sort(), s = T[Math.floor(n * .7)]; let r = 0, g = 0, b = 0, c = 0; for (let k = 0; k < n; k++) if (L[k] >= s) { r += px[I[k]]; g += px[I[k] + 1]; b += px[I[k] + 2]; c++; } const i = gy * gw + gx; S[0][i] = r / c; S[1][i] = g / c; S[2][i] = b / c; }
+      /* chiusura (massimo e poi minimo dei dintorni): scritte, timbri e fasce scure non diventano «sfondo», i bordi delle ombre sì */
+      const mm = (A, R, f) => { const t = new Float32Array(A.length), o = new Float32Array(A.length); for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let m = A[y * gw + x]; for (let u = Math.max(0, x - R); u <= Math.min(gw - 1, x + R); u++) m = f(m, A[y * gw + u]); t[y * gw + x] = m; } for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let m = t[y * gw + x]; for (let v = Math.max(0, y - R); v <= Math.min(gh - 1, y + R); v++) m = f(m, t[v * gw + x]); o[y * gw + x] = m; } return o; };
+      const D = S.map(A => mm(mm(A, 3, Math.max), 3, Math.min));
+      const sf = (A) => { let a = A; for (let g = 0; g < 1; g++) { const o = new Float32Array(a.length); for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let s = 0, n = 0; for (let v = Math.max(0, y - 1); v <= Math.min(gh - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(gw - 1, x + 1); u++) { s += a[v * gw + u]; n++; } o[y * gw + x] = s / n; } a = o; } return a; };
+      return { B, gw, gh, C: D.map(sf) };
+    }
+    function filtra(px, w, h, modo) {
+      if (modo === "orig") return px;
+      const s = sfondo(px, w, h), o = new Uint8ClampedArray(px.length), { B, gw, gh, C } = s, tab = (f) => { const t = new Float32Array(1025); for (let i = 0; i < 1025; i++) t[i] = f(i / 800); return t; };
+      const lisc = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+      const T = modo === "bn" ? tab(v => 255 * lisc((v - .52) / .34)) : modo === "grigi" ? tab(v => 255 * Math.pow(Math.max(0, Math.min(1, (v - .08) / .86)), 1.25)) : tab(v => 255 * Math.pow(Math.max(0, Math.min(1, (v - .16) / .74)), 1.35));
+      for (let y = 0, i = 0; y < h; y++) { let gy = (y + .5) / B - .5; gy = gy < 0 ? 0 : gy > gh - 1 ? gh - 1 : gy; const y0 = Math.min(gh - 1, gy | 0), y1 = Math.min(gh - 1, y0 + 1), fy = gy - y0;
+        for (let x = 0; x < w; x++, i += 4) { let gx = (x + .5) / B - .5; gx = gx < 0 ? 0 : gx > gw - 1 ? gw - 1 : gx; const x0 = gx | 0, x1 = Math.min(gw - 1, x0 + 1), fx = gx - x0, a = y0 * gw + x0, b = y0 * gw + x1, c = y1 * gw + x0, d = y1 * gw + x1, v = [0, 0, 0];
+          for (let k = 0; k < 3; k++) { const F = C[k], z = (F[a] * (1 - fx) + F[b] * fx) * (1 - fy) + (F[c] * (1 - fx) + F[d] * fx) * fy; v[k] = Math.min(1.25, px[i + k] / Math.max(24, z)); }
+          if (modo === "doc") { const l = v[0] * .3 + v[1] * .59 + v[2] * .11, q = T[Math.min(1024, l * 800) | 0], f = 1.25 * q / Math.max(1, l * 255); for (let k = 0; k < 3; k++) o[i + k] = q + (v[k] - l) * 255 * f; }
+          else { const q = T[Math.min(1024, (v[0] * .3 + v[1] * .59 + v[2] * .11) * 800) | 0]; o[i] = o[i + 1] = o[i + 2] = q; } o[i + 3] = 255; } }
+      return o;
+    }
+    return { trova, raddrizza, filtra };
   }
-  cx.putImageData(d, 0, 0);
-  return { url: cv.toDataURL("image/jpeg", 0.82), w, h };
-}
-function pdfDaPagine(pag) {
-  const enc = new TextEncoder(), parti = [], off = [];
-  let len = 0; const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parti.push(b); len += b.length; };
-  const ogg = (n, corpo) => { off[n] = len; push(n + " 0 obj\n"); corpo(); push("\nendobj\n"); };
-  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-  const N = pag.length, kids = pag.map((_, i) => (3 + i * 3) + " 0 R").join(" ");
-  ogg(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
-  ogg(2, () => push("<< /Type /Pages /Kids [" + kids + "] /Count " + N + " >>"));
-  pag.forEach((pg, i) => {
-    const P = 3 + i * 3, W = 595.28, H = 841.89, m = 18, k = Math.min((W - 2 * m) / pg.w, (H - 2 * m) / pg.h), iw = pg.w * k, ih = pg.h * k, x = (W - iw) / 2, y = (H - ih) / 2;
-    const jpg = Uint8Array.from(atob(pg.url.split(",")[1]), c => c.charCodeAt(0));
-    const cs = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im" + i + " Do Q";
-    ogg(P, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im" + i + " " + (P + 1) + " 0 R >> >> /Contents " + (P + 2) + " 0 R >>"));
-    ogg(P + 1, () => { push("<< /Type /XObject /Subtype /Image /Width " + pg.w + " /Height " + pg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n"); push(jpg); push("\nendstream"); });
-    ogg(P + 2, () => push("<< /Length " + cs.length + " >>\nstream\n" + cs + "\nendstream"));
-  });
-  const tot = 3 + N * 3, xref = len;
-  let x = "xref\n0 " + tot + "\n0000000000 65535 f \n"; for (let i = 1; i < tot; i++) x += String(off[i]).padStart(10, "0") + " 00000 n \n";
-  push(x + "trailer\n<< /Size " + tot + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
-  const out = new Uint8Array(len); let o = 0; parti.forEach(b => { out.set(b, o); o += b.length; });
-  let s = ""; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
-  return btoa(s);
-}
+  /* ======================================================= Worker (con ripiego sul thread principale) */
+  let W = null, SOLO = null, seq = 0; const att = new Map();
+  function avvia() {
+    if (W || SOLO) return;
+    try { const src = "const E=(" + MOTORE.toString() + ")();onmessage=(e)=>{const m=e.data;try{let r,t=[];if(m.f==='trova')r=E.trova(m.px,m.w,m.h);else{let p=m.q?E.raddrizza(m.px,m.w,m.h,m.q,m.lato):{px:m.px,w:m.w,h:m.h};r={w:p.w,h:p.h,px:E.filtra(p.px,p.w,p.h,m.modo)};t=[r.px.buffer];}postMessage({n:m.n,r},t);}catch(x){postMessage({n:m.n,e:String(x&&x.message||x)});}};";
+      const u = URL.createObjectURL(new Blob([src], { type: "text/javascript" })); W = new Worker(u); URL.revokeObjectURL(u);
+      W.onmessage = (e) => { const a = att.get(e.data.n); if (!a) return; att.delete(e.data.n); e.data.e ? a[1](new Error(e.data.e)) : a[0](e.data.r); };
+      W.onerror = () => { const A = [...att.values()]; att.clear(); W = null; SOLO = MOTORE(); A.forEach(a => a[1](new Error("Elaborazione non riuscita: riprova."))); };
+    } catch (e) { SOLO = MOTORE(); }
+  }
+  function lavora(m, tr) { avvia(); if (SOLO) return Promise.resolve().then(() => { if (m.f === "trova") return SOLO.trova(m.px, m.w, m.h); const p = m.q ? SOLO.raddrizza(m.px, m.w, m.h, m.q, m.lato) : m; return { w: p.w, h: p.h, px: SOLO.filtra(p.px, p.w, p.h, m.modo) }; });
+    return new Promise((ok, ko) => { m.n = ++seq; att.set(m.n, [ok, ko]); W.postMessage(m, tr || []); }); }
+  /* ======================================================= immagini */
+  const LATO = 2200, tela = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  const dim = (s) => [s.videoWidth || s.naturalWidth || s.width, s.videoHeight || s.naturalHeight || s.height];
+  function riduci(s, lato) { const [w, h] = dim(s), k = Math.min(1, lato / Math.max(w, h)), c = tela(Math.round(w * k), Math.round(h * k)), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(s, 0, 0, c.width, c.height); return c; }
+  const dati = (c) => c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+  async function bordi(s) { const c = riduci(s, 300), d = dati(c); return lavora({ f: "trova", px: d.data, w: c.width, h: c.height }, [d.data.buffer]); }
+  function apriFile(f) { return new Promise((ok, ko) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("Non riesco a leggere «" + (f.name || "la foto") + "».")); }; im.src = u; }); }
+  function gira(c) { const o = tela(c.height, c.width), x = o.getContext("2d"); x.translate(o.width, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); return o; }
+  const INTERO = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  async function sviluppa(p) {                                                        // dalla foto alla pagina: ritaglio, raddrizzamento, filtro, rotazione
+    const d = dati(p.src), r = await lavora({ f: "pagina", px: d.data, w: p.src.width, h: p.src.height, q: p.q || INTERO, lato: LATO, modo: p.modo }, [d.data.buffer]);
+    let c = tela(r.w, r.h); c.getContext("2d").putImageData(new ImageData(r.px, r.w, r.h), 0, 0); for (let i = 0; i < p.giri; i++) c = gira(c);
+    p.w = c.width; p.h = c.height; p.url = c.toDataURL("image/jpeg", p.modo === "bn" ? .72 : .8); return p;
+  }
+  /* ======================================================= PDF: una pagina A4 per foglio, a tutta pagina */
+  function pdf(pag) {
+    const enc = new TextEncoder(), parti = [], off = []; let len = 0; const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parti.push(b); len += b.length; }, ogg = (n, f) => { off[n] = len; push(n + " 0 obj\n"); f(); push("\nendobj\n"); };
+    push("%PDF-1.4\n"); const N = pag.length; ogg(1, () => push("<< /Type /Catalog /Pages 2 0 R >>")); ogg(2, () => push("<< /Type /Pages /Kids [" + pag.map((_, i) => (3 + i * 3) + " 0 R").join(" ") + "] /Count " + N + " >>"));
+    pag.forEach((p, i) => { const n = 3 + i * 3, or = p.w > p.h, PW = or ? 841.89 : 595.28, PH = or ? 595.28 : 841.89, k = Math.min(PW / p.w, PH / p.h), iw = p.w * k, ih = p.h * k, j = Uint8Array.from(atob(p.url.split(",")[1]), c => c.charCodeAt(0));
+      const s = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + ((PW - iw) / 2).toFixed(2) + " " + ((PH - ih) / 2).toFixed(2) + " cm /I Do Q";
+      ogg(n, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "] /Resources << /XObject << /I " + (n + 1) + " 0 R >> >> /Contents " + (n + 2) + " 0 R >>"));
+      ogg(n + 1, () => { push("<< /Type /XObject /Subtype /Image /Width " + p.w + " /Height " + p.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + j.length + " >>\nstream\n"); push(j); push("\nendstream"); });
+      ogg(n + 2, () => push("<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream")); });
+    const tot = 3 + N * 3, xr = len; let x = "xref\n0 " + tot + "\n0000000000 65535 f \n"; for (let i = 1; i < tot; i++) x += String(off[i]).padStart(10, "0") + " 00000 n \n"; push(x + "trailer\n<< /Size " + tot + " /Root 1 0 R >>\nstartxref\n" + xr + "\n%%EOF\n");
+    const o = new Uint8Array(len); let q = 0; parti.forEach(b => { o.set(b, q); q += b.length; }); let s = ""; for (let i = 0; i < o.length; i += 0x8000) s += String.fromCharCode.apply(null, o.subarray(i, i + 0x8000)); return btoa(s);
+  }
+  /* ======================================================= interfaccia */
+  const I = { x: '<path d="M18 6 6 18M6 6l12 12"/>', luce: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', foto: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>', taglia: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+    gira: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>', via: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', piu: '<path d="M12 5v14M5 12h14"/>', ok: '<path d="M20 6 9 17l-5-5"/>', cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>', auto: '<path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="m9 12 2 2 4-4"/>' };
+  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+  const FILTRI = [["doc", "Documento"], ["bn", "Bianco e nero"], ["grigi", "Grigi"], ["orig", "Originale"]];
+  let aperto = null;
+  function apri(o) {
+    if (aperto) return; avvia(); o = Object.assign({ titolo: "Scansiona", max: 20, fatto() { } }, o);
+    const box = document.createElement("div"); box.className = "scx"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", o.titolo);
+    const S = { pag: [], k: 0, flusso: null, auto: true, luce: false, giro: 0, vivo: true }, $ = (s) => box.querySelector(s); aperto = S;
+    const prima = document.activeElement, ov = document.body.style.overflow; document.body.style.overflow = "hidden"; document.body.append(box);
+    const msg = (t) => { let m = $(".scx-m"); if (!m) { m = document.createElement("div"); m.className = "scx-m"; m.setAttribute("role", "status"); box.append(m); } m.textContent = t; clearTimeout(m.t); m.t = setTimeout(() => m.remove(), 3200); };
+    const ferma = () => { S.giro++; if (S.flusso) S.flusso.getTracks().forEach(t => t.stop()); S.flusso = null; };
+    const chiudi = () => { if (!S.vivo) return; S.vivo = false; ferma(); box.remove(); document.body.style.overflow = ov; document.removeEventListener("keydown", tasti, true); document.removeEventListener("visibilitychange", vista); aperto = null; if (prima && prima.isConnected) prima.focus(); };
+    const esci = () => { if (S.pag.length && !confirm("Uscire senza usare " + (S.pag.length === 1 ? "la pagina scansionata" : "le " + S.pag.length + " pagine scansionate") + "?")) return; chiudi(); };
+    const tasti = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); esci(); } }; document.addEventListener("keydown", tasti, true);
+    const vista = () => { if (document.hidden) { if (S.flusso) { ferma(); S.sosp = true; } } else if (S.sosp) { S.sosp = false; if ($(".scx-v")) camera(); } }; document.addEventListener("visibilitychange", vista);
+    const occupato = (t) => { let c = $(".scx-att"); if (!t) { if (c) c.remove(); return; } if (!c) { c = document.createElement("div"); c.className = "scx-att"; c.setAttribute("role", "status"); box.append(c); } c.innerHTML = "<i></i><span></span>"; c.lastChild.textContent = t; };
+    async function nuova(src, q, foto) {
+      if (S.pag.length >= o.max) { msg("Al massimo " + o.max + (o.max === 1 ? " pagina." : " pagine.")); return null; }
+      const c = riduci(src, 3000); if (q === undefined) { const b = await bordi(c); q = b ? b.q : null; }
+      const p = { src: c, q, modo: S.modo || "doc", giri: 0, senza: !q }; await sviluppa(p); if (!S.vivo) return null; S.pag.push(p); S.k = S.pag.length - 1; return p;
+    }
+    async function daFile(L) {
+      occupato("Preparo le pagine…"); let n = 0; for (const f of L) { try { if (await nuova(await apriFile(f))) n++; else break; } catch (e) { msg(e.message); } } occupato(""); if (n) rivedi(); else if (!S.pag.length) camera(); }
+    const scegli = (cam) => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; if (cam) i.setAttribute("capture", "environment"); else i.multiple = true; i.className = "scx-if"; i.onchange = () => { const L = [...i.files]; i.remove(); if (L.length) { ferma(); daFile(L); } }; box.append(i); i.click(); };
+
+    /* ---------------- 1. fotocamera */
+    async function camera() {
+      ferma(); const mio = S.giro; box.innerHTML = `<div class="scx-t"><button type="button" class="scx-b" data-a="x" aria-label="Chiudi">${ic("x")}</button><b></b><button type="button" class="scx-b" data-a="luce" aria-label="Luce" aria-pressed="false" hidden>${ic("luce")}</button><button type="button" class="scx-b scx-au" data-a="auto" aria-pressed="${S.auto}">${ic("auto")}<span>Auto</span></button></div>
+        <div class="scx-c"><video class="scx-v" playsinline muted autoplay></video><canvas class="scx-o"></canvas><p class="scx-s" role="status">Avvio la fotocamera…</p></div>
+        <div class="scx-g"><button type="button" class="scx-l" data-a="file">${ic("foto")}<span>Dalle foto</span></button><button type="button" class="scx-sc" data-a="scatta" aria-label="Scatta" disabled><i></i></button><button type="button" class="scx-l" data-a="fine" ${S.pag.length ? "" : "disabled"}>${S.pag.length ? `<img alt="" src="${S.pag[S.pag.length - 1].url}">` : ic("ok")}<span>${S.pag.length ? S.pag.length + (S.pag.length === 1 ? " pagina" : " pagine") : "Pagine"}</span></button></div>`;
+      $(".scx-t b").textContent = o.titolo; const v = $(".scx-v"), ov2 = $(".scx-o"), st = $(".scx-s"), sc = $('[data-a="scatta"]');
+      $('[data-a="x"]').onclick = esci; $('[data-a="file"]').onclick = () => scegli(false); $('[data-a="fine"]').onclick = () => { ferma(); rivedi(); };
+      const au = $('[data-a="auto"]'); au.onclick = () => { S.auto = !S.auto; au.setAttribute("aria-pressed", S.auto); st.textContent = S.auto ? "Scatto automatico attivo" : "Scatta quando il foglio è inquadrato"; };
+      const senza = (t) => { st.textContent = t; sc.disabled = false; sc.onclick = () => scegli(true); $(".scx-c").classList.add("no"); };
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { senza("Tocca il pulsante per fotografare il foglio: bordi e luce li sistemo dopo lo scatto."); return; }
+      let fl; try { fl = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 2560 }, height: { ideal: 1440 } } }); }
+      catch (e) { if (S.giro === mio && S.vivo) senza(e.name === "NotAllowedError" ? "La fotocamera non è autorizzata per questa app. Tocca il pulsante per fotografare, oppure scegli una foto." : "Fotocamera dal vivo non disponibile. Tocca il pulsante per fotografare, oppure scegli una foto."); return; }
+      if (S.giro !== mio || !S.vivo) { fl.getTracks().forEach(t => t.stop()); return; }
+      S.flusso = fl; v.srcObject = fl; const tr = fl.getVideoTracks()[0]; try { await v.play(); } catch (e) { }
+      let cap = {}; try { cap = tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) { }
+      if (cap.torch) { const l = $('[data-a="luce"]'); l.hidden = false; l.onclick = async () => { S.luce = !S.luce; try { await tr.applyConstraints({ advanced: [{ torch: S.luce }] }); } catch (e) { S.luce = false; } l.setAttribute("aria-pressed", S.luce); }; }
+      sc.disabled = false; let q = null, fermo = 0, persi = 0, scatto = false; st.textContent = "Inquadra il foglio";
+      const disegna = () => { const r = v.getBoundingClientRect(), d = devicePixelRatio || 1; if (ov2.width !== Math.round(r.width * d)) { ov2.width = Math.round(r.width * d); ov2.height = Math.round(r.height * d); } const x = ov2.getContext("2d"); x.clearRect(0, 0, ov2.width, ov2.height); if (!q || !v.videoWidth) return;
+        const k = Math.min(ov2.width / v.videoWidth, ov2.height / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k, X = (ov2.width - w) / 2, Y = (ov2.height - h) / 2; x.beginPath(); q.forEach((p, i) => x[i ? "lineTo" : "moveTo"](X + p[0] * w, Y + p[1] * h)); x.closePath(); x.fillStyle = "rgba(56,132,255,.22)"; x.fill(); x.lineWidth = 3 * d; x.strokeStyle = fermo > 2 ? "#34d399" : "#60a5fa"; x.lineJoin = "round"; x.stroke(); };
+      const scatta = async () => { if (scatto) return; scatto = true; sc.disabled = true; box.classList.add("lampo"); setTimeout(() => box.classList.remove("lampo"), 160); try { navigator.vibrate && navigator.vibrate(30); } catch (e) { }
+        try { let src = null, qv = q; if (window.ImageCapture && cap.width) { try { const b = await Promise.race([new ImageCapture(tr).takePhoto(), new Promise((_, ko) => setTimeout(() => ko(new Error("lento")), 3500))]); src = await apriFile(b); const [w, h] = dim(src); if (Math.max(w, h) < Math.max(v.videoWidth, v.videoHeight)) src = null; } catch (e) { src = null; } }
+          if (src) { const b = await bordi(src); qv = b ? b.q : undefined; if (!b) { const [w, h] = dim(src), rf = w / h, rv = v.videoWidth / v.videoHeight; qv = Math.abs(rf - rv) < .02 ? q : null; } } else { src = riduci(v, 4000); }
+          ferma(); occupato("Sistemo la pagina…"); await nuova(src, qv || null); occupato(""); if (S.vivo) rivedi(); }
+        catch (e) { occupato(""); msg(e.message || "Scatto non riuscito: riprova."); if (S.vivo) camera(); } };
+      sc.onclick = scatta;
+      const passo = async () => { if (S.giro !== mio || !S.vivo || scatto) return; const t0 = performance.now();
+        if (v.videoWidth) { try { const r = await bordi(v); if (S.giro !== mio || scatto) return;
+          if (r) { persi = 0; const mv = q ? Math.max(...r.q.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))) : 1; fermo = mv < .022 ? fermo + 1 : 0; q = q && mv < .06 ? r.q.map((p, i) => [q[i][0] * .4 + p[0] * .6, q[i][1] * .4 + p[1] * .6]) : r.q;
+            const ar = Math.abs(q.reduce((s, p, i) => { const n = q[(i + 1) % 4]; return s + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2; const bordo = q.some(p => p[0] < .004 || p[1] < .004 || p[0] > .996 || p[1] > .996);
+            st.textContent = bordo ? "Allontana un po': il foglio esce dall'inquadratura" : ar < .28 ? "Avvicinati al foglio" : S.auto ? (fermo > 2 ? "Fermo così…" : "Tieni fermo il telefono") : "Foglio trovato: scatta";
+            if (S.auto && fermo >= 7 && ar >= .28 && !bordo) { disegna(); scatta(); return; } }
+          else if (++persi > 3) { q = null; fermo = 0; st.textContent = "Inquadra il foglio su un piano di colore diverso"; } disegna(); } catch (e) { } }
+        setTimeout(passo, Math.max(40, 140 - (performance.now() - t0))); };
+      passo();
+    }
+    /* ---------------- 2. revisione delle pagine */
+    function rivedi() {
+      if (!S.pag.length) { camera(); return; } S.k = Math.min(S.k, S.pag.length - 1); const p = S.pag[S.k];
+      box.innerHTML = `<div class="scx-t"><button type="button" class="scx-b" data-a="x" aria-label="Chiudi">${ic("x")}</button><b>Pagina ${S.k + 1} di ${S.pag.length}</b><button type="button" class="scx-ok" data-a="ok">${ic("ok")}<span>${o.azione || "Usa"}</span></button></div>
+        <div class="scx-p"><img alt="Pagina ${S.k + 1}"></div>
+        <div class="scx-f" role="group" aria-label="Filtro">${FILTRI.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${k === p.modo}">${l}</button>`).join("")}</div>
+        ${S.pag.length > 1 ? `<div class="scx-n">${S.pag.map((x, i) => `<button type="button" data-k="${i}" class="${i === S.k ? "on" : ""}" aria-label="Pagina ${i + 1}"><img alt="" src="${x.url}"><i>${i + 1}</i></button>`).join("")}</div>` : ""}
+        <div class="scx-z"><button type="button" data-a="taglia">${ic("taglia")}<span>Ritaglia</span></button><button type="button" data-a="gira">${ic("gira")}<span>Ruota</span></button><button type="button" data-a="via">${ic("via")}<span>Elimina</span></button><button type="button" data-a="piu" ${S.pag.length >= o.max ? "disabled" : ""}>${ic("piu")}<span>Pagina</span></button></div>`;
+      $(".scx-p img").src = p.url; if (p.senza) { p.senza = false; msg("Bordi non trovati: usa «Ritaglia» per sistemarli."); }
+      const rifai = async (f) => { occupato("Sistemo la pagina…"); try { f(); await sviluppa(p); } catch (e) { msg(e.message); } occupato(""); if (S.vivo) rivedi(); };
+      $('[data-a="x"]').onclick = esci; box.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { if (b.dataset.f !== p.modo) rifai(() => { p.modo = S.modo = b.dataset.f; }); }); box.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { S.k = +b.dataset.k; rivedi(); });
+      $('[data-a="taglia"]').onclick = () => taglia(p); $('[data-a="gira"]').onclick = () => rifai(() => { p.giri = (p.giri + 1) % 4; }); $('[data-a="piu"]').onclick = camera;
+      $('[data-a="via"]').onclick = () => { S.pag.splice(S.k, 1); S.k = Math.max(0, S.k - 1); rivedi(); };
+      $('[data-a="ok"]').onclick = () => { const r = { pagine: S.pag.map(x => ({ url: x.url, w: x.w, h: x.h })) }; r.pdf = () => pdf(r.pagine); chiudi(); o.fatto(r); };
+      $('[data-a="ok"]').focus();
+    }
+    /* ---------------- 3. ritaglio a mano, con lente */
+    function taglia(p) {
+      let q = (p.q || INTERO).map(x => x.slice());
+      box.innerHTML = `<div class="scx-t"><button type="button" class="scx-b" data-a="no" aria-label="Annulla">${ic("x")}</button><b>Sposta gli angoli sul foglio</b><button type="button" class="scx-ok" data-a="si">${ic("ok")}<span>Applica</span></button></div><div class="scx-c scx-tg"><canvas class="scx-q"></canvas></div>
+        <div class="scx-z"><button type="button" data-a="auto">${ic("auto")}<span>Trova i bordi</span></button><button type="button" data-a="tutto">${ic("foto")}<span>Foto intera</span></button></div>`;
+      const c = $(".scx-q"), x = c.getContext("2d"), cont = $(".scx-tg"); let G = {}, sel = -1; const im = riduci(p.src, 1600);
+      const misura = () => { const r = cont.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); c.width = r.width * d; c.height = r.height * d; c.style.width = r.width + "px"; c.style.height = r.height + "px"; const m = 26 * d, k = Math.min((c.width - 2 * m) / im.width, (c.height - 2 * m) / im.height); G = { d, k, w: im.width * k, h: im.height * k, X: (c.width - im.width * k) / 2, Y: (c.height - im.height * k) / 2 }; dis(); };
+      const pt = (a) => [G.X + a[0] * G.w, G.Y + a[1] * G.h];
+      const dis = () => { x.clearRect(0, 0, c.width, c.height); x.drawImage(im, G.X, G.Y, G.w, G.h); const P = q.map(pt); x.fillStyle = "rgba(8,12,22,.55)"; x.beginPath(); x.rect(G.X, G.Y, G.w, G.h); P.forEach((a, i) => x[i ? "lineTo" : "moveTo"](a[0], a[1])); x.closePath(); x.fill("evenodd"); x.beginPath(); P.forEach((a, i) => x[i ? "lineTo" : "moveTo"](a[0], a[1])); x.closePath(); x.lineWidth = 2.5 * G.d; x.strokeStyle = "#60a5fa"; x.stroke();
+        P.forEach((a, i) => { x.beginPath(); x.arc(a[0], a[1], (i === sel ? 15 : 12) * G.d, 0, 7); x.fillStyle = "rgba(255,255,255,.92)"; x.fill(); x.lineWidth = 3 * G.d; x.stroke(); });
+        if (sel >= 0) { const a = P[sel], R = 58 * G.d, sx = a[0] < c.width / 2 ? c.width - R - 10 * G.d : R + 10 * G.d, sy = R + 10 * G.d, z = 2.6; x.save(); x.beginPath(); x.arc(sx, sy, R, 0, 7); x.clip(); x.fillStyle = "#0b1020"; x.fillRect(sx - R, sy - R, 2 * R, 2 * R); x.drawImage(im, sx - q[sel][0] * G.w * z, sy - q[sel][1] * G.h * z, G.w * z, G.h * z); x.restore(); x.beginPath(); x.arc(sx, sy, R, 0, 7); x.lineWidth = 3 * G.d; x.strokeStyle = "#fff"; x.stroke(); x.beginPath(); x.moveTo(sx - 12 * G.d, sy); x.lineTo(sx + 12 * G.d, sy); x.moveTo(sx, sy - 12 * G.d); x.lineTo(sx, sy + 12 * G.d); x.lineWidth = 1.5 * G.d; x.strokeStyle = "#60a5fa"; x.stroke(); } };
+      const qui = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * G.d, (e.clientY - r.top) * G.d]; }; let dx = 0, dy = 0;
+      c.onpointerdown = (e) => { const a = qui(e); let v = 60 * G.d; sel = -1; q.map(pt).forEach((b, i) => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < v) { v = d; sel = i; dx = b[0] - a[0]; dy = b[1] - a[1]; } }); if (sel >= 0) { c.setPointerCapture(e.pointerId); dis(); } };
+      c.onpointermove = (e) => { if (sel < 0) return; const a = qui(e); q[sel] = [Math.max(0, Math.min(1, (a[0] + dx - G.X) / G.w)), Math.max(0, Math.min(1, (a[1] + dy - G.Y) / G.h))]; dis(); }; c.onpointerup = c.onpointercancel = () => { sel = -1; dis(); };
+      const ro = new ResizeObserver(misura); ro.observe(cont); misura(); const fine = () => ro.disconnect();
+      $('[data-a="no"]').onclick = () => { fine(); rivedi(); }; $('[data-a="tutto"]').onclick = () => { q = INTERO.map(a => a.slice()); dis(); };
+      $('[data-a="auto"]').onclick = async () => { const r = await bordi(p.src); if (r) { q = r.q; dis(); } else msg("Non riconosco i bordi: sposta gli angoli con il dito."); };
+      $('[data-a="si"]').onclick = async () => { const ar = Math.abs(q.reduce((s, a, i) => { const n = q[(i + 1) % 4]; return s + a[0] * n[1] - n[0] * a[1]; }, 0)) / 2; if (ar < .02) { msg("L'area scelta è troppo piccola."); return; } fine(); occupato("Sistemo la pagina…"); try { p.q = q; await sviluppa(p); } catch (e) { msg(e.message); } occupato(""); if (S.vivo) rivedi(); };
+    }
+    if (o.file && o.file.length) daFile(o.file); else camera();
+  }
+  /* ======================================================= lettura dei moduli: dal testo dell'OCR alle voci
+     Prudente: riempie solo ciò che riconosce accanto all'etichetta stampata; la scrittura a mano va sempre controllata. */
+  const NB = (s) => s.replace(/[|\[\]{}]+/g, " ").replace(/[_.…·•]{3,}/g, " ").replace(/[\s_]+/g, " ").replace(/^[\s:.,;*\-–—|]+|[\s:;,|*\-–—]+$/g, "").trim();
+  const ET = { completo: /nome\s+e\s+cognome/, cognome: /cognome/, nome: /nome/, luogo_nascita: /nat[oa](?:\s*\/\s*a)?\s+a\b/, nascita: /data\s+di\s+nascita/, comune_residenza: /residente\s+in(?:\s*\(\s*comune\s*\))?/, indirizzo: /via\s+e\s+(?:numero\s+civico|n\.?\s*civico)/, email: /e\s*-?\s*mail/, cellulare: /cellulare/, telefono: /telefono/,
+    ente: /associazione\s+o\s+ente|ente\s+o\s+associazione/, qualifica: /competenza\s+o\s+professione/, luogo: /indirizzo\s+o\s+luogo\s+preciso|luogo\s+preciso|via,?\s+civico\s+o\s+punto\s+di\s+raccolta/, titolo: /titolo(?:\s*\([^)]*\))?/, descrizione: /descrizione\s+del\s+problema|descrizione\s+dettagliata|descrizione/,
+    da_quando: /da\s+quando\s+si\s+presenta/, benefici: /benefici\s+per\s+il\s+quartiere/, realizzazione: /come\s+si\s+potrebbe\s+realizzare/, soluzione: /proposta\s+di\s+soluzione/, competenze: /competenze\s+(?:o\s+abilitazioni\s+utili|che\s+metto\s+a\s+disposizione)/, limitazioni: /limitazioni\s+da\s+segnalare[^\n:]*/, motivo: /perch[eé]['’]?\s+(?:vuoi|vuole|vorrei|desider\w+)\s+partecipare|motivo\s+della\s+richiesta/ };
+  const LUNGHI = ["luogo", "descrizione", "benefici", "realizzazione", "soluzione", "competenze", "motivo"];
+  const FERMI = /^\s*(?:\d\.\s|zona\b|tema\b|ambito\b|argomento\b|tipo\b|gravit|gi[aà]\s+segnalat|se\s+s[iì]|punto\s+sulla|documento\s+di|numero\s+del\s+doc|chiede\b|dichiar|informativa|consenso|presa\s+visione|data\b|firma\b|il\/la\s|vuoi\s+part|rapporto\s+con|per\s+quali|giorni\b|fasce|frequenza|genitore|recapito|riservato|a\s+quali\s+tavoli|allegat|comitato\b|modulo\b)/i;
+  const mesi = { gen: 1, feb: 2, mar: 3, apr: 4, mag: 5, giu: 6, lug: 7, ago: 8, set: 9, ott: 10, nov: 11, dic: 12 };
+  function data(s) { s = String(s || "").replace(/[oO](?=\d)|(?<=\d)[oO]/g, "0").replace(/[lI](?=\d)|(?<=\d)[lI]/g, "1"); if (/\d\s*[\/.\-|]\s*\d/.test(s)) s = s.replace(/\s+/g, ""); let m = s.match(/(\d{1,2})\s*[\/.\-\s|]\s*(\d{1,2})\s*[\/.\-\s|]\s*(\d{4}|\d{2})\b/), g, k, a; if (m) { g = +m[1]; k = +m[2]; a = +m[3]; } else { m = s.toLowerCase().match(/(\d{1,2})\s+([a-z]{3})[a-z]*\s+(\d{4})/); if (!m || !mesi[m[2]]) return ""; g = +m[1]; k = mesi[m[2]]; a = +m[3]; }
+    if (a < 100) a += a > (new Date().getFullYear() % 100) ? 1900 : 2000; const d = new Date(a, k - 1, g); return d.getFullYear() === a && d.getMonth() === k - 1 && d.getDate() === g && a > 1900 && d <= new Date() ? a + "-" + String(k).padStart(2, "0") + "-" + String(g).padStart(2, "0") : ""; }
+  const maiu = (s) => s === s.toUpperCase() || s === s.toLowerCase() ? s.toLowerCase().replace(/(^|[\s'’\-])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()) : s;
+  function leggi(testo, campi) {
+    const R = String(testo || "").replace(/\r/g, "").split("\n").map(r => r.replace(/[☐☑☒□■▢◻]/g, " ").trim()).filter(r => r !== ""), V = {}, K = Object.keys(ET).filter(k => !campi || campi.includes(k) || (k === "completo" && campi.includes("nome")));
+    const trovaE = (r) => { const O = []; for (const k of Object.keys(ET)) { const re = new RegExp("(^|[\\s:_.…|])(" + ET[k].source + ")(?=\\s*[*:)_.…]|\\s|$)", "ig"); let m; while ((m = re.exec(r))) { O.push({ k, i: m.index + m[1].length, f: m.index + m[0].length }); if (re.lastIndex === m.index) re.lastIndex++; } }
+      O.sort((a, b) => a.i - b.i || (b.f - b.i) - (a.f - a.i)); const U = []; O.forEach(e => { const u = U[U.length - 1]; if (!u || e.i >= u.f) U.push(e); }); return U.filter((e, i) => { const pr = r.slice(i ? U[i - 1].f : 0, e.i), dp = r.slice(e.f); return i && /^\s*\*?\s*$/.test(pr) ? true : i === 0 ? pr.trim().length < 3 || /^\s*[*]?\s*:/.test(dp) : /^\s*[*]?\s*[:_.…]/.test(dp) || /[_.…]{2,}\s*$|\s{2,}$/.test(pr); }); };
+    /* etichette in fila («Cognome   Nome») e valori sotto, su una riga o su più righe: i valori si danno alle etichette in attesa */
+    const SALTA = /^\s*(?:in stampatello|facoltativ|via e civico,|un riferimento|punto di riferimento|\(?(?:una sola|anche pi[uù])|scrivere in|le voci con|barrare|pagina \d|n\. pratica)|riferimento per trovare|modulo da compilare a mano|pagina\s+\d+\s+di\s+\d/i;
+    let ult = null, coda = [], dato = false; const met = (k, t, segue) => { t = NB(t); if (!t || !k) return false; if (V[k] && !segue) return false; V[k] = V[k] ? V[k] + " " + t : t; return true; };
+    const dai = (r) => { const togli = (k) => { coda = coda.filter(x => x !== k); };
+      if (coda.includes("email") && /@/.test(r)) { met("email", r); togli("email"); return; }
+      if (coda.includes("nascita")) { const m = r.match(/\d[\d\s\/.\-|oOlI]{5,}\d/); if (m && data(m[0])) { met("nascita", m[0]); togli("nascita"); r = r.replace(m[0], "  "); if (!NB(r) || !coda.length) return; } }
+      const T = coda.filter(k => k === "telefono" || k === "cellulare"); if (T.length && /^[\d\s+.\/\-oO]{6,}$/.test(r)) { met(T[0], r); togli(T[0]); return; }
+      const F = coda.filter(k => !/^(nascita|email|telefono|cellulare)$/.test(k)); if (!F.length) return;
+      if (F.length > 1 && !LUNGHI.includes(F[0])) { let P = r.split(/\s{2,}|\t|[|\[\]{}]+/).map(NB).filter(Boolean); if (P.length === 1 && NB(r).split(" ").length === F.length) P = NB(r).split(" "); if (P.length === F.length) { F.forEach((k, i) => { met(k, P[i]); togli(k); }); return; } }
+      met(F[0], r, LUNGHI.includes(F[0])); if (!LUNGHI.includes(F[0])) togli(F[0]); else { ult = F[0]; coda = [F[0]]; } };
+    R.forEach((r) => { if (SALTA.test(r)) return; const E = trovaE(r);
+      if (E.length) { if (dato) coda = []; dato = false; ult = null; E.forEach((e, i) => { if (!met(e.k, r.slice(e.f, i + 1 < E.length ? E[i + 1].i : undefined).replace(/^\s*\*?\s*\([^)]*\)/, "")) && !V[e.k]) coda.push(e.k); }); return; }
+      if (FERMI.test(r)) { coda = []; ult = null; return; } if (coda.length) { dato = true; dai(r); } });
+    const o = {}; const metti = (k, v) => { if (v && K.includes(k) && (!campi || campi.includes(k))) o[k] = v; };
+    const soloN = (s) => { s = NB(String(s || "").replace(/[^A-Za-zÀ-ÿ'’\-\s]/g, " ")); return s.length > 1 && s.length < 60 ? maiu(s) : ""; };
+    let n = soloN(V.nome), c = soloN(V.cognome); const cc = soloN(V.completo);
+    if (campi && !campi.includes("cognome")) metti("nome", cc || NB(n + " " + c)); else { if (cc && !n && !c) { const p = cc.split(" "); n = p.slice(0, p.length > 2 ? -1 : 1).join(" "); c = p[p.length - 1]; } metti("nome", n); metti("cognome", c); }
+    const tutto = R.join("\n"), em = (String(V.email || "").replace(/\s*([@.])\s*/g, "$1").match(/[\w.+-]+@[\w-]+\.[\w.-]*\w/) || [""])[0].toLowerCase(); metti("email", em);
+    const tel = (s) => { const d = String(s || "").replace(/[oO]/g, "0").replace(/[^\d+]/g, ""); return /^(\+39)?\d{6,11}$/.test(d) ? d.replace(/^(\+39)?(\d{3})(\d+)$/, (m, a, b, e) => (a ? a + " " : "") + b + " " + e) : ""; };
+    metti("telefono", tel(V.telefono) || tel(V.cellulare)); metti("cellulare", tel(V.cellulare) || tel(V.telefono)); metti("nascita", data(V.nascita));
+    ["luogo_nascita", "comune_residenza"].forEach(k => metti(k, soloN(V[k]))); ["indirizzo", "ente", "qualifica", "titolo", "da_quando", "limitazioni", ...LUNGHI].forEach(k => { const t = NB(V[k] || ""); if (t.length > 2) metti(k, t.slice(0, 3000)); });
+    return { valori: o, testo: tutto };
+  }
+  /* ======================================================= riquadro «Scansiona il modulo» in testa ai moduli cartacei
+     o: pagine [{data,name}] (elenco vivo), max, titolo, b1/b2 (classi dei pulsanti), cambia(), vedi(a,i), toast(t), leggi(pdfB64) → testo, campi, riempi(valori, testo) → quante voci */
+  function riquadro(o) {
+    const box = document.createElement("div"); box.className = "scr-b"; let testo = o.letto || "", n = -1, corso = false;
+    const jpg = (a) => new Promise((ok) => { const im = new Image(); im.onload = () => ok({ url: a.data, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => ok(null); im.src = a.data; });
+    async function leggiOra(b) {
+      if (corso) return; corso = true; b.disabled = true; b.textContent = "Leggo il foglio… (5-15 secondi)";
+      try { const P = (await Promise.all(o.pagine.map(jpg))).filter(Boolean); testo = await o.leggi(pdf(P)); n = o.riempi(leggi(testo, o.campi).valori, testo); o.toast(n ? n + (n === 1 ? " voce letta" : " voci lette") + ": controllale con il foglio." : "Nessuna voce riconosciuta: scrivile a mano guardando il foglio."); }
+      catch (e) { o.toast("Lettura non riuscita: " + e.message); } corso = false; if (box.isConnected) dis();
+    }
+    function dis() {
+      const P = o.pagine, pieno = P.length >= o.max;
+      box.innerHTML = `<div class="scr-h"><span class="scr-i">${ic("auto")}</span><span><b></b><small>${P.length ? "Controlla che si legga bene. Puoi aggiungere " + (pieno ? "al massimo " + o.max + " pagine." : "il retro o altre pagine.") : "Inquadra il foglio: l'app trova i bordi, lo raddrizza e toglie le ombre. Fronte e retro, con la firma visibile."}</small></span></div>
+        ${P.length ? `<div class="scr-pg">${P.map((a, i) => `<figure><img alt="Pagina ${i + 1} del modulo" data-v="${i}"><button type="button" data-x="${i}" aria-label="Togli la pagina ${i + 1}">×</button><figcaption>Pag. ${i + 1}</figcaption></figure>`).join("")}</div>` : ""}
+        <div class="scr-az"><button type="button" class="${P.length ? o.b2 : o.b1}" data-a="scan" ${pieno ? "disabled" : ""}>${P.length ? "Aggiungi una pagina" : "Scansiona con la fotocamera"}</button>${P.length ? (o.leggi ? `<button type="button" class="${o.b1}" data-a="leggi">Leggi il testo e compila</button>` : "") : `<button type="button" class="${o.b2}" data-a="foto">Scegli una foto</button>`}</div>
+        ${testo ? `<details class="scr-let"><summary>Testo letto dal foglio</summary><pre></pre></details>` : ""}${P.length && o.leggi ? `<small class="scr-let">La lettura è sicura sullo stampato, incerta sulla scrittura a mano: le voci riempite sono segnate, confrontale sempre con il foglio.</small>` : ""}`;
+      box.querySelector(".scr-h b").textContent = o.titolo; if (o.obbligo) { const r = document.createElement("span"); r.className = "req"; r.textContent = " *"; box.querySelector(".scr-h b").append(r); } box.querySelectorAll("[data-v]").forEach(i => { i.src = o.pagine[+i.dataset.v].data; i.onclick = () => o.vedi && o.vedi(o.pagine[+i.dataset.v], +i.dataset.v); });
+      if (testo) box.querySelector("pre").textContent = testo; box.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { o.pagine.splice(+b.dataset.x, 1); o.cambia && o.cambia(); dis(); });
+      const scan = (file) => apri({ titolo: o.titolo, azione: "Usa", max: o.max - o.pagine.length, file, fatto: (r) => { r.pagine.forEach(p => o.pagine.push(o.pagina ? o.pagina(p.url, o.pagine.length + 1) : { data: p.url, name: "modulo_" + (o.pagine.length + 1) + ".jpg" })); o.cambia && o.cambia(); dis(); } });
+      box.querySelector('[data-a="scan"]').onclick = () => scan(null); const f = box.querySelector('[data-a="foto"]'); if (f) f.onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.multiple = true; i.onchange = () => { if (i.files.length) scan([...i.files]); }; i.click(); };
+      const l = box.querySelector('[data-a="leggi"]'); if (l) l.onclick = () => leggiOra(l);
+    }
+    dis(); box.ridisegna = dis; return box;
+  }
+  return { apri, riquadro, leggi, pdf, _prova: { MOTORE, sviluppa, bordi } };
+})();
+/* scansione → PDF con nome, per segnalazioni e pratiche collegate */
 function scanner(fatto) {
-  const sc = { pagine: [], modo: "bn" };
-  const o = modale(`<h2>Scansiona un documento</h2><p class="sub">Fotografa ogni pagina su un piano, con buona luce e il foglio che riempie la foto. Le pagine diventano un unico PDF.</p>
-    <div class="chips" role="group" aria-label="Resa"><button type="button" class="chip" data-sm="bn" aria-pressed="true">Bianco e nero</button><button type="button" class="chip" data-sm="col" aria-pressed="false">A colori</button></div>
-    <div class="scan-p" id="sc-p"></div>
-    <label class="btn s2" for="sc-in">${ic("foto")} Aggiungi una pagina<input type="file" id="sc-in" accept="image/*" capture="environment" multiple hidden></label>
-    <div class="f"><label for="sc-nome">Nome del documento</label><input class="in" id="sc-nome" value="Documento scansionato" maxlength="80"></div>
-    <button type="button" class="btn p" id="sc-ok" disabled>Crea il PDF</button><button type="button" class="btn t" id="sc-no">Annulla</button>`);
-  const disegna = () => { $("#sc-p").innerHTML = sc.pagine.length ? sc.pagine.map((p, i) => `<div class="scan-t"><img src="${p.url}" alt="Pagina ${i + 1}"><span>${i + 1}</span><button type="button" data-sx="${i}" aria-label="Togli la pagina ${i + 1}">×</button></div>`).join("") : `<p class="hint">Nessuna pagina ancora.</p>`;
-    $$("[data-sx]", o).forEach(b => b.onclick = () => { sc.pagine.splice(+b.dataset.sx, 1); disegna(); });
-    $("#sc-ok").disabled = !sc.pagine.length; $("#sc-ok").textContent = sc.pagine.length ? "Crea il PDF (" + sc.pagine.length + (sc.pagine.length === 1 ? " pagina)" : " pagine)") : "Crea il PDF"; };
-  $$("[data-sm]", o).forEach(b => b.onclick = async () => { sc.modo = b.dataset.sm; $$("[data-sm]", o).forEach(x => x.setAttribute("aria-pressed", x === b));
-    for (const p of sc.pagine) { const r = await scanPagina(p.file, sc.modo); Object.assign(p, r); } disegna(); });
-  $("#sc-in").onchange = async (e) => { for (const f of Array.from(e.target.files).slice(0, 20 - sc.pagine.length)) { try { sc.pagine.push(Object.assign({ file: f }, await scanPagina(f, sc.modo))); } catch (x) { toast("Impossibile leggere la foto."); } } e.target.value = ""; disegna(); };
-  $("#sc-no").onclick = chiudiModale;
-  $("#sc-ok").onclick = () => { try { const nome = ($("#sc-nome").value.trim() || "Documento scansionato").replace(/[\\/:*?"<>|]/g, "-");
-    fatto({ name: nome + ".pdf", mime: "application/pdf", kind: "pdf", b64: pdfDaPagine(sc.pagine), desc: "Scansione di " + sc.pagine.length + (sc.pagine.length === 1 ? " pagina" : " pagine") }); chiudiModale(); toast("PDF creato e allegato."); }
-    catch (x) { toast("Non sono riuscito a creare il PDF."); } };
-  disegna();
+  SCANNER.apri({ titolo: "Scansiona un documento", azione: "Crea il PDF", max: 20, fatto: (r) => {
+    const o = modale(`<h2>Nome del documento</h2><div class="f"><label for="sc-nome">Come si chiama?</label><input class="in" id="sc-nome" value="Documento scansionato" maxlength="80"></div><p class="hint">${r.pagine.length === 1 ? "1 pagina" : r.pagine.length + " pagine"} in un solo PDF.</p><button type="button" class="btn p" id="sc-ok">Allega il PDF</button><button type="button" class="btn t" id="sc-no">Annulla</button>`);
+    $("#sc-nome", o).select(); $("#sc-no", o).onclick = chiudiModale;
+    $("#sc-ok", o).onclick = () => { try { const nome = ($("#sc-nome").value.trim() || "Documento scansionato").replace(/[\\/:*?"<>|]/g, "-");
+      fatto({ name: nome + ".pdf", mime: "application/pdf", kind: "pdf", b64: r.pdf(), desc: "Scansione di " + r.pagine.length + (r.pagine.length === 1 ? " pagina" : " pagine") }); chiudiModale(); toast("PDF creato e allegato."); } catch (x) { toast("Non sono riuscito a creare il PDF."); } };
+  } });
 }
 
 /* ---------------- 1.6 foto a schermo intero (sopra la mappa) ---------------- */
@@ -3683,6 +3960,7 @@ function scrCittadini(id, letto) {
   if (!letto) { const p = JSON.stringify(MCT); scaricaMct().then(() => { if (location.hash === "#cittadini" && !$("#ov") && (JSON.stringify(MCT) !== p || !MCT)) scrCittadini("", true); }); }
 }
 const mieZone = () => ((DCOMP || []).find(c => OP && c.nome === OP.nome) || {}).zone || [];
+let ordComp = ls.get("ordComp", "cognome");
 function scrComponenti() {
   /* 1.9 grafica rivista: una riga per zona (nome breve + dettaglio sotto, referenti come gettoni a capo), zone libere in un solo riquadro;
      nelle schede dei componenti le etichette stanno sopra i valori, così i testi lunghi non si sovrappongono */
@@ -3690,23 +3968,27 @@ function scrComponenti() {
   const zBreve = (x) => { const m = String(x).match(/^([^(–]+?)\s*(?:\(([^)]*)\))?\s*(?:–\s*(.*))?$/) || []; return [String(m[1] || x).trim(), [m[2], m[3]].filter(Boolean).join(" · ")]; };
   const avatar = (c, n) => `<span class="av cmp-av${c.coord ? " co" : ""}" style="width:${n}px;height:${n}px;font-size:${Math.round(n * 0.36)}px">${esc(iniziali(c.nome))}</span>`;
   const zon = [...ZONE.filter(x => z[x] || !/^fuori dal/i.test(x)), ...Object.keys(z).filter(x => !ZONE.includes(x))], conRef = zon.filter(x => z[x]), libere = zon.filter(x => !z[x]);
-  const io = OP && OP.nome, perc = GUIDA();
+  const io = OP && OP.nome, perc = GUIDA(), PART = /^(de|di|del|della|dello|dei|degli|da|dal|dalla|la|lo|le|li|mc|van|von)$/i;
+  const cogn = (n) => { const w = String(n || "").trim().split(/\s+/); let k = w.length - 1; while (k > 1 && PART.test(w[k - 1])) k--; return k < 1 ? [w[0] || "", ""] : [w.slice(k).join(" "), w.slice(0, k).join(" ")]; };
+  const peso = (c) => /^coordinat/i.test(c.ruolo || "") ? 0 : /^segretari/i.test(c.ruolo || "") ? 1 : c.invitato ? 3 : 2, perN = (a, b) => cogn(a.nome).join(" ").localeCompare(cogn(b.nome).join(" "), "it", { sensitivity: "base" });
+  const ordinati = C.slice().sort((a, b) => ordComp === "ruolo" ? peso(a) - peso(b) || perN(a, b) : ordComp === "zona" ? String((a.zone || [])[0] || "\uffff").localeCompare(String((b.zone || [])[0] || "\uffff"), "it") || perN(a, b) : perN(a, b));
   app.innerHTML = `<main class="scr">${topbar("Componenti del Direttivo", "#direttivo", `<button type="button" class="ib" id="cp-agg" aria-label="Aggiorna">${ic("refresh")}</button>`, "Referenti di zona e incarichi")}<div class="cnt cmp">
     ${lgTop("logoDirettivo")}
     ${!C.length ? `<p class="hint">Collegati a Internet e tocca Aggiorna per scaricare i componenti.</p>` : ""}
-    <section class="sec"><div class="lbl">Referenti di zona · ${conRef.length} su ${zon.length}</div>
+    ${C.length ? `<section class="sec"><div class="cel-t"><div class="lbl">Componenti · ${C.length}</div><div class="chips" role="group" aria-label="Ordina per">${[["cognome", "Cognome"], ["ruolo", "Ruolo"], ["zona", "Zona"]].map(([k, l]) => `<button type="button" class="chip" data-ord="${k}" aria-pressed="${k === ordComp}">${l}</button>`).join("")}</div></div>
+      <div class="cel" role="table" aria-label="Componenti del Direttivo"><div class="cel-h" role="row"><span role="columnheader">Nome</span><span role="columnheader">Ruolo</span><span role="columnheader">Zona</span><span role="columnheader">Incarichi e Tavoli</span>${perc ? `<span role="columnheader">Contatti</span>` : ""}</div>
+      ${ordinati.map(c => { const p = cogn(c.nome); return `<div class="cel-r${perc ? " cc" : ""}" role="row" data-comp="${esc(c.nome)}"><span class="cel-n" role="cell">${avatar(c, 38)}<span><b>${esc(p[0])}</b> ${esc(p[1])}${c.nome === io ? `<em>Sei tu</em>` : ""}</span></span>
+        <span class="cel-u" role="cell">${esc(c.ruolo || "Componente")}${c.invitato ? " · senza voto" : ""}</span><span class="cel-z" role="cell"${(c.zone || []).length ? "" : " data-vuoto"}>${(c.zone || []).map(x => `<i title="${esc(x)}">${esc(zBreve(x)[0])}</i>`).join("")}</span>
+        <span class="cel-i" role="cell"${c.incarichi || (c.tavoli || []).length ? "" : " data-vuoto"}>${c.incarichi ? `<span>${esc(c.incarichi)}</span>` : ""}${(c.tavoli || []).map(t => `<a href="#tavolo/${encodeURIComponent(t.id)}">${esc(t.nome)} · ${esc(t.ruolo)}</a>`).join("")}</span>
+        ${perc ? `<span class="cel-c" role="cell">${c.telefono ? `<a href="tel:${esc(c.telefono)}" aria-label="Chiama ${esc(c.nome)}">${ic("tel")}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}" aria-label="Scrivi a ${esc(c.nome)}">${ic("mail")}</a>` : ""}</span>` : ""}</div>`; }).join("")}</div></section>` : ""}
+    ${zon.length ? `<section class="sec"><div class="lbl">Referenti di zona · ${conRef.length} su ${zon.length}</div>
       <div class="rz-w"><table class="rz${perc ? " cc" : ""}"><thead><tr><th scope="col">Zona</th><th scope="col">Referente</th>${perc ? `<th scope="col">Contatti</th>` : ""}</tr></thead><tbody>
       ${conRef.map(x => { const [b, d] = zBreve(x); return z[x].map((c, k) => `<tr class="${k ? "seg" : ""}"><td class="rz-z">${k ? "" : `<b>${esc(b)}</b>${d ? `<small>${esc(d)}</small>` : ""}`}</td><td class="rz-r"><span class="${c.nome === io ? "io" : ""}">${avatar(c, 30)}<span><b>${esc(c.nome)}</b><small>${esc(c.nome === io ? "Sei tu" : c.ruolo || "Componente")}</small></span></span></td>${perc ? `<td class="rz-c">${c.telefono ? `<a href="tel:${esc(c.telefono)}" aria-label="Chiama ${esc(c.nome)}">${ic("tel")}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}" aria-label="Scrivi a ${esc(c.nome)}">${ic("mail")}</a>` : ""}</td>` : ""}</tr>`).join(""); }).join("")}
-      ${libere.map(x => { const [b, d] = zBreve(x); return `<tr class="lib"><td class="rz-z"><b>${esc(b)}</b>${d ? `<small>${esc(d)}</small>` : ""}</td><td class="rz-r"><em>Senza referente</em></td>${perc ? "<td></td>" : ""}</tr>`; }).join("")}</tbody></table></div></section>
-    <section class="sec"><div class="lbl">Componenti · ${C.length}</div><div class="cmp-g">${C.map(c => `<div class="card cmp-c" data-comp="${esc(c.nome)}">
-      <div class="cmp-h">${avatar(c, 44)}<span><b>${esc(c.nome)}</b><small>${esc(c.ruolo || "Componente")}${c.invitato ? " · senza voto" : ""}</small></span></div>
-      <div class="cmp-r"><small>Referente di zona</small><div>${(c.zone || []).length ? c.zone.map(x => `<span class="pl pv" title="${esc(x)}">${esc(zBreve(x)[0])}</span>`).join("") : `<span class="muted">—</span>`}</div></div>
-      ${c.incarichi ? `<div class="cmp-r"><small>Incarichi</small><p>${esc(c.incarichi)}</p></div>` : ""}
-      ${(c.tavoli || []).length ? `<div class="cmp-r"><small>Tavoli tematici</small><div>${c.tavoli.map(t => `<a class="pl pb" href="#tavolo/${encodeURIComponent(t.id)}">${esc(t.nome)} · ${esc(t.ruolo)}</a>`).join("")}</div></div>` : ""}
-      ${perc && (c.email || c.telefono) ? `<div class="cmp-r cmp-ct">${c.telefono ? `<a href="tel:${esc(c.telefono)}">${ic("tel")} ${esc(c.telefono)}</a>` : ""}${c.email ? `<a href="mailto:${esc(c.email)}">${ic("mail")} ${esc(c.email)}</a>` : ""}</div>` : ""}</div>`).join("")}</div></section>
+      ${libere.map(x => { const [b, d] = zBreve(x); return `<tr class="lib"><td class="rz-z"><b>${esc(b)}</b>${d ? `<small>${esc(d)}</small>` : ""}</td><td class="rz-r"><em>Senza referente</em></td>${perc ? "<td></td>" : ""}</tr>`; }).join("")}</tbody></table></div></section>` : ""}
     <div class="note">${ic("info")}<span>Zone e incarichi li assegnano i Coordinatori nel Gestionale. Le segnalazioni di una zona possono essere affidate al suo referente.</span></div>
   </div>${nav("#componenti")}</main>`;
   $("#cp-agg").onclick = async () => { await scaricaDirettivo(); scrComponenti(); };
+  $$("[data-ord]").forEach(b => b.onclick = () => { ordComp = b.dataset.ord; ls.set("ordComp", ordComp); const y = scrollY; scrComponenti(); scrollTo(0, y); $(`[data-ord="${ordComp}"]`).focus({ preventScroll: true }); });
 }
 function scrMessaggi() {
   const M = MDIR || [];
@@ -4025,6 +4307,15 @@ window.addEventListener("hashchange", route);
 window.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const o = $("#ov"), b = o && [...o.querySelectorAll("button")].find(x => /^(Annulla|Chiudi|Non ora)/.test(x.textContent.trim())); if (b) b.click(); });
 applicaMarchio();
 route();
-if (KEY && OP) sincronizza().then(ok => { eventoStato().then(() => { if (location.hash.replace("#", "") === "home" || !location.hash) { boxEvento(); } }); if (ok && (!location.hash || /^#(home|assegnate|documenti)$/.test(location.hash))) route(); });
-if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
+const prima0 = ITEMS;
+if (KEY && OP) sincronizza().then(ok => { eventoStato().then(() => { if (location.hash.replace("#", "") === "home" || !location.hash) { boxEvento(); } }); if (ok && ITEMS !== prima0 && (!location.hash || /^#(home|assegnate|documenti)$/.test(location.hash)) && !$(".ov")) { const y = scrollY; route(); scrollTo(0, y); } });
+/* 2.26 avvio veloce: l'app si apre dalla copia sul dispositivo; la versione nuova si prepara in sottofondo e si applica da sola se non stai lavorando */
+(function () {
+  if (!("serviceWorker" in navigator) || !(location.protocol === "https:" || location.hostname === "localhost")) return;
+  var nato = Date.now(), toccata = false, prima = !!navigator.serviceWorker.controller, fatto = false;
+  ["pointerdown", "keydown"].forEach(function (e) { window.addEventListener(e, function () { toccata = true; }, { capture: true, passive: true }); });
+  function barra() { if (document.getElementById("agg-app")) return; var b = document.createElement("div"); b.id = "agg-app"; b.setAttribute("role", "status"); b.innerHTML = "<span>È pronta una versione nuova dell'app.</span><button type=\"button\">Aggiorna</button>"; b.querySelector("button").onclick = function () { location.reload(); }; document.body.append(b); }
+  navigator.serviceWorker.addEventListener("controllerchange", function () { if (!prima) { prima = true; return; } if (fatto) return; fatto = true; if (document.hidden || (!toccata && Date.now() - nato < 20000)) location.reload(); else barra(); });
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (r) { var u = 0, ag = function () { if (navigator.onLine && Date.now() - u > 6e5) { u = Date.now(); r.update().catch(function () { }); } }; document.addEventListener("visibilitychange", function () { if (!document.hidden) ag(); }); setInterval(ag, 18e5); }).catch(function () { }); });
+})();
 }
