@@ -2,8 +2,8 @@
    Quando nel sito c'è una versione nuova (questo file cambia) si scarica tutta in sottofondo e si usa solo se è completa:
    se il caricamento su GitHub è a metà resta la versione di prima e si riprova più tardi.
    Le richieste all'archivio (Google) e i dati meteo non passano mai da qui. */
-const VER = "1.25.0", CACHE = "ctdir-" + VER, PRE = "ctdir-";
-const FILES = ["./", "app.js?v=1.25.0", "config.js", "leaflet.js", "leaflet.css", "logo.png", "logo-app.png", "logo-bianco.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "relazione.js"];
+const VER = "1.26.0", CACHE = "ctdir-" + VER, PRE = "ctdir-";
+const FILES = ["./", "app.js?v=1.26.0", "config.js", "leaflet.js", "leaflet.css", "logo.png", "logo-app.png", "logo-bianco.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "relazione.js"];
 const VIVI = ["config.js"];      // si usano dalla copia e si ricontrollano ogni volta
 const TIENI = ["ctdir-dati", "ctdir-stampa", "ctdir-font", "ctdir-icone"];
 const dallaRete = async (f) => { const r = await fetch(new Request(f, { cache: "no-cache" })); if (!r.ok) throw new Error(f + " " + r.status); 
